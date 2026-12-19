@@ -1,0 +1,142 @@
+// Oda mantığı. Odayı kuran telefonda çalışır (sunucu yok).
+// send(id, event, data): tek kişiye, broadcast(event, data, exceptId): herkese.
+
+const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
+const BOT_NAMES = ['Kartopu', 'Buzkıran', 'Çığ', 'Ayaz', 'Tipi', 'Kırağı', 'Poyraz'];
+const MAX_PLAYERS = 8;
+
+export class Room {
+  constructor(hostId, send, broadcast) {
+    this.send = send;
+    this.broadcast = broadcast;
+    this.s = {
+      phase: 'lobby', hostId, mapId: 'gol', laps: 3, bots: 0,
+      players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
+    };
+  }
+
+  publicRoom() {
+    const s = this.s;
+    return { phase: s.phase, hostId: s.hostId, mapId: s.mapId, laps: s.laps, bots: s.bots, players: [...s.players.values()] };
+  }
+  sendRoom() { this.broadcast('room', this.publicRoom()); }
+
+  connect(id) { this.send(id, 'hello', { id, room: this.publicRoom() }); }
+
+  endRace() {
+    const s = this.s;
+    if (s.phase === 'lobby') return;
+    clearTimeout(s.finishTimer);
+    s.finishTimer = null;
+    const done = new Set(s.finish.map((f) => f.pid));
+    const results = s.finish.concat(s.roster.filter((r) => !done.has(r.id)).map((r) => ({ pid: r.id, name: r.name, color: r.color, time: null })));
+    this.broadcast('results', { raceId: s.raceId, results });
+    s.phase = 'lobby';
+    s.roster = [];
+    s.finish = [];
+    this.sendRoom();
+  }
+
+  disconnect(id) {
+    const s = this.s;
+    if (!s.players.has(id)) return;
+    s.players.delete(id);
+    if (s.phase !== 'lobby') {
+      s.roster = s.roster.filter((r) => r.id !== id);
+      this.broadcast('leftRace', { ids: [id] });
+      if (!s.roster.length || s.roster.every((x) => s.finish.some((f) => f.pid === x.id))) this.endRace();
+    }
+    this.sendRoom();
+  }
+
+  handle(id, ev, d) {
+    const s = this.s;
+    const isHost = id === s.hostId;
+    switch (ev) {
+      case 'join': {
+        if (!s.players.has(id) && s.players.size >= MAX_PLAYERS) { this.send(id, 'full', {}); return; }
+        const name = String((d && d.name) || 'Kayakçı').slice(0, 14);
+        let color = String((d && d.color) || '');
+        if (!/^#[0-9a-f]{6}$/i.test(color)) color = COLORS[s.players.size % COLORS.length];
+        s.players.set(id, { id, name, color });
+        this.sendRoom();
+        break;
+      }
+      case 'config':
+        if (!isHost || s.phase !== 'lobby' || !d) return;
+        if (typeof d.mapId === 'string') s.mapId = d.mapId.slice(0, 20);
+        if (Number.isFinite(d.laps)) s.laps = Math.max(1, Math.min(9, d.laps | 0));
+        if (Number.isFinite(d.bots)) s.bots = Math.max(0, Math.min(7, d.bots | 0));
+        this.sendRoom();
+        break;
+      case 'start': {
+        if (!isHost || s.phase !== 'lobby') return;
+        s.raceId++;
+        const humans = [...s.players.values()].map((p) => ({ ...p, bot: false }));
+        const bots = [];
+        for (let i = 0; i < s.bots; i++) {
+          bots.push({ id: `bot${i}`, name: BOT_NAMES[i % BOT_NAMES.length], color: COLORS[(humans.length + i) % COLORS.length], bot: true, owner: s.hostId });
+        }
+        const roster = humans.concat(bots);
+        for (let i = roster.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [roster[i], roster[j]] = [roster[j], roster[i]];
+        }
+        roster.forEach((r, i) => { r.grid = i; });
+        s.roster = roster;
+        s.boxes = new Array(Math.max(0, Math.min(64, (d && d.boxCount) | 0))).fill(true);
+        s.finish = [];
+        s.phase = 'countdown';
+        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, roster, startIn: 4000 });
+        this.sendRoom();
+        const rid = s.raceId;
+        setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, 4000);
+        break;
+      }
+      case 'state': {
+        if (!Array.isArray(d) || s.phase === 'lobby') return;
+        const ok = d.filter((x) => x && (x.id === id || (isHost && String(x.id).startsWith('bot'))));
+        if (ok.length) this.broadcast('state', ok, id);
+        break;
+      }
+      case 'pickup': {
+        if (!d || s.phase === 'lobby') return;
+        const i = d.i | 0;
+        if (!s.boxes[i]) return;
+        s.boxes[i] = false;
+        this.broadcast('box', { i, active: false });
+        const types = ['speed', 'ghost', 'bullet'];
+        this.send(id, 'item', { pid: d.pid, type: types[Math.floor(Math.random() * types.length)] });
+        const rid = s.raceId;
+        setTimeout(() => {
+          if (s.raceId !== rid) return;
+          s.boxes[i] = true;
+          this.broadcast('box', { i, active: true });
+        }, 6000);
+        break;
+      }
+      case 'fire': case 'hit': case 'fx':
+        if (d) this.broadcast(ev, d, id);
+        break;
+      case 'finish': {
+        if (!d || s.phase === 'lobby') return;
+        const r = s.roster.find((x) => x.id === d.pid);
+        if (!r || s.finish.some((f) => f.pid === d.pid)) return;
+        if (r.bot ? !isHost : r.id !== id) return;
+        s.finish.push({ pid: r.id, name: r.name, color: r.color, time: Number(d.time) || 0 });
+        this.broadcast('finishList', s.finish);
+        if (s.roster.every((x) => s.finish.some((f) => f.pid === x.id))) {
+          clearTimeout(s.finishTimer);
+          s.finishTimer = setTimeout(() => this.endRace(), 2500);
+        } else if (!s.finishTimer) {
+          s.finishTimer = setTimeout(() => this.endRace(), 40000);
+          this.broadcast('finishCountdown', { ms: 40000 });
+        }
+        break;
+      }
+      case 'abort':
+        if (isHost) this.endRace();
+        break;
+    }
+  }
+}

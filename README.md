@@ -1,1 +1,67 @@
-# buz-kayagi
+# ❄️ Buz Kayağı Yarışı
+
+Telefondan oynanan 3D buz kayağı yarışı. iPhone ve Android'de tarayıcıdan çalışır, uygulama mağazası gerekmez.
+Bilgisayar gerekmez: bir telefon oda kurar, diğerleri oda koduyla katılır.
+
+## Oynama (bilgisayar gerekmez)
+
+1. Herkes oyunun linkini telefonunda açar (Safari / Chrome). İstersen paylaş menüsünden **Ana Ekrana Ekle**: uygulama gibi tam ekran açılır.
+2. Biri **Oda Kur**'a basar. Ekranda 4 harfli bir **oda kodu** çıkar (ya da **Davet et** ile link gönderir).
+3. Diğerleri kodu yazıp **Odaya Katıl**'a basar. iPhone "hareket ve yön erişimi" isterse **İzin Ver**.
+4. Odayı kuran kişi haritayı, tur sayısını, istersen botları seçip **Yarışı Başlat**'a basar.
+5. Telefonu **yan tut**. Gerekirse ⚙ menüsünden **Direksiyonu ortala**, hassasiyeti ayarla veya yönü ters çevir.
+
+Telefonlar birbirine doğrudan bağlanır (WebRTC). Odayı bulmak için ücretsiz PeerJS eşleştirme servisi kullanılır; bu yüzden oda kurarken internet gerekir. Aynı Wi-Fi'da olmak en iyisi, ama farklı ağlardan da çoğu zaman bağlanır.
+
+## Linki yayınlama (bir kere)
+
+Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak yeterli (GitHub Pages, Netlify, Cloudflare Pages…). HTTPS şart, çünkü telefonun eğim sensörü sadece güvenli bağlantıda çalışıyor.
+
+## İnternetsiz yerel ağ modu (isteğe bağlı)
+
+İnternet yoksa bir bilgisayar sunucu olabilir: Node.js kur, `baslat.bat` / `baslat.command` (ya da `npm install && npm start`). Ekranda yazan `https://192.168.x.x:8443` adresini telefonlardan aç, "Güvenli değil" uyarısını geç (Ayrıntılar > Siteyi ziyaret et). Oda kurma ve katılma aynı.
+
+## Kontroller
+
+| Ne | Nasıl |
+|---|---|
+| Hızlanma | Otomatik |
+| Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
+| Fren | Ekrana basılı tut |
+| Drift | Ekrana bir kere dokun ve dön. Drift boyunca boost barı dolar (beyaz kısım). Drifti bitirince bara eklenir. Duvara veya birine çarparsan o driftin kazancı gider. Bitirmek için tekrar dokun ya da direksiyonu düzelt. |
+| Boost | Bar dolunca sağ alttaki **BOOST** |
+| Eşya | **?** kutularından al, sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz), 🎯 tek mermi (vurduğun döner ve yavaşlar) |
+| Rüzgar koridoru | Birinin tam arkasında kal, ekstra hız |
+| Çarpışma | Rakibe çarp, dengesini boz ve yavaşlat. Arkadan çarpılan daha çok etkilenir. |
+
+Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drift, basılı tut = fren), Shift/↑ = boost, E = eşya.
+
+## Haritalar
+
+- **Buz Gölü:** geniş, az virajlı, çok hızlı.
+- **Çam Ormanı:** bol virajlı, kıvrım kıvrım.
+- **Keskin Zirve:** uzun düzlükler, az ama çok keskin virajlar.
+- **Yılan Geçidi:** dar ve zikzaklı.
+
+Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine kontrol noktaları ekle.
+
+## Bilmen gerekenler
+
+- Odayı kuran telefon oyunun merkezi: o kişi uygulamadan çıkarsa veya ekranı kilitlerse oda kapanır. Botları da o telefon yönetir.
+- Biri yarış ortasında düşerse yarış onsuz devam eder. Yeni gelenler bir sonraki yarışa katılır.
+- İlk kişi bitirdikten sonra diğerlerinin 40 saniyesi var.
+
+## Online (ileride)
+
+Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda bağlantı sorun çıkarırsa bir TURN sunucusu eklemek gerekebilir. Eşleşme, sıralama gibi şeyler sonra eklenebilir.
+
+## Dosyalar
+
+- `public/js/net.js` – telefonlar arası bağlantı (oda kur / katıl)
+- `public/js/room.js` – oda mantığı (yarış akışı, eşya kutuları), odayı kuran telefonda çalışır
+- `server.js` – isteğe bağlı internetsiz yerel sunucu
+- `public/js/sim.js` – fizik: hızlanma, fren, drift, boost, rüzgar koridoru, çarpışma, botlar
+- `public/js/tracks.js` – haritalar ve pist hesapları
+- `public/js/world.js` – 3D görüntü (Three.js): pist, çevre, kayakçılar, efektler, kamera
+- `public/js/main.js` – kontroller, ağ, arayüz, yarış döngüsü
+- `public/js/audio.js` – ses efektleri

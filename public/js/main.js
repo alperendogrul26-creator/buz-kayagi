@@ -1,0 +1,701 @@
+// Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
+import { MAPS, getMap, buildTrack } from './tracks.js';
+import { createPlayer, stepPlayer, stepBullet, botInput, angWrap } from './sim.js';
+import { World } from './world.js';
+import { Sfx } from './audio.js';
+import { Net } from './net.js';
+
+const $ = (id) => document.getElementById(id);
+const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
+const ITEM_ICON = { speed: '⚡', ghost: '👻', bullet: '🎯' };
+const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
+
+// ---------------- Ayarlar ----------------
+const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0 },
+  JSON.parse(localStorage.getItem('buzkayagi') || '{}'));
+const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
+
+const world = new World($('game'));
+const sfx = new Sfx();
+sfx.enabled = settings.sound;
+
+// ---------------- Ağ (telefonlar arası, sunucusuz) ----------------
+const socket = new Net();
+let myId = null;
+let room = null;
+let joined = false;
+
+socket.on('disconnect', () => {
+  if (!joined) return;
+  joined = false;
+  leaveToMenu('Oda kapandı ya da bağlantı koptu. Odayı kuran kişi uygulamadan çıkmış olabilir.');
+});
+socket.on('full', () => { joined = false; leaveToMenu('Oda dolu (en fazla 8 kişi).'); });
+socket.on('hello', (d) => { myId = d.id; room = d.room; join(); renderLobby(); });
+socket.on('room', (r) => { room = r; renderLobby(); });
+
+function leaveToMenu(msg) {
+  socket.close();
+  if (race) { race = null; world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
+  $('connInfo').textContent = msg || '';
+  show('menu');
+  checkRotate();
+}
+
+// ---------------- Giriş ekranı ----------------
+$('name').value = settings.name;
+function renderColors() {
+  const box = $('colors');
+  box.innerHTML = '';
+  for (const c of COLORS) {
+    const b = document.createElement('button');
+    b.style.background = c;
+    if (c === settings.color) b.className = 'sel';
+    b.onclick = () => { settings.color = c; saveSettings(); renderColors(); };
+    box.appendChild(b);
+  }
+}
+renderColors();
+
+function join() {
+  joined = true;
+  socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color });
+}
+
+async function prepare() {
+  settings.name = $('name').value.trim().slice(0, 14) || 'Kayakçı';
+  saveSettings();
+  sfx.unlock();
+  await requestTilt();
+  tryFullscreen();
+}
+function busy(on, msg) {
+  $('hostBtn').disabled = on; $('joinBtn').disabled = on;
+  $('connInfo').textContent = msg || '';
+}
+
+$('hostBtn').onclick = async () => {
+  await prepare();
+  busy(true, 'Oda kuruluyor…');
+  try {
+    await socket.host();
+    busy(false);
+    show('lobby');
+  } catch (e) {
+    busy(false, 'Oda kurulamadı. İnternet bağlantını kontrol et. (' + (e.type || e.message) + ')');
+  }
+};
+
+$('joinBtn').onclick = async () => {
+  const code = $('code').value.trim().toUpperCase();
+  if (code.length < 4) { $('connInfo').textContent = 'Arkadaşının ekranındaki 4 haneli oda kodunu yaz.'; return; }
+  await prepare();
+  busy(true, 'Odaya bağlanılıyor…');
+  try {
+    await socket.join(code);
+    busy(false);
+    show('lobby');
+  } catch (e) {
+    busy(false, e.message);
+  }
+};
+$('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
+if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) $('code').value = location.hash.slice(1).toUpperCase();
+
+$('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); };
+$('shareBtn').onclick = async () => {
+  const url = location.origin + location.pathname + '#' + socket.code;
+  const text = `Buz Kayağı odama gel! Oda kodu: ${socket.code}\n${url}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Buz Kayağı', text, url });
+    else { await navigator.clipboard.writeText(text); $('shareBtn').textContent = 'Kopyalandı ✓'; }
+  } catch (e) { /* vazgeçildi */ }
+};
+
+function show(screen) {
+  for (const s of ['menu', 'lobby', 'results', 'settings']) $(s).classList.toggle('hidden', s !== screen);
+  $('hud').classList.toggle('hidden', screen !== 'hud' && screen !== 'settings');
+}
+
+function tryFullscreen() {
+  const el = document.documentElement;
+  if (el.requestFullscreen && !document.fullscreenElement) {
+    el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => {});
+  }
+}
+
+// ---------------- Lobi ----------------
+function isHost() { return room && room.hostId === myId; }
+function renderLobby() {
+  if (!room) return;
+  $('roomCode').textContent = socket.code || '';
+  const pl = $('playerList');
+  pl.innerHTML = '';
+  for (const p of room.players) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="dot" style="background:${p.color}"></span><span></span>${p.id === room.hostId ? '<span class="tag">KURUCU</span>' : ''}`;
+    li.children[1].textContent = p.name + (p.id === myId ? ' (sen)' : '');
+    pl.appendChild(li);
+  }
+  for (let i = 0; i < room.bots; i++) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="dot" style="background:#889"></span><span>🤖 Bot</span>';
+    pl.appendChild(li);
+  }
+  const host = isHost();
+  const ml = $('mapList');
+  ml.innerHTML = '';
+  for (const m of MAPS) {
+    const b = document.createElement('button');
+    b.className = 'map' + (m.id === room.mapId ? ' sel' : '');
+    b.innerHTML = `<b></b><span></span>`;
+    b.children[0].textContent = m.name;
+    b.children[1].textContent = m.desc;
+    b.disabled = !host;
+    b.onclick = () => socket.emit('config', { mapId: m.id });
+    ml.appendChild(b);
+  }
+  $('lapsVal').textContent = room.laps;
+  $('botsVal').textContent = room.bots;
+  document.querySelectorAll('.step').forEach((b) => { b.disabled = !host; });
+  $('startBtn').classList.toggle('hidden', !host);
+  $('startBtn').disabled = room.phase !== 'lobby';
+  $('lobbyNote').textContent = room.phase !== 'lobby'
+    ? 'Yarış sürüyor, bir sonrakine katılacaksın.'
+    : host ? 'Kurucusun: haritayı seç ve başlat. Yalnızsan bot ekleyebilirsin.' : 'Kurucu yarışı başlatınca başlayacak.';
+}
+document.querySelectorAll('.step').forEach((b) => {
+  b.onclick = () => {
+    const k = b.dataset.k, d = Number(b.dataset.d);
+    socket.emit('config', { [k]: (room[k] || 0) + d });
+  };
+});
+$('startBtn').onclick = () => {
+  const track = buildTrack(getMap(room.mapId));
+  socket.emit('start', { boxCount: track.boxes.length });
+};
+
+// ---------------- Eğim (direksiyon) ----------------
+let tilt = { beta: null, gamma: null, ok: false };
+async function requestTilt() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') alertOnce('Eğim izni verilmedi. Direksiyon için izin gerekli: sayfayı yenileyip tekrar dene.');
+    }
+  } catch (e) { /* bazı tarayıcılarda gerekmez */ }
+}
+window.addEventListener('deviceorientation', (e) => {
+  if (e.beta == null) return;
+  tilt.beta = e.beta; tilt.gamma = e.gamma; tilt.ok = true;
+});
+function screenAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  return typeof window.orientation === 'number' ? window.orientation : 0;
+}
+// Yatay tutulan telefonun direksiyon açısı (derece). Sağa çevirme = pozitif.
+function wheelAngle() {
+  if (!tilt.ok) return 0;
+  const a = ((screenAngle() % 360) + 360) % 360;
+  let b = tilt.beta;
+  // telefon dik konumu geçince Euler açısı takla atar, düzelt
+  if (b > 90) b = 180 - b; else if (b < -90) b = -180 - b;
+  if (a === 90) return b;
+  if (a === 270) return -b;
+  return tilt.gamma; // dikey tutuluyorsa (yedek)
+}
+function tiltSteer() {
+  let deg = wheelAngle() - settings.center;
+  if (settings.invert) deg = -deg;
+  if (Math.abs(deg) < 1.5) deg = 0;
+  return Math.max(-1, Math.min(1, deg / settings.sens));
+}
+let alerted = false;
+function alertOnce(msg) { if (!alerted) { alerted = true; setTimeout(() => alert(msg), 50); } }
+
+$('tiltTest').onclick = async () => {
+  await requestTilt();
+  const t = setInterval(() => {
+    if ($('lobby').classList.contains('hidden')) return clearInterval(t);
+    $('tiltVal').textContent = tilt.ok ? `Direksiyon: ${(tiltSteer() * 100).toFixed(0)}%` : 'Sensör verisi yok (HTTPS ile açtığından emin ol)';
+  }, 100);
+};
+
+// ---------------- Dokunma ve klavye ----------------
+const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, keySteer: 0 };
+const touches = new Map();
+const TAP_MS = 230;
+function pressStart(id) { touches.set(id, performance.now()); input.brake = true; }
+function pressEnd(id) {
+  const t0 = touches.get(id);
+  touches.delete(id);
+  if (t0 != null && performance.now() - t0 < TAP_MS) input.tapQueued = true;
+  input.brake = touches.size > 0;
+}
+const canvas = $('game');
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); for (const t of e.changedTouches) pressStart('t' + t.identifier); }, { passive: false });
+canvas.addEventListener('touchend', (e) => { e.preventDefault(); for (const t of e.changedTouches) pressEnd('t' + t.identifier); }, { passive: false });
+canvas.addEventListener('touchcancel', (e) => { for (const t of e.changedTouches) { touches.delete('t' + t.identifier); } input.brake = touches.size > 0; });
+canvas.addEventListener('mousedown', () => pressStart('m'));
+window.addEventListener('mouseup', () => { if (touches.has('m')) pressEnd('m'); });
+function bindBtn(el, fn) {
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
+  el.addEventListener('mousedown', (e) => { e.stopPropagation(); fn(); });
+}
+bindBtn($('boostBtn'), () => { input.boostQueued = true; });
+bindBtn($('itemBtn'), () => { input.itemQueued = true; });
+const keys = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (keys.has(e.code)) return;
+  keys.add(e.code);
+  if (e.code === 'Space') { pressStart('k'); e.preventDefault(); }
+  if (e.code === 'ShiftLeft' || e.code === 'ArrowUp' || e.code === 'KeyW') input.boostQueued = true;
+  if (e.code === 'KeyE' || e.code === 'ControlLeft' || e.code === 'KeyF') input.itemQueued = true;
+});
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'Space') pressEnd('k');
+});
+function steerInput() {
+  let k = 0;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) k -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) k += 1;
+  input.keySteer += (k - input.keySteer) * 0.25;
+  if (k !== 0 || Math.abs(input.keySteer) > 0.02) return input.keySteer;
+  return tiltSteer();
+}
+
+// ---------------- Ayarlar ekranı ----------------
+$('sens').value = settings.sens;
+$('sensVal').textContent = `(${settings.sens}°)`;
+$('invert').checked = settings.invert;
+$('sound').checked = settings.sound;
+$('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
+$('invert').onchange = () => { settings.invert = $('invert').checked; saveSettings(); };
+$('sound').onchange = () => { settings.sound = $('sound').checked; sfx.enabled = settings.sound; saveSettings(); };
+$('calibBtn').onclick = async () => {
+  await requestTilt();
+  settings.center = wheelAngle(); saveSettings();
+  $('calibBtn').textContent = 'Ortalandı ✓';
+  setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1200);
+};
+bindBtn($('menuBtn'), () => { $('abortBtn').classList.toggle('hidden', !isHost()); show('settings'); });
+$('closeSettings').onclick = () => show(race ? 'hud' : 'lobby');
+$('abortBtn').onclick = () => { socket.emit('abort'); };
+$('backLobby').onclick = () => { show('lobby'); renderLobby(); };
+
+function checkRotate() {
+  const portrait = window.innerHeight > window.innerWidth && 'ontouchstart' in window;
+  $('rotate').classList.toggle('hidden', !(portrait && race));
+}
+window.addEventListener('resize', checkRotate);
+
+// ---------------- Yarış ----------------
+let race = null;
+let track = null;
+let bulletSeq = 0;
+let lastSend = 0;
+
+socket.on('race', (r) => {
+  if (!joined) return;
+  startRace(r);
+});
+
+function startRace(r) {
+  track = buildTrack(getMap(r.mapId));
+  world.loadTrack(track);
+  world.clearSkiers();
+  world.resetCamera();
+  for (const b of world.bullets.keys()) world.removeBullet(b);
+  race = {
+    id: r.raceId,
+    laps: r.laps,
+    startAt: performance.now() + r.startIn,
+    entries: new Map(),
+    bullets: new Map(),
+    finishList: [],
+    myFinished: false,
+    acc: 0,
+    lastCount: 4,
+    finishDeadline: 0,
+  };
+  for (const ro of r.roster) {
+    const local = ro.id === myId || (ro.bot && ro.owner === myId);
+    const st = createPlayer(ro.id, track, ro.grid);
+    if (ro.bot) st.skill = 0.9 + Math.random() * 0.08;
+    const e = { ro, local, bot: ro.bot ? {} : null, st, view: null, net: null };
+    race.entries.set(ro.id, e);
+    world.addSkier(ro.id, ro.color, ro.name, ro.id === myId);
+    if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
+  }
+  for (const b of track.boxes) world.setBoxActive(b.i, true);
+  $('lap').textContent = `TUR 1/${race.laps}`;
+  $('finishNote').innerHTML = '';
+  $('itemIcon').textContent = '';
+  input.tapQueued = input.boostQueued = input.itemQueued = false;
+  show('hud');
+  checkRotate();
+  keepAwake();
+}
+
+// yarış sırasında ekranın kararmasını engelle
+let wakeLock = null;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { /* desteklenmiyor */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && race) keepAwake(); });
+
+socket.on('state', (list) => {
+  if (!race) return;
+  const t = performance.now();
+  for (const s of list) {
+    const e = race.entries.get(s.id);
+    if (!e || e.local) continue;
+    e.net = { ...s, t };
+  }
+});
+socket.on('box', (b) => { if (track && track.boxes[b.i]) { track.boxes[b.i].active = b.active; world.setBoxActive(b.i, b.active); } });
+socket.on('item', (d) => {
+  if (!race) return;
+  const e = race.entries.get(d.pid);
+  if (!e || !e.local) return;
+  e.st.pendingPickup = false;
+  if (!e.st.item) {
+    e.st.item = d.type;
+    if (d.pid === myId) { toast(`${ITEM_ICON[d.type]} ${ITEM_NAME[d.type]}`); sfx.play('pickup'); }
+  }
+});
+socket.on('fire', (b) => { if (race) addBullet(b); });
+socket.on('hit', (h) => {
+  if (!race) return;
+  const b = race.bullets.get(h.id);
+  if (b) { world.burst(b.x, b.z, 0xffa53a, 40); removeBullet(h.id); }
+  if (h.victim === myId) return;
+});
+socket.on('fx', (f) => { if (race) world.burst(f.x, f.z, f.c || 0xffffff, f.n || 20); });
+socket.on('finishList', (l) => { if (race) race.finishList = l; });
+socket.on('finishCountdown', (d) => { if (race) race.finishDeadline = performance.now() + d.ms; });
+socket.on('leftRace', (d) => {
+  if (!race) return;
+  for (const id of d.ids) { race.entries.delete(id); world.removeSkier(id); }
+});
+socket.on('results', (r) => {
+  if (!race || r.raceId !== race.id) return;
+  const ol = $('resultList');
+  ol.innerHTML = '';
+  r.results.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="rk">${i + 1}.</span><span class="dot" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${x.color}"></span><span class="nm"></span><span class="t">${x.time == null ? 'bitiremedi' : fmtTime(x.time)}</span>`;
+    li.querySelector('.nm').textContent = x.name + (x.pid === myId ? ' (sen)' : '');
+    ol.appendChild(li);
+  });
+  race = null;
+  world.clearSkiers();
+  for (const b of [...world.bullets.keys()]) world.removeBullet(b);
+  $('wind').classList.remove('on');
+  sfx.setWind(0);
+  show('results');
+  checkRotate();
+});
+
+function addBullet(b) {
+  if (race.bullets.has(b.id)) return;
+  const bb = { ...b, life: 1.8, age: 0, hint: 0 };
+  race.bullets.set(b.id, bb);
+  world.addBullet(b.id, bb);
+}
+function removeBullet(id) { race.bullets.delete(id); world.removeBullet(id); }
+
+function fmtTime(ms) {
+  const s = ms / 1000;
+  const m = Math.floor(s / 60);
+  return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`;
+}
+
+let toastT = 0;
+function toast(msg, color = '#fff') {
+  const el = $('toast');
+  el.textContent = msg;
+  el.style.color = color;
+  el.classList.add('show');
+  toastT = 1.2;
+}
+
+function othersFor(e) {
+  const out = [];
+  for (const o of race.entries.values()) {
+    if (o === e) continue;
+    if (o.local) out.push({ id: o.ro.id, x: o.st.x, z: o.st.z, vx: o.st.vx, vz: o.st.vz, heading: o.st.heading, ghost: o.st.ghostT > 0, spin: o.st.spinT > 0 });
+    else if (o.view) out.push({ id: o.ro.id, x: o.view.x, z: o.view.z, vx: o.view.vx, vz: o.view.vz, heading: o.view.heading, ghost: o.view.ghost, spin: !!o.view.spinning });
+  }
+  return out;
+}
+
+function handleEvents(e, ev) {
+  const me = e.ro.id === myId;
+  for (const v of ev) {
+    switch (v.t) {
+      case 'fire': {
+        const id = `${myId}:${++bulletSeq}`;
+        const b = { id, owner: e.ro.id, x: v.x, z: v.z, vx: v.vx, vz: v.vz };
+        addBullet(b);
+        socket.emit('fire', b);
+        if (me) sfx.play('shoot');
+        break;
+      }
+      case 'bump':
+        if (me) {
+          world.shake(v.victim ? 0.5 : 0.25);
+          sfx.play('bump');
+          if (navigator.vibrate) navigator.vibrate(v.victim ? 80 : 40);
+        }
+        world.burst(v.x, v.z, 0xffffff, 16);
+        socket.emit('fx', { x: v.x, z: v.z, n: 16 });
+        break;
+      case 'wall':
+        if (me) { world.shake(v.hard ? 0.45 : 0.2); sfx.play('bump'); if (navigator.vibrate) navigator.vibrate(30); }
+        world.burst(v.x, v.z, 0xffffff, v.hard ? 26 : 12);
+        break;
+      default:
+        if (!me) break;
+        if (v.t === 'driftStart') sfx.play('drift');
+        else if (v.t === 'barFull') { toast('BOOST HAZIR!', '#ffb347'); sfx.play('ready'); }
+        else if (v.t === 'boost' || v.t === 'itemBoost') { sfx.play('boost'); world.shake(0.15); }
+        else if (v.t === 'ghost') { toast('👻 HAYALET MODU', '#cfe8ff'); sfx.play('ghost'); }
+        else if (v.t === 'draft') { toast('RÜZGAR KORİDORU!', '#aef'); sfx.play('draft'); }
+        else if (v.t === 'driftLost') toast('DRİFT BOZULDU', '#ff8a8a');
+        else if (v.t === 'lap' && v.lap > 1 && v.lap <= race.laps) { toast(v.lap === race.laps ? 'SON TUR!' : `TUR ${v.lap}`, '#ffe27a'); sfx.play('lap'); }
+    }
+  }
+}
+
+const FIXED = 1 / 60;
+function simStep(dt, now) {
+  const active = now >= race.startAt;
+  for (const e of race.entries.values()) {
+    if (!e.local) continue;
+    const st = e.st;
+    let inp;
+    if (e.bot || (e.ro.id === myId && race.myFinished)) {
+      e.bot = e.bot || {};
+      inp = botInput(st, track, dt, e.bot);
+    } else {
+      inp = {
+        steer: steerInput(),
+        brake: input.brake,
+        tap: input.tapQueued,
+        boost: input.boostQueued,
+        item: input.itemQueued,
+      };
+      input.tapQueued = input.boostQueued = input.itemQueued = false;
+    }
+    const ev = [];
+    stepPlayer(st, inp, dt, track, othersFor(e), ev, active);
+    handleEvents(e, ev);
+    // eşya kutusu
+    if (active && !st.item && !st.pendingPickup) {
+      for (const b of track.boxes) {
+        if (!b.active) continue;
+        if ((b.x - st.x) ** 2 + (b.z - st.z) ** 2 < 2.4 * 2.4) {
+          b.active = false;
+          world.setBoxActive(b.i, false);
+          st.pendingPickup = true;
+          setTimeout(() => { st.pendingPickup = false; }, 1500);
+          socket.emit('pickup', { i: b.i, pid: e.ro.id });
+          world.burst(b.x, b.z, 0xff9df0, 24);
+          break;
+        }
+      }
+    }
+    // bitiş
+    if (st.lap > race.laps && !st.finished) {
+      st.finished = true;
+      st.finishTime = now - race.startAt;
+      socket.emit('finish', { pid: e.ro.id, time: st.finishTime });
+      if (e.ro.id === myId) {
+        race.myFinished = true;
+        sfx.play('finish');
+      }
+    }
+  }
+  // mermiler
+  for (const [id, b] of race.bullets) {
+    b.age += dt;
+    if (!stepBullet(b, dt, track)) { world.burst(b.x, b.z, 0xffd27a, 10); removeBullet(id); continue; }
+    for (const e of race.entries.values()) {
+      if (!e.local || e.ro.id === b.owner) continue;
+      const st = e.st;
+      if (st.ghostT > 0 || st.spinT > 0) continue;
+      if ((st.x - b.x) ** 2 + (st.z - b.z) ** 2 < 1.8 * 1.8) {
+        st.spinT = 1.5;
+        st.wobbleT = 0;
+        if (st.drifting) { st.drifting = false; st.driftPending = 0; st.driftDir = 0; }
+        st.boostT = 0; st.itemBoostT = 0;
+        world.burst(b.x, b.z, 0xffa53a, 40);
+        socket.emit('hit', { id, victim: e.ro.id });
+        removeBullet(id);
+        if (e.ro.id === myId) { toast('VURULDUN!', '#ff6b6b'); sfx.play('hit'); world.shake(0.6); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
+        break;
+      }
+    }
+  }
+}
+
+function sendStates(now) {
+  if (now - lastSend < 66) return;
+  lastSend = now;
+  const batch = [];
+  for (const e of race.entries.values()) {
+    if (!e.local) continue;
+    const s = e.st;
+    batch.push({
+      id: e.ro.id,
+      x: +s.x.toFixed(2), z: +s.z.toFixed(2), h: +s.heading.toFixed(3), vd: +s.vdir.toFixed(3),
+      s: +s.speed.toFixed(2), vx: +s.vx.toFixed(2), vz: +s.vz.toFixed(2), st: +s.steer.toFixed(2),
+      dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
+      w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0,
+      lap: s.lap, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
+    });
+  }
+  // tek pakette gönder (aynı anda birden fazla "volatile" paket düşebiliyor)
+  if (batch.length) socket.volatile.emit('state', batch);
+}
+
+function updateRemotes(dt, now) {
+  for (const e of race.entries.values()) {
+    if (e.local || !e.net) continue;
+    const n = e.net, v = e.view;
+    const age = Math.min(0.3, (now - n.t) / 1000);
+    const px = n.x + n.vx * age, pz = n.z + n.vz * age;
+    const k = Math.min(1, dt * 12);
+    if ((px - v.x) ** 2 + (pz - v.z) ** 2 > 400) { v.x = px; v.z = pz; } else { v.x += (px - v.x) * k; v.z += (pz - v.z) * k; }
+    v.heading = angWrap(v.heading + angWrap(n.h - v.heading) * k);
+    v.vdir = n.vd; v.vx = n.vx; v.vz = n.vz; v.speed = n.s; v.steer = n.st; v.drift = n.dr;
+    v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.lap = n.lap;
+  }
+}
+
+function standings() {
+  const list = [...race.entries.values()].map((e) => ({
+    id: e.ro.id, name: e.ro.name, color: e.ro.color,
+    prog: e.local ? e.st.prog : e.view.prog,
+    fi: race.finishList.findIndex((f) => f.pid === e.ro.id),
+  }));
+  list.sort((a, b) => {
+    if (a.fi >= 0 || b.fi >= 0) return (a.fi < 0 ? 1e9 : a.fi) - (b.fi < 0 ? 1e9 : b.fi);
+    return b.prog - a.prog;
+  });
+  return list;
+}
+
+let hudT = 0;
+function updateHud(dt, now) {
+  const me = race.entries.get(myId);
+  if (!me) return;
+  const st = me.st;
+  // geri sayım
+  const left = race.startAt - now;
+  const cd = $('countdown');
+  if (left > 0) {
+    const n = Math.ceil(left / 1000);
+    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); } } else cd.textContent = '';
+  } else if (left > -900) {
+    if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); }
+    cd.textContent = 'BAŞLA!';
+  } else cd.textContent = '';
+
+  const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
+  $('timer').textContent = fmtTime(tms);
+  // boost barı
+  const fill = Math.min(1, st.bar);
+  const pend = Math.min(1, st.bar + st.driftPending);
+  $('boostFill').style.height = `${fill * 100}%`;
+  $('boostFill').classList.toggle('full', st.bar >= 1);
+  $('boostPending').style.height = `${pend * 100}%`;
+  $('boostBtn').classList.toggle('ready', st.bar >= 1);
+  $('itemIcon').textContent = st.item ? ITEM_ICON[st.item] : '';
+  $('itemBtn').classList.toggle('has', !!st.item);
+  $('steerDot').style.left = `${50 + st.steer * 50}%`;
+  $('wind').classList.toggle('on', st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
+
+  hudT -= dt;
+  if (hudT <= 0) {
+    hudT = 0.2;
+    const list = standings();
+    const myRank = list.findIndex((x) => x.id === myId) + 1;
+    $('pos').innerHTML = `${myRank}<sup>/${list.length}</sup>`;
+    $('lap').textContent = `TUR ${Math.max(1, Math.min(race.laps, st.lap))}/${race.laps}`;
+    $('standings').innerHTML = list.map((x, i) =>
+      `<div class="${x.id === myId ? 'me' : ''}">${i + 1}. <span style="color:${x.color}">●</span> ${escapeHtml(x.name)}</div>`).join('');
+    if (race.myFinished) {
+      const fi = race.finishList.findIndex((f) => f.pid === myId);
+      $('finishNote').innerHTML = `🏁 BİTİRDİN${fi >= 0 ? ` — ${fi + 1}.` : ''}<small>${fmtTime(st.finishTime)} · diğerleri bekleniyor</small>`;
+    } else if (race.finishDeadline) {
+      const s = Math.max(0, Math.ceil((race.finishDeadline - now) / 1000));
+      $('finishNote').innerHTML = `<small>Yarışın bitmesine ${s} sn</small>`;
+    }
+  }
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ---------------- Ana döngü ----------------
+let last = performance.now();
+let spraySide = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!race) {
+    // menüde arka plan olarak yavaşça dönen kamera
+    if (!track) { track = buildTrack(MAPS[1]); world.loadTrack(track); }
+    const s = track.samples[Math.floor((now / 120) % track.N)];
+    world.render(dt, { x: s.x, z: s.z, heading: Math.atan2(s.tx, s.tz), vdir: Math.atan2(s.tx, s.tz), speed: 20, boost: 0 });
+    return;
+  }
+  race.acc += dt;
+  let steps = 0;
+  while (race.acc >= FIXED && steps < 5) { simStep(FIXED, now); race.acc -= FIXED; steps++; }
+  if (steps === 5) race.acc = 0;
+  if (!race) return;
+  updateRemotes(dt, now);
+  sendStates(now);
+
+  // görselleri güncelle
+  for (const e of race.entries.values()) {
+    let v;
+    if (e.local) {
+      const s = e.st;
+      v = { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
+        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1 };
+    } else v = e.view;
+    world.updateSkier(e.ro.id, v, dt);
+    // drift sırasında buz tozu
+    if (v.drift && v.speed > 8) {
+      spraySide ^= 1;
+      const back = -1.1, side = (spraySide ? 0.25 : -0.25);
+      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+      const px = v.x + fx * back + fz * side, pz = v.z + fz * back - fx * side;
+      const color = v.full ? 0xffa53a : 0xd8f3ff;
+      world.emit(px, 0.15, pz, 2, { color, speed: 3, up: 2.2, life: 0.45, vx: -fx * 4 - fz * v.drift * 3, vz: -fz * 4 + fx * v.drift * 3 });
+    } else if (v.speed > 20 && Math.random() < 0.3) {
+      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+      world.emit(v.x - fx * 1.2, 0.1, v.z - fz * 1.2, 1, { color: 0xffffff, speed: 1, up: 1, life: 0.35 });
+    }
+  }
+  for (const [id, b] of race.bullets) world.updateBullet(id, b);
+  const me = race.entries.get(myId);
+  if (me) {
+    const s = me.st;
+    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 });
+    sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
+    updateHud(dt, now);
+  } else world.render(dt, null);
+}
+requestAnimationFrame(frame);
+
+// test/hata ayıklama için
+window.__game = { get race() { return race; }, get myId() { return myId; }, input, settings, world };

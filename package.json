@@ -1,0 +1,16 @@
+{
+  "name": "buz-kayagi",
+  "version": "0.1.0",
+  "description": "Buz Kayağı Yarışı - yerel ağda telefondan oynanan 3D kayak yarışı",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "peer": "^1.0.2",
+    "peerjs": "^1.5.5",
+    "selfsigned": "^2.4.1",
+    "three": "^0.170.0"
+  }
+}
