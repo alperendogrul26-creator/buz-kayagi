@@ -94,7 +94,7 @@ function buildRock(seed) {
   }
   ico.computeVertexNormals();
   return mergeGeos([{ geo: ico, color: (x, y, z, nx, ny) => {
-    if (ny > 0.55 && y > 0.05) return [0.93, 0.95, 0.98];
+    if (ny > 0.78 && y > 0.25) return [0.93, 0.95, 0.98];
     const v = 0.28 + vnoise(x * 4 + seed, z * 4 + y * 3) * 0.14;
     return [v * 1.05, v, v * 0.95];
   } }]);
