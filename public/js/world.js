@@ -655,7 +655,7 @@ export class World {
   }
 
   // Mermi gücü elindeyken önüne uzanan nişan oku
-  updateAim(on, x, z, heading) {
+  updateAim(on, x, z, heading, active = false) {
     const SEG = 24, LEN = 34, HEAD = 5;
     if (!this.aim) {
       const geo = new THREE.BufferGeometry();
@@ -680,7 +680,7 @@ export class World {
     }
     this.aim.visible = !!on;
     if (!on) return;
-    this.aim.material.opacity = 0.75 + 0.2 * Math.sin(this.time * 9);
+    this.aim.material.opacity = active ? 1 : 0.55 + 0.2 * Math.sin(this.time * 9);
     const a = this.aim.geometry.attributes.position.array;
     const fx = Math.sin(heading), fz = Math.cos(heading);
     const nx = fz, nz = -fx;

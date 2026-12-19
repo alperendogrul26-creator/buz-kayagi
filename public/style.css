@@ -96,3 +96,5 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
 .codeBox b { font-size: 28px; letter-spacing: 4px; color: #fff; margin-left: 6px; vertical-align: middle; }
 #prog { width: 140px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.35); margin-top: 6px; overflow: hidden; }
 #progFill { height: 100%; width: 0; background: linear-gradient(90deg, #6ff0ff, #ffd54a); }
+#aimKnob { display: inline-block; transition: transform .05s; }
+#itemBtn.aiming { background: rgba(255, 70, 60, .45); border-color: #ff6b5b; box-shadow: 0 0 22px rgba(255,80,60,.8); transform: scale(1.08); }

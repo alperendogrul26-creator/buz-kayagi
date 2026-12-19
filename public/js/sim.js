@@ -127,7 +127,8 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     if (type === 'speed') { p.itemBoostT = 2; ev.push({ t: 'itemBoost' }); }
     else if (type === 'ghost') { p.ghostT = 5; ev.push({ t: 'ghost' }); }
     else if (type === 'bullet') {
-      const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+      const dir = p.heading - (inp.aim || 0); // nişan: sağa kaydırınca sağa
+      const fx = Math.sin(dir), fz = Math.cos(dir);
       ev.push({ t: 'fire', x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * 100 + p.vx * 0.3, vz: fz * 100 + p.vz * 0.3 });
     }
   }

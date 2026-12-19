@@ -224,7 +224,7 @@ $('tiltTest').onclick = async () => {
 };
 
 // ---------------- Dokunma ve klavye ----------------
-const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, keySteer: 0 };
+const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, keySteer: 0, aim: 0, aiming: false };
 const touches = new Map();
 const TAP_MS = 230;
 function pressStart(id) { touches.set(id, performance.now()); input.brake = true; }
@@ -245,7 +245,41 @@ function bindBtn(el, fn) {
   el.addEventListener('mousedown', (e) => { e.stopPropagation(); fn(); });
 }
 bindBtn($('boostBtn'), () => { input.boostQueued = true; });
-bindBtn($('itemBtn'), () => { input.itemQueued = true; });
+// Güç tuşu: mermide joystick gibi basılı tut, sağa/sola kaydırarak nişan al, bırakınca ateş et.
+// Diğer güçler dokununca hemen kullanılır.
+const AIM_MAX = 0.75, AIM_PX = 70;
+let aimTouch = null;
+function myItem() { const e = race && race.entries.get(myId); return e ? e.st.item : null; }
+function aimStart(id, x) {
+  if (myItem() !== 'bullet') { input.itemQueued = true; return; }
+  aimTouch = { id, x0: x };
+  input.aiming = true; input.aim = 0;
+  $('itemBtn').classList.add('aiming');
+}
+function aimMove(id, x) {
+  if (!aimTouch || aimTouch.id !== id) return;
+  const dx = Math.max(-AIM_PX, Math.min(AIM_PX, x - aimTouch.x0));
+  input.aim = (dx / AIM_PX) * AIM_MAX;
+  $('aimKnob').style.transform = `translateX(${dx * 0.45}px)`;
+}
+function aimEnd(id) {
+  if (!aimTouch || aimTouch.id !== id) return;
+  aimTouch = null;
+  input.itemQueued = true; // bırakınca ateş
+  input.aiming = false;
+  $('itemBtn').classList.remove('aiming');
+  $('aimKnob').style.transform = '';
+}
+{
+  const b = $('itemBtn');
+  b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; aimStart('t' + t.identifier, t.clientX); }, { passive: false });
+  window.addEventListener('touchmove', (e) => { if (!aimTouch) return; for (const t of e.changedTouches) aimMove('t' + t.identifier, t.clientX); }, { passive: true });
+  window.addEventListener('touchend', (e) => { if (!aimTouch) return; for (const t of e.changedTouches) aimEnd('t' + t.identifier); });
+  window.addEventListener('touchcancel', (e) => { if (!aimTouch) return; for (const t of e.changedTouches) aimEnd('t' + t.identifier); });
+  b.addEventListener('mousedown', (e) => { e.stopPropagation(); aimStart('m', e.clientX); });
+  window.addEventListener('mousemove', (e) => aimMove('m', e.clientX));
+  window.addEventListener('mouseup', () => aimEnd('m'));
+}
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -494,7 +528,9 @@ function simStep(dt, now) {
         tap: input.tapQueued,
         boost: input.boostQueued,
         item: input.itemQueued,
+        aim: input.aim,
       };
+      if (input.itemQueued) input.aim = 0;
       input.tapQueued = input.boostQueued = input.itemQueued = false;
     }
     const ev = [];
@@ -698,7 +734,7 @@ function frame(now) {
     const s = me.st;
     world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0, crash: s.crashT > 0 });
     sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
-    world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading);
+    world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading - input.aim, input.aiming);
     updateHud(dt, now);
   } else world.render(dt, null);
 }
