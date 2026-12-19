@@ -157,7 +157,6 @@ function renderLobby() {
     b.onclick = () => socket.emit('config', { mapId: m.id });
     ml.appendChild(b);
   }
-  $('lapsVal').textContent = room.laps;
   $('botsVal').textContent = room.bots;
   document.querySelectorAll('.step').forEach((b) => { b.disabled = !host; });
   $('startBtn').classList.toggle('hidden', !host);
@@ -332,7 +331,7 @@ function startRace(r) {
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
   }
   for (const b of track.boxes) world.setBoxActive(b.i, true);
-  $('lap').textContent = `TUR 1/${race.laps}`;
+  $('lap').textContent = `BİTİŞE ${Math.round(track.finishD)} m`;
   $('finishNote').innerHTML = '';
   $('itemIcon').textContent = '';
   input.tapQueued = input.boostQueued = input.itemQueued = false;
@@ -455,6 +454,11 @@ function handleEvents(e, ev) {
         world.burst(v.x, v.z, 0xffffff, 16);
         socket.emit('fx', { x: v.x, z: v.z, n: 16 });
         break;
+      case 'crash':
+        if (me) { world.shake(0.8); sfx.play('crash'); toast('KAZA!', '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
+        world.burst(v.x, v.z, 0xffffff, 45);
+        socket.emit('fx', { x: v.x, z: v.z, n: 40 });
+        break;
       case 'wall':
         if (me) { world.shake(v.hard ? 0.45 : 0.2); sfx.play('bump'); if (navigator.vibrate) navigator.vibrate(30); }
         world.burst(v.x, v.z, 0xffffff, v.hard ? 26 : 12);
@@ -467,7 +471,6 @@ function handleEvents(e, ev) {
         else if (v.t === 'ghost') { toast('👻 HAYALET MODU', '#cfe8ff'); sfx.play('ghost'); }
         else if (v.t === 'draft') { toast('RÜZGAR KORİDORU!', '#aef'); sfx.play('draft'); }
         else if (v.t === 'driftLost') toast('DRİFT BOZULDU', '#ff8a8a');
-        else if (v.t === 'lap' && v.lap > 1 && v.lap <= race.laps) { toast(v.lap === race.laps ? 'SON TUR!' : `TUR ${v.lap}`, '#ffe27a'); sfx.play('lap'); }
     }
   }
 }
@@ -511,7 +514,7 @@ function simStep(dt, now) {
       }
     }
     // bitiş
-    if (st.lap > race.laps && !st.finished) {
+    if (st.trackD >= track.finishD && !st.finished) {
       st.finished = true;
       st.finishTime = now - race.startAt;
       socket.emit('finish', { pid: e.ro.id, time: st.finishTime });
@@ -557,7 +560,7 @@ function sendStates(now) {
       s: +s.speed.toFixed(2), vx: +s.vx.toFixed(2), vz: +s.vz.toFixed(2), st: +s.steer.toFixed(2),
       dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
       w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0,
-      lap: s.lap, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
+      cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
     });
   }
   // tek pakette gönder (aynı anda birden fazla "volatile" paket düşebiliyor)
@@ -574,7 +577,7 @@ function updateRemotes(dt, now) {
     if ((px - v.x) ** 2 + (pz - v.z) ** 2 > 400) { v.x = px; v.z = pz; } else { v.x += (px - v.x) * k; v.z += (pz - v.z) * k; }
     v.heading = angWrap(v.heading + angWrap(n.h - v.heading) * k);
     v.vdir = n.vd; v.vx = n.vx; v.vz = n.vz; v.speed = n.s; v.steer = n.st; v.drift = n.dr;
-    v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.lap = n.lap;
+    v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.crash = !!n.cr;
   }
 }
 
@@ -628,7 +631,8 @@ function updateHud(dt, now) {
     const list = standings();
     const myRank = list.findIndex((x) => x.id === myId) + 1;
     $('pos').innerHTML = `${myRank}<sup>/${list.length}</sup>`;
-    $('lap').textContent = `TUR ${Math.max(1, Math.min(race.laps, st.lap))}/${race.laps}`;
+    $('lap').textContent = st.finished ? 'BİTTİ' : `BİTİŞE ${Math.max(0, Math.round(track.finishD - st.trackD))} m`;
+    $('progFill').style.width = `${Math.min(100, (st.trackD / track.finishD) * 100)}%`;
     $('standings').innerHTML = list.map((x, i) =>
       `<div class="${x.id === myId ? 'me' : ''}">${i + 1}. <span style="color:${x.color}">●</span> ${escapeHtml(x.name)}</div>`).join('');
     if (race.myFinished) {
@@ -670,7 +674,7 @@ function frame(now) {
     if (e.local) {
       const s = e.st;
       v = { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
-        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1 };
+        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0 };
     } else v = e.view;
     world.updateSkier(e.ro.id, v, dt);
     // drift sırasında buz tozu
@@ -690,7 +694,7 @@ function frame(now) {
   const me = race.entries.get(myId);
   if (me) {
     const s = me.st;
-    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 });
+    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0, crash: s.crashT > 0 });
     sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
     updateHud(dt, now);
   } else world.render(dt, null);

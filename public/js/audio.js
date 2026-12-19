@@ -71,6 +71,7 @@ export class Sfx {
       case 'boost': this.noise(0.6, 900, 0.45); this.tone(200, 0.5, 'sawtooth', 0.12, 400); break;
       case 'pickup': this.tone(700, 0.1, 'triangle', 0.25); this.tone(1050, 0.15, 'triangle', 0.25, 0, 0.08); this.tone(1400, 0.2, 'triangle', 0.2, 0, 0.16); break;
       case 'bump': this.noise(0.22, 500, 0.6); this.tone(120, 0.2, 'sine', 0.35, -60); break;
+      case 'crash': this.noise(0.7, 400, 0.8); this.tone(90, 0.5, 'sine', 0.45, -50); break;
       case 'shoot': this.tone(900, 0.25, 'square', 0.15, -700); break;
       case 'hit': this.noise(0.5, 700, 0.6); this.tone(300, 0.5, 'sawtooth', 0.2, -250); break;
       case 'ghost': this.tone(400, 0.6, 'sine', 0.2, 300); this.tone(600, 0.6, 'sine', 0.12, 300, 0.05); break;

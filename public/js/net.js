@@ -38,6 +38,7 @@ export class Net {
   fire(ev, d) { for (const fn of this.handlers.get(ev) || []) { try { fn(d); } catch (e) { console.error(e); } } }
 
   close() {
+    clearInterval(this.hb);
     try { this.peer && this.peer.destroy(); } catch (e) { /* yok */ }
     this.peer = null; this.conn = null; this.conns.clear(); this.room = null; this.isHost = false; this.id = null;
   }
@@ -55,6 +56,8 @@ export class Net {
         peer.on('connection', (conn) => this.acceptConn(conn));
         peer.on('disconnected', () => { if (this.peer === peer) peer.reconnect(); });
         this.room.connect(id);
+        // kalp atışı: katılanlar kurucunun hâlâ orada olduğunu anlasın
+        this.hb = setInterval(() => this.broadcast('hb', 0, this.id), 1500);
         resolve(code);
       });
       peer.on('error', (err) => {
@@ -101,13 +104,15 @@ export class Net {
       const timer = setTimeout(() => fail('Odaya bağlanılamadı (zaman aşımı).'), 15000);
       peer.on('open', (id) => {
         const conn = peer.connect(PREFIX + code, { serialization: 'json', reliable: true });
+        const lost = () => { if (this.conn === conn) { this.conn = null; clearInterval(this.hb); this.fire('disconnect', {}); } };
         conn.on('open', () => {
           done = true; clearTimeout(timer);
           this.peer = peer; this.id = id; this.conn = conn; this.code = code;
+          this.lastRecv = performance.now();
+          this.hb = setInterval(() => { if (performance.now() - this.lastRecv > 7000) lost(); }, 1000);
           resolve(code);
         });
-        conn.on('data', (m) => { if (m && typeof m.e === 'string') this.fire(m.e, m.d); });
-        const lost = () => { if (this.conn === conn) { this.conn = null; this.fire('disconnect', {}); } };
+        conn.on('data', (m) => { this.lastRecv = performance.now(); if (m && typeof m.e === 'string' && m.e !== 'hb') this.fire(m.e, m.d); });
         conn.on('close', lost);
         conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') lost(); });
       });

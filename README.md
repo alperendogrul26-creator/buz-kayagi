@@ -1,6 +1,6 @@
 # ❄️ Buz Kayağı Yarışı
 
-Telefondan oynanan 3D buz kayağı yarışı. iPhone ve Android'de tarayıcıdan çalışır, uygulama mağazası gerekmez.
+Telefondan oynanan 3D kayak yarışı: zirveden aşağı, ağaçların ve kayaların arasından drift yaparak iniş. iPhone ve Android'de tarayıcıdan çalışır, uygulama mağazası gerekmez.
 Bilgisayar gerekmez: bir telefon oda kurar, diğerleri oda koduyla katılır.
 
 ## Oynama (bilgisayar gerekmez)
@@ -25,10 +25,11 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 
 | Ne | Nasıl |
 |---|---|
-| Hızlanma | Otomatik |
+| Hızlanma | Otomatik (yokuş aşağı) |
 | Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
 | Fren | Ekrana basılı tut |
-| Drift | Ekrana bir kere dokun ve dön. Drift boyunca boost barı dolar (beyaz kısım). Drifti bitirince bara eklenir. Duvara veya birine çarparsan o driftin kazancı gider. Bitirmek için tekrar dokun ya da direksiyonu düzelt. |
+| Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift boyunca boost barı dolar (beyaz kısım), bitirince bara eklenir. Bir şeye çarparsan o driftin kazancı gider. |
+| Engeller | Ağaçlara ve kayalara hızlı çarparsan düşersin, yavaş sürtersen sendelersin. Bayrakların dışındaki derin kar seni yavaşlatır. |
 | Boost | Bar dolunca sağ alttaki **BOOST** |
 | Eşya | **?** kutularından al, sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz), 🎯 tek mermi (vurduğun döner ve yavaşlar) |
 | Rüzgar koridoru | Birinin tam arkasında kal, ekstra hız |
@@ -38,18 +39,18 @@ Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drif
 
 ## Haritalar
 
-- **Buz Gölü:** geniş, az virajlı, çok hızlı.
-- **Çam Ormanı:** bol virajlı, kıvrım kıvrım.
-- **Keskin Zirve:** uzun düzlükler, az ama çok keskin virajlar.
-- **Yılan Geçidi:** dar ve zikzaklı.
+- **Geniş Yamaç:** geniş, az virajlı, az engelli, çok hızlı.
+- **Çam Ormanı:** bol virajlı, ağaçların arasından.
+- **Keskin Zirve:** uzun dik inişler, az ama çok keskin dönüşler.
+- **Yılan Geçidi:** sağa sola zikzak.
 
-Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine kontrol noktaları ekle.
+Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine rota noktaları ekle (eğim, genişlik ve engel yoğunluğu ayarlanabilir).
 
 ## Bilmen gerekenler
 
 - Odayı kuran telefon oyunun merkezi: o kişi uygulamadan çıkarsa veya ekranı kilitlerse oda kapanır. Botları da o telefon yönetir.
 - Biri yarış ortasında düşerse yarış onsuz devam eder. Yeni gelenler bir sonraki yarışa katılır.
-- İlk kişi bitirdikten sonra diğerlerinin 40 saniyesi var.
+- İlk kişi bitiş çizgisini geçtikten sonra diğerlerinin 40 saniyesi var.
 
 ## Online (ileride)
 

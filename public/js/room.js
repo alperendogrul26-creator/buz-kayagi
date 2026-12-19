@@ -10,7 +10,7 @@ export class Room {
     this.send = send;
     this.broadcast = broadcast;
     this.s = {
-      phase: 'lobby', hostId, mapId: 'gol', laps: 3, bots: 0,
+      phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0,
       players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
     };
   }
