@@ -6,7 +6,7 @@ export const PHYS = {
   accel: 15,
   brakeDecel: 34,
   minBrakeSpeed: 3,
-  turnRate: 1.75,      // rad/sn
+  turnRate: 2.2,       // rad/sn
   driftTurnBase: 1.25,
   driftTurnSteer: 0.95,
   gripNormal: 9,

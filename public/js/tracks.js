@@ -22,7 +22,22 @@ function zigzag(seed, segs, minLen, maxLen, minTurn, maxTurn, maxAng) {
     pts.push([x, z]);
   }
   pts.push([x + Math.sin(ang) * 40, z + Math.cos(ang) * 120]);
-  return pts;
+  return chaikin(pts, 3);
+}
+
+// Köşe yumuşatma: keskin dirsekleri geniş, alınabilir virajlara çevirir
+function chaikin(pts, iter) {
+  let p = pts;
+  for (let k = 0; k < iter; k++) {
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1];
+      q.push([ax * 0.75 + bx * 0.25, az * 0.75 + bz * 0.25], [ax * 0.25 + bx * 0.75, az * 0.25 + bz * 0.75]);
+    }
+    q.push(p[p.length - 1]);
+    p = q;
+  }
+  return p;
 }
 
 export const MAPS = [
@@ -47,7 +62,7 @@ export const MAPS = [
     name: 'Keskin Zirve',
     desc: 'Dik iniş, ardı ardına keskin dönüşler. Fren ve drift şart.',
     half: 19, slope: 0.32, obstacles: 0.45,
-    pts: zigzag(17, 22, 90, 150, 1.3, 1.9, 1.15),
+    pts: zigzag(17, 30, 90, 150, 1.3, 1.9, 1.15),
     theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
   },
   {
@@ -63,7 +78,7 @@ export const MAPS = [
     name: 'Buzul Labirenti',
     desc: 'En zor rota: dar, çok keskin ve engellerle dolu.',
     half: 16, slope: 0.3, obstacles: 0.8,
-    pts: zigzag(91, 30, 60, 110, 1.0, 2.0, 1.25),
+    pts: zigzag(91, 36, 70, 120, 0.9, 1.55, 1.15),
     theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
   },
 ];
@@ -192,11 +207,36 @@ export function buildTrack(map) {
 }
 
 // ----- arazi yüksekliği -----
-// eğim dışındaki kısım: vadi duvarları ve tümsekler
+// eğim dışındaki kısım: vadi duvarları, tümsekler ve uzakta sarp dağ sırtları
 function sideHeight(track, lat, x, z) {
   const ex = Math.max(0, Math.abs(lat) - track.half);
   const bumps = 1.2 * Math.sin(x * 0.045) * Math.sin(z * 0.038) + 0.5 * Math.sin(x * 0.12 + z * 0.09);
-  return ex * 0.28 + ex * ex * 0.0035 + bumps * (0.5 + Math.min(1, ex / 20) * 2.5);
+  const far = Math.min(1, Math.max(0, (ex - 25) / 90));
+  const ridges = far > 0 ? ridged(x * 0.006, z * 0.006) * 70 * far + fbm(x * 0.02, z * 0.02) * 10 * far : 0;
+  return ex * 0.28 + ex * ex * 0.0035 + bumps * (0.5 + Math.min(1, ex / 20) * 2.5) + ridges;
+}
+
+function hash2(i, j) {
+  let h = (i * 374761393 + j * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function vnoise(x, z) {
+  const i = Math.floor(x), j = Math.floor(z);
+  const u = x - i, v = z - j;
+  const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv; // 0..1
+}
+export function fbm(x, z) {
+  let s = 0, a = 0.5, f = 1;
+  for (let o = 0; o < 4; o++) { s += (vnoise(x * f, z * f) - 0.5) * a; f *= 2.03; a *= 0.5; }
+  return s * 2; // ~ -1..1
+}
+function ridged(x, z) {
+  let s = 0, a = 0.55, f = 1;
+  for (let o = 0; o < 4; o++) { const n = 1 - Math.abs(vnoise(x * f, z * f) * 2 - 1); s += n * n * a; f *= 2.1; a *= 0.5; }
+  return s; // 0..~1
 }
 
 function smoothField(F, nx, nz, passes) {
