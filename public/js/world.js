@@ -134,7 +134,7 @@ export class World {
         // rota: hafif mavimsi sıkıştırılmış kar; dışı: bembeyaz toz kar
         const lat = G.LAT[k];
         const onTrack = lat < half ? 1 : lat < half + 6 ? 1 - (lat - half) / 6 : 0;
-        col[k * 3] = 1 - onTrack * 0.1; col[k * 3 + 1] = 1 - onTrack * 0.04; col[k * 3 + 2] = 1;
+        col[k * 3] = 1 - onTrack * 0.22; col[k * 3 + 1] = 1 - onTrack * 0.1; col[k * 3 + 2] = 1;
       }
     }
     const idx = [];
@@ -192,7 +192,7 @@ export class World {
     for (let k = 0; k < fCount; k++) {
       const s = samples[Math.floor(r() * N)];
       const side = r() < 0.5 ? -1 : 1;
-      const lat = side * (half + 4 + Math.pow(r(), 1.6) * 110);
+      const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
       forest.push({ x: s.x + s.nx * lat, z: s.z + s.nz * lat, s: 0.8 + r() * 1.1, rot: r() * 6 });
     }
     placeTrees(forest);
@@ -215,13 +215,154 @@ export class World {
       }
     }
 
-    // ----- rota kenarı bayrak direkleri (kapılar) -----
+    // ----- pist sınırı: iki yanda turuncu file çit ve direkler -----
+    const netTex = canvasTex(64, 64, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = 'rgba(255,110,20,0.95)'; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(w, h); c.moveTo(w, 0); c.lineTo(0, h); c.stroke();
+      c.fillStyle = 'rgba(255,110,20,0.95)'; c.fillRect(0, 0, w, 7); // üst bant
+    });
+    const fenceMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
+    const postGeo2 = new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5); postGeo2.translate(0, 0.8, 0);
+    const postMat2 = new THREE.MeshLambertMaterial({ color: 0x334055 });
+    const postSpots = [];
+    const FH = 1.4;
+    for (const side of [-1, 1]) {
+      // keskin iç virajlarda geriye katlanan noktaları at
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const sm = samples[i];
+        const px = sm.x + sm.nx * side * (half + 0.4), pz = sm.z + sm.nz * side * (half + 0.4);
+        const last = pts[pts.length - 1];
+        if (last) {
+          const dx = px - last.x, dz = pz - last.z;
+          if (dx * sm.tx + dz * sm.tz < 0.6) continue;
+        }
+        pts.push({ x: px, z: pz });
+      }
+      const fp = [], fu = [], fi = [];
+      let u = 0;
+      pts.forEach((pt, k) => {
+        if (k > 0) u += Math.hypot(pt.x - pts[k - 1].x, pt.z - pts[k - 1].z);
+        const y = hAt(pt.x, pt.z);
+        fp.push(pt.x, y, pt.z, pt.x, y + FH, pt.z);
+        fu.push(u / 1.4, 0, u / 1.4, 1);
+        if (k < pts.length - 1) { const a2 = k * 2; fi.push(a2, a2 + 2, a2 + 1, a2 + 1, a2 + 2, a2 + 3); }
+        if (k % 3 === 0) postSpots.push({ x: pt.x, z: pt.z });
+      });
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+      fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
+      fg.setIndex(fi);
+      fg.computeVertexNormals();
+      const fence = new THREE.Mesh(fg, fenceMat);
+      fence.castShadow = true;
+      g.add(fence);
+    }
+    const posts = new THREE.InstancedMesh(postGeo2, postMat2, postSpots.length);
+    postSpots.forEach((pt, k) => { m4.makeTranslation(pt.x, hAt(pt.x, pt.z), pt.z); posts.setMatrixAt(k, m4); });
+    g.add(posts);
+
+    // ----- yolun kenar çizgileri (karın üstüne boyalı mavi şerit) -----
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x1f6fff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, fog: true });
+    for (const side of [-1, 1]) {
+      const lp = [], li = [];
+      let n = 0, lastX = null, lastZ = null;
+      for (let i = 0; i < N; i++) {
+        const sm = samples[i];
+        const cx = sm.x + sm.nx * side * (half - 0.25), cz = sm.z + sm.nz * side * (half - 0.25);
+        if (lastX !== null && (cx - lastX) * sm.tx + (cz - lastZ) * sm.tz < 0.5) continue;
+        lastX = cx; lastZ = cz;
+        for (const o of [-0.45, 0.45]) {
+          const x = cx + sm.nx * o, z = cz + sm.nz * o;
+          lp.push(x, hAt(x, z) + 0.2, z);
+        }
+        if (n > 0) { const a2 = (n - 1) * 2; li.push(a2, a2 + 2, a2 + 1, a2 + 1, a2 + 2, a2 + 3); }
+        n++;
+      }
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+      lg.setIndex(li);
+      const line = new THREE.Mesh(lg, lineMat);
+      line.renderOrder = -1;
+      g.add(line);
+    }
+
+    // ----- yolun ortasında boyalı yön okları (rotayı takip etmeyi kolaylaştırır) -----
+    const arShape = new THREE.Shape();
+    arShape.moveTo(0, 2.4); arShape.lineTo(2.0, 0); arShape.lineTo(1.1, 0); arShape.lineTo(0, 1.3); arShape.lineTo(-1.1, 0); arShape.lineTo(-2.0, 0); arShape.closePath();
+    const arGeo = new THREE.ShapeGeometry(arShape);
+    arGeo.rotateX(-Math.PI / 2); // +y -> -z ; ileri yönü +z olsun diye çevir
+    arGeo.rotateY(Math.PI);
+    const arrows = [];
+    for (let d = track.startD + 14; d < track.finishD - 6; d += 9) {
+      const sm = samples[Math.min(N - 1, Math.round(d / 2))];
+      arrows.push(sm);
+    }
+    const arMat = new THREE.MeshBasicMaterial({ color: 0x2266ff, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+    const arIm = new THREE.InstancedMesh(arGeo, arMat, arrows.length);
+    const e3 = new THREE.Euler();
+    arrows.forEach((sm, j) => {
+      const y0 = hAt(sm.x - sm.tx, sm.z - sm.tz), y1 = hAt(sm.x + sm.tx, sm.z + sm.tz);
+      const pitch = Math.atan2(y0 - y1, 2);
+      e3.set(pitch, Math.atan2(sm.tx, sm.tz), 0, 'YXZ');
+      q.setFromEuler(e3);
+      m4.compose(_v.set(sm.x, hAt(sm.x, sm.z) + 0.22, sm.z), q, new THREE.Vector3(1.4, 1, 1.4));
+      arIm.setMatrixAt(j, m4);
+    });
+    arIm.renderOrder = -1;
+    g.add(arIm);
+
+    // ----- viraj yön levhaları (dış kenarda, virajı gösteren oklar) -----
+    const chevTex = canvasTex(128, 96, (c, w, h) => {
+      c.fillStyle = '#ffd21a'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#111'; c.fillRect(0, 0, w, 6); c.fillRect(0, h - 6, w, 6);
+      c.fillStyle = '#e0222a';
+      for (const ox of [18, 64]) {
+        c.beginPath(); c.moveTo(ox, h / 2); c.lineTo(ox + 30, 14); c.lineTo(ox + 48, 14); c.lineTo(ox + 18, h / 2); c.lineTo(ox + 48, h - 14); c.lineTo(ox + 30, h - 14); c.closePath(); c.fill();
+      }
+    }, false);
+    const signGeo = new THREE.PlaneGeometry(3.2, 2.2); signGeo.translate(0, 2.4, 0);
+    const signs = { L: [], R: [] };
+    let lastSign = -1e9;
+    for (let i = 0; i < N; i++) {
+      const sm = samples[i];
+      if (sm.d < track.startD + 20 || sm.d > track.finishD) continue;
+      if (Math.abs(sm.curv) < 0.011 || sm.d - lastSign < 16) continue;
+      lastSign = sm.d;
+      const left = sm.curv > 0; // sola dönüş -> levha sağ (dış) kenarda, ok sola
+      const side = left ? -1 : 1;
+      // levhayı biraz önceki noktaya göre konumla ki yaklaşan oyuncuya baksın
+      const x = sm.x + sm.nx * side * (half + 1.2), z = sm.z + sm.nz * side * (half + 1.2);
+      (left ? signs.L : signs.R).push({ x, z, yaw: Math.atan2(-sm.tx, -sm.tz) });
+    }
+    for (const [k, list] of Object.entries(signs)) {
+      if (!list.length) continue;
+      const tex = chevTex.clone();
+      if (k === 'R') { tex.wrapS = THREE.RepeatWrapping; tex.repeat.x = -1; tex.offset.x = 1; }
+      tex.needsUpdate = true;
+      const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x332a00 });
+      const im = new THREE.InstancedMesh(signGeo, mat, list.length);
+      const legs = new THREE.InstancedMesh(postGeo2, postMat2, list.length * 2);
+      list.forEach((p, j) => {
+        const y = hAt(p.x, p.z);
+        q.setFromAxisAngle(_v.set(0, 1, 0), p.yaw);
+        m4.compose(_v.set(p.x, y, p.z), q, new THREE.Vector3(1, 1, 1));
+        im.setMatrixAt(j, m4);
+        const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+        for (const s2 of [-1, 1]) { m4.makeTranslation(p.x + rx * s2, y, p.z + rz * s2); legs.setMatrixAt(j * 2 + (s2 > 0 ? 1 : 0), m4); }
+      });
+      im.castShadow = true;
+      g.add(im, legs);
+    }
+
+    // viraj bayrakları (çitin hemen içinde, keskin virajlarda)
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.1, 2.6, 6); poleGeo.translate(0, 1.3, 0);
     const flagGeo = new THREE.BoxGeometry(0.05, 0.7, 1.1); flagGeo.translate(0, 2.2, 0.55);
     const poles = [];
     for (let d = track.startD + 60; d < track.finishD - 20; d += 34) {
       const s = samples[Math.min(N - 1, Math.round(d / 2))];
-      for (const side of [-1, 1]) poles.push({ x: s.x + s.nx * side * (half + 0.5), z: s.z + s.nz * side * (half + 0.5), red: Math.round(d / 34) % 2 === 0, yaw: Math.atan2(s.tx, s.tz) });
+      for (const side of [-1, 1]) poles.push({ x: s.x + s.nx * side * (half - 0.3), z: s.z + s.nz * side * (half - 0.3), red: Math.round(d / 34) % 2 === 0, yaw: Math.atan2(s.tx, s.tz) });
     }
     for (const red of [true, false]) {
       const list = poles.filter((p) => p.red === red);

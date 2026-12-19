@@ -259,22 +259,26 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     }
   }
 
-  // ----- Rota dışı: derin kar ve en dış sınır -----
+  // ----- Pist sınırı: iki yandaki file çitler, dışarı çıkılamaz -----
   const loc = locate(track, p.x, p.z, p.hint);
   p.hint = loc.i;
-  p.offTrack = Math.abs(loc.lat) > track.half;
-  const limit = track.half + PHYS.outerLimit;
+  p.offTrack = false;
+  const limit = track.half - PHYS.radius * 0.6;
   if (Math.abs(loc.lat) > limit) {
     const sgn = Math.sign(loc.lat);
     const s = loc.s;
     const over = Math.abs(loc.lat) - limit;
     p.x -= s.nx * sgn * over;
     p.z -= s.nz * sgn * over;
-    const vn = (p.vx * s.nx + p.vz * s.nz) * sgn;
+    const vn = (p.vx * s.nx + p.vz * s.nz) * sgn; // dışarı doğru hız
     if (vn > 0) {
-      const vx2 = p.vx - s.nx * sgn * vn * 1.3, vz2 = p.vz - s.nz * sgn * vn * 1.3;
+      const vx2 = p.vx - s.nx * sgn * vn * 1.4, vz2 = p.vz - s.nz * sgn * vn * 1.4;
+      const frac = vn / Math.max(1, p.speed);
       p.vdir = Math.atan2(vx2, vz2);
-      p.speed *= 0.8;
+      p.heading = angWrap(p.heading + angWrap(p.vdir - p.heading) * 0.5);
+      p.speed *= 1 - 0.4 * frac;
+      if (frac > 0.15 && p.drifting) endDrift(p, false, ev);
+      if (frac > 0.2 && p.hitCd <= 0) { p.hitCd = 0.3; ev.push({ t: 'wall', x: p.x, z: p.z, hard: frac > 0.5 }); }
     }
   }
   // başlangıçtan geriye çıkılamaz

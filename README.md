@@ -29,7 +29,7 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 | Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
 | Fren | Ekrana basılı tut |
 | Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift boyunca boost barı dolar (beyaz kısım), bitirince bara eklenir. Bir şeye çarparsan o driftin kazancı gider. |
-| Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Bayrakların dışındaki derin kar seni yavaşlatır. |
+| Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Yol iki yandan turuncu çitle ve mavi çizgiyle sınırlı, dışına çıkılamaz. Yerdeki mavi oklar ve sarı viraj levhaları yönü gösterir. |
 | Boost | Bar dolunca sağ alttaki **BOOST** |
 | Güçler | Rotada tek tek duran simgelerden al (hangisi olduğu üstünde yazar), sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz, ağaç ve kayaların içinden geçersin), 🎯 tek mermi: tuşa basılı tut, joystick gibi sağa sola kaydırıp kırmızı okla nişan al, bırakınca ateş eder (vurduğun döner ve yavaşlar) |
 | Rüzgar koridoru | Birinin tam arkasında kal, ekstra hız |
