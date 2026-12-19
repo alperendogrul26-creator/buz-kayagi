@@ -8,39 +8,63 @@ function wave(len, fn, step = 60) {
   return pts;
 }
 
+// Rastgele ama tekrarlanabilir keskin virajlı rota: her parça yön değiştirir, hep aşağı iner.
+function zigzag(seed, segs, minLen, maxLen, minTurn, maxTurn, maxAng) {
+  const r = rand(seed);
+  const pts = [[0, 0], [0, 60]];
+  let x = 0, z = 60, ang = 0, side = r() < 0.5 ? -1 : 1;
+  for (let i = 0; i < segs; i++) {
+    const turn = (minTurn + r() * (maxTurn - minTurn)) * side;
+    ang = Math.max(-maxAng, Math.min(maxAng, ang + turn));
+    side = -side;
+    const len = minLen + r() * (maxLen - minLen);
+    x += Math.sin(ang) * len; z += Math.cos(ang) * len;
+    pts.push([x, z]);
+  }
+  pts.push([x + Math.sin(ang) * 40, z + Math.cos(ang) * 120]);
+  return pts;
+}
+
 export const MAPS = [
   {
-    id: 'yamac',
-    name: 'Geniş Yamaç',
-    desc: 'Geniş, az virajlı, az engelli. Çok hızlı.',
-    half: 44, slope: 0.22, obstacles: 0.55,
-    pts: wave(2600, (z) => 150 * Math.sin(z / 400) + 30 * Math.sin(z / 190 + 1)),
-    theme: { sky: 0x8ec9ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
+    id: 'kartal',
+    name: 'Kartal Yamacı',
+    desc: 'Geniş ve hızlı ama sürekli kıvrılan bir iniş.',
+    half: 38, slope: 0.24, obstacles: 0.8,
+    pts: wave(2300, (z) => 120 * Math.sin(z / 130) + 45 * Math.sin(z / 55 + 1), 15),
+    theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
   },
   {
     id: 'orman',
     name: 'Çam Ormanı',
-    desc: 'Bol virajlı, ağaçların arasından kıvrılarak iniş.',
-    half: 36, slope: 0.24, obstacles: 1.25,
-    pts: wave(2700, (z) => 80 * Math.sin(z / 150) + 35 * Math.sin(z / 75 + 1.3), 30),
-    theme: { sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.6 },
+    desc: 'Sık ağaçlar arasında kıvrım kıvrım, bol engelli.',
+    half: 32, slope: 0.25, obstacles: 1.5,
+    pts: wave(2200, (z) => 85 * Math.sin(z / 80) + 40 * Math.sin(z / 37 + 1.3), 12),
+    theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.7 },
   },
   {
     id: 'zirve',
     name: 'Keskin Zirve',
-    desc: 'Uzun dik inişler, az ama çok keskin dönüşler.',
-    half: 38, slope: 0.3, obstacles: 0.8,
-    pts: [[0, 0], [0, 200], [0, 430], [-60, 480], [-190, 500], [-230, 540], [-215, 600], [-60, 880], [10, 950], [25, 1010],
-      [-30, 1350], [-110, 1420], [-200, 1450], [-225, 1500], [-180, 1580], [0, 1880], [90, 1950], [110, 2010], [60, 2300], [40, 2600]],
-    theme: { sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
+    desc: 'Dik iniş, ardı ardına keskin dönüşler. Fren ve drift şart.',
+    half: 32, slope: 0.32, obstacles: 1.0,
+    pts: zigzag(17, 22, 90, 150, 1.3, 1.9, 1.15),
+    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
   },
   {
     id: 'yilan',
     name: 'Yılan Geçidi',
-    desc: 'Sağa sola zikzak. Her virajda drift, her düzlükte boost.',
-    half: 32, slope: 0.26, obstacles: 1.0,
-    pts: wave(2500, (z) => 170 * Math.sin(z / 120), 20),
-    theme: { sky: 0x6c87b8, fog: 0xa9b8d6, mountains: 0x4d5f86, forest: 1.3 },
+    desc: 'Sağa sola sert zikzaklar. Her virajda drift.',
+    half: 28, slope: 0.27, obstacles: 1.1,
+    pts: wave(1650, (z) => 170 * Math.sin(z / 68), 10),
+    theme: { skyTop: 0x1d2f6b, sky: 0x6c87b8, fog: 0xa9b8d6, mountains: 0x4d5f86, forest: 1.3 },
+  },
+  {
+    id: 'buzul',
+    name: 'Buzul Labirenti',
+    desc: 'En zor rota: dar, çok keskin ve engellerle dolu.',
+    half: 26, slope: 0.3, obstacles: 1.8,
+    pts: zigzag(91, 30, 60, 110, 1.0, 2.0, 1.25),
+    theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
   },
 ];
 
@@ -115,17 +139,17 @@ export function buildTrack(map) {
     startD: 46, finishD: d - 70,
   };
 
-  // ----- eşya kutuları -----
+  // ----- güçler: rotanın rastgele yerlerinde tek tek; her birinin türü belli -----
+  const ri = rand(map.id.charCodeAt(1) * 977 + N);
+  const TYPES = ['speed', 'ghost', 'bullet'];
   const boxes = [];
-  const boxRows = [0.16, 0.38, 0.6, 0.82];
-  for (const f of boxRows) {
-    const s = samples[Math.floor(f * N)];
-    const cnt = 5;
-    for (let k = 0; k < cnt; k++) {
-      const lat = (k - (cnt - 1) / 2) * (map.half * 1.3 / (cnt - 1));
-      boxes.push({ i: boxes.length, x: s.x + s.nx * lat, z: s.z + s.nz * lat, d: s.d, active: true });
-    }
+  for (let dd = 140; dd < d - 140; dd += 70 + ri() * 60) {
+    const s = samples[Math.min(N - 1, Math.round(dd / STEP))];
+    const lat = (ri() * 2 - 1) * (map.half - 5);
+    boxes.push({ i: boxes.length, x: s.x + s.nx * lat, z: s.z + s.nz * lat, d: s.d, type: TYPES[boxes.length % 3], active: true });
   }
+  // türleri karıştır
+  for (let k = boxes.length - 1; k > 0; k--) { const j = Math.floor(ri() * (k + 1)); const t = boxes[k].type; boxes[k].type = boxes[j].type; boxes[j].type = t; }
   track.boxes = boxes;
 
   // ----- engeller (ağaç ve kaya) -----
@@ -136,11 +160,11 @@ export function buildTrack(map) {
   while (obstacles.length < want && tries < want * 40) {
     tries++;
     const dd = 120 + r() * (track.finishD - 150);
-    if (boxRows.some((f) => Math.abs(dd - f * d) < 14)) continue;
     const s = samples[Math.min(N - 1, Math.round(dd / STEP))];
     const lat = (r() * 2 - 1) * (map.half - 3);
     const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
     if (obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 11 * 11)) continue;
+    if (boxes.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 8 * 8)) continue;
     const rock = r() < 0.3;
     obstacles.push({ x, z, r: rock ? 1.4 + r() * 0.9 : 1.1, rock, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
   }

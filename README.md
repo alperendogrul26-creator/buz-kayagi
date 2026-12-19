@@ -29,9 +29,9 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 | Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
 | Fren | Ekrana basılı tut |
 | Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift boyunca boost barı dolar (beyaz kısım), bitirince bara eklenir. Bir şeye çarparsan o driftin kazancı gider. |
-| Engeller | Ağaçlara ve kayalara hızlı çarparsan düşersin, yavaş sürtersen sendelersin. Bayrakların dışındaki derin kar seni yavaşlatır. |
+| Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Bayrakların dışındaki derin kar seni yavaşlatır. |
 | Boost | Bar dolunca sağ alttaki **BOOST** |
-| Eşya | **?** kutularından al, sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz), 🎯 tek mermi (vurduğun döner ve yavaşlar) |
+| Güçler | Rotada tek tek duran simgelerden al (hangisi olduğu üstünde yazar), sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz, ağaç ve kayaların içinden geçersin), 🎯 tek mermi (vurduğun döner ve yavaşlar) |
 | Rüzgar koridoru | Birinin tam arkasında kal, ekstra hız |
 | Çarpışma | Rakibe çarp, dengesini boz ve yavaşlat. Arkadan çarpılan daha çok etkilenir. |
 
@@ -39,10 +39,11 @@ Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drif
 
 ## Haritalar
 
-- **Geniş Yamaç:** geniş, az virajlı, az engelli, çok hızlı.
-- **Çam Ormanı:** bol virajlı, ağaçların arasından.
-- **Keskin Zirve:** uzun dik inişler, az ama çok keskin dönüşler.
-- **Yılan Geçidi:** sağa sola zikzak.
+- **Kartal Yamacı:** geniş ve hızlı ama sürekli kıvrılan.
+- **Çam Ormanı:** sık ağaçlar arasında kıvrım kıvrım, bol engelli.
+- **Keskin Zirve:** dik, ardı ardına keskin dönüşler.
+- **Yılan Geçidi:** sağa sola sert zikzaklar.
+- **Buzul Labirenti:** en zoru; dar, çok keskin ve engellerle dolu.
 
 Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine rota noktaları ekle (eğim, genişlik ve engel yoğunluğu ayarlanabilir).
 

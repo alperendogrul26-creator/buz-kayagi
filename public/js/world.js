@@ -24,6 +24,10 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.3, 1400);
     this.skiers = new Map();
@@ -35,12 +39,32 @@ export class World {
     this.camInit = false;
     this.time = 0;
 
-    const hemi = new THREE.HemisphereLight(0xdff0ff, 0x9fb6cc, 1.25);
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(120, 200, 80);
-    this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight(0xdff0ff, 0x8fa6c0, 1.1);
+    this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
+    sun.position.set(60, 100, 40);
+    sun.castShadow = true;
+    const SM = (window.devicePixelRatio || 1) > 2 || /Android|iPhone|iPad/.test(navigator.userAgent) ? 1024 : 2048;
+    sun.shadow.mapSize.set(SM, SM);
+    const sc = sun.shadow.camera;
+    sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.4;
+    this.scene.add(sun, sun.target);
     this.sun = sun;
+    this.sunDir = new THREE.Vector3(0.45, 0.75, 0.35).normalize();
+
+    // gökyüzü kubbesi: tepede koyu mavi, ufukta açık, güneş parıltısı
+    this.skyUni = { top: { value: new THREE.Color(0x2f7fe0) }, horizon: { value: new THREE.Color(0xcfe8ff) }, sunDir: { value: this.sunDir } };
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), new THREE.ShaderMaterial({
+      uniforms: this.skyUni, side: THREE.BackSide, depthWrite: false, fog: false,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vDir; void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h, 0.0), 0.55)); float s = max(dot(normalize(vDir), sunDir), 0.0); c += vec3(1.0,0.92,0.75) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.25); gl_FragColor = vec4(c, 1.0); }',
+    }));
+    sky.frustumCulled = false;
+    sky.renderOrder = -10;
+    this.sky = sky;
+    this.scene.add(sky);
 
     this.shadowTex = canvasTex(64, 64, (g, w, h) => {
       const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
@@ -81,8 +105,10 @@ export class World {
     this.mapGroup = g;
     this.scene.add(g);
     const th = track.map.theme;
-    this.scene.background = new THREE.Color(th.sky);
-    this.scene.fog = new THREE.Fog(th.fog, 80, 480);
+    this.scene.background = new THREE.Color(th.fog);
+    this.scene.fog = new THREE.Fog(th.fog, 90, 520);
+    this.skyUni.top.value.set(th.skyTop || 0x2f7fe0);
+    this.skyUni.horizon.value.set(th.fog);
     const { samples, N, half } = track;
 
     // ----- karlı arazi -----
@@ -122,7 +148,9 @@ export class World {
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     tg.setIndex(idx);
     tg.computeVertexNormals();
-    g.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: snowTex, vertexColors: true })));
+    const terrain = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ map: snowTex, vertexColors: true }));
+    terrain.receiveShadow = true;
+    g.add(terrain);
 
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -130,16 +158,21 @@ export class World {
 
     // ----- ağaç modelleri -----
     const treeParts = () => {
-      const leafGeo = new THREE.ConeGeometry(2.2, 5.5, 7); leafGeo.translate(0, 4.2, 0);
-      const leaf2 = new THREE.ConeGeometry(1.6, 4, 7); leaf2.translate(0, 6.6, 0);
-      const snowCap = new THREE.ConeGeometry(0.9, 1.6, 7); snowCap.translate(0, 8.4, 0);
-      const trunkGeo = new THREE.CylinderGeometry(0.35, 0.45, 2, 6); trunkGeo.translate(0, 1, 0);
-      return [
-        [leafGeo, new THREE.MeshLambertMaterial({ color: 0x1f5a3c })],
-        [leaf2, new THREE.MeshLambertMaterial({ color: 0x24704a })],
-        [snowCap, new THREE.MeshLambertMaterial({ color: 0xffffff })],
-        [trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a2f })],
-      ];
+      const parts = [];
+      const green = new THREE.MeshLambertMaterial({ color: 0x1d5238, flatShading: true });
+      const green2 = new THREE.MeshLambertMaterial({ color: 0x276b45, flatShading: true });
+      const snowM = new THREE.MeshLambertMaterial({ color: 0xf4f9ff, flatShading: true });
+      const tiers = [[2.6, 3.2, 2.6], [2.1, 2.8, 4.4], [1.6, 2.4, 6.0], [1.0, 2.0, 7.4]];
+      tiers.forEach(([rad, h, y], k) => {
+        const cone = new THREE.ConeGeometry(rad, h, 8); cone.translate(0, y, 0);
+        parts.push([cone, k % 2 ? green2 : green]);
+        // dalların üstündeki kar
+        const sn = new THREE.ConeGeometry(rad * 0.78, h * 0.45, 8); sn.translate(0, y + h * 0.3, 0);
+        parts.push([sn, snowM]);
+      });
+      const trunkGeo = new THREE.CylinderGeometry(0.3, 0.42, 1.8, 6); trunkGeo.translate(0, 0.9, 0);
+      parts.push([trunkGeo, new THREE.MeshLambertMaterial({ color: 0x5b3d26 })]);
+      return parts;
     };
     const placeTrees = (spots) => {
       for (const [geo, mat] of treeParts()) {
@@ -149,6 +182,7 @@ export class World {
           m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
           im.setMatrixAt(k, m4);
         });
+        im.castShadow = true;
         g.add(im);
       }
     };
@@ -176,6 +210,7 @@ export class World {
           m4.compose(_v.set(o.x, hAt(o.x, o.z) + o.r * 0.35, o.z), q, new THREE.Vector3(o.r * 1.1, o.r * 0.9, o.r * 1.1));
           im.setMatrixAt(k, m4);
         });
+        im.castShadow = true;
         g.add(im);
       }
     }
@@ -263,10 +298,14 @@ export class World {
     for (let k = 0; k < mCount; k++) {
       const s = samples[Math.floor((k / mCount) * N)];
       const side = k % 2 ? 1 : -1;
-      const lat = side * (300 + r() * 250);
+      const lat = side * (460 + r() * 300);
       const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
+      // rotanın başka bir kısmına çok yakınsa bu dağı koyma
+      let near = Infinity;
+      for (let t = 0; t < N; t += 8) near = Math.min(near, (samples[t].x - x) ** 2 + (samples[t].z - z) ** 2);
+      if (Math.sqrt(near) < 380) { m4.makeScale(0, 0, 0); mi.setMatrixAt(k, m4); ci.setMatrixAt(k, m4); continue; }
       const base = -s.d * track.slope;
-      const hgt = 180 + r() * 220, wid = 160 + r() * 120;
+      const hgt = 200 + r() * 220, wid = 120 + r() * 90;
       q.setFromAxisAngle(_v.set(0, 1, 0), r() * 3);
       m4.compose(_v.set(x, base + hgt / 2 - 20, z), q, new THREE.Vector3(wid, hgt, wid));
       mi.setMatrixAt(k, m4);
@@ -275,31 +314,48 @@ export class World {
     }
     g.add(mi, ci);
 
-    // ----- eşya kutuları -----
-    const boxTex = canvasTex(128, 128, (c, w, h) => {
-      const gr = c.createLinearGradient(0, 0, w, h);
-      gr.addColorStop(0, '#ffd54a'); gr.addColorStop(0.5, '#ff7ad9'); gr.addColorStop(1, '#4ad3ff');
-      c.fillStyle = gr; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#fff'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
-      c.fillStyle = '#fff'; c.font = 'bold 90px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('?', w / 2, h / 2 + 6);
-    }, false);
-    const boxMat = new THREE.MeshLambertMaterial({ map: boxTex, transparent: true, opacity: 0.9, emissive: 0x332233 });
-    const boxGeo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+    // ----- güçler: her biri kendi simgesi ve rengiyle -----
+    const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
+    const iconTex = {};
+    for (const [k, [icon, color]] of Object.entries(ITEM)) {
+      iconTex[k] = canvasTex(128, 128, (c, w, h) => {
+        const gr = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
+        gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, color); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gr; c.beginPath(); c.arc(w / 2, h / 2, w / 2, 0, 7); c.fill();
+        c.font = '64px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(icon, w / 2, h / 2 + 4);
+      }, false);
+    }
+    const ringGeo = new THREE.TorusGeometry(1.35, 0.13, 8, 28);
+    const beamGeo = new THREE.CylinderGeometry(0.35, 0.6, 14, 10, 1, true);
     this.boxMeshes = track.boxes.map((b) => {
-      const m = new THREE.Mesh(boxGeo, boxMat);
-      m.userData.baseY = hAt(b.x, b.z) + 1.3;
-      m.position.set(b.x, m.userData.baseY, b.z);
-      m.userData.phase = b.i * 0.7;
-      g.add(m);
-      return m;
+      const grp = new THREE.Group();
+      const col = new THREE.Color(ITEM[b.type][1]);
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col }));
+      const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconTex[b.type], transparent: true, depthWrite: false }));
+      icon.scale.set(3, 3, 1);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
+      glow.scale.set(6, 6, 1);
+      // uzaktan görünsün diye ışık sütunu
+      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+      beam.position.y = 6;
+      grp.add(beam, glow, ring, icon);
+      grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring };
+      grp.position.set(b.x, grp.userData.baseY, b.z);
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(1.1, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false }));
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(b.x, hAt(b.x, b.z) + 0.08, b.z);
+      g.add(sh);
+      grp.userData.shadow = sh;
+      g.add(grp);
+      return grp;
     });
     this.camInit = false;
   }
 
   setBoxActive(i, active) {
     const m = this.boxMeshes[i];
-    if (m) { m.visible = active; if (active) m.scale.setScalar(0.01); }
+    if (m) { m.visible = active; m.userData.shadow.visible = active; if (active) m.scale.setScalar(0.01); }
   }
 
   // ---------------- Kayakçılar ----------------
@@ -314,7 +370,7 @@ export class World {
     const dark = mk(0x1c2433);
     const skin = mk(0xf1c7a1);
     const white = mk(0xffffff);
-    const goggle = mk(0xff9a1f, { emissive: 0x552200 });
+    const goggle = mk(0xffb22e, { emissive: 0x663300 });
     const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -331,8 +387,8 @@ export class World {
       add(skis, tipGeo, main, sx, 0.12, 1.2, -0.5);
     }
     // bacaklar (dizler bükülü)
-    const legGeo = new THREE.BoxGeometry(0.24, 0.55, 0.26);
-    const bootGeo = new THREE.BoxGeometry(0.28, 0.26, 0.42);
+    const legGeo = new THREE.CapsuleGeometry(0.13, 0.36, 4, 10);
+    const bootGeo = new THREE.CapsuleGeometry(0.14, 0.2, 4, 8); bootGeo.rotateX(Math.PI / 2);
     for (const sx of [-0.22, 0.22]) {
       add(body, bootGeo, dark, sx, 0.2, 0.02);
       add(body, legGeo, dark, sx, 0.52, 0.12, -0.45);
@@ -342,20 +398,24 @@ export class World {
     torso.position.set(0, 1.15, 0.0);
     torso.rotation.x = 0.55;
     body.add(torso);
-    add(torso, new THREE.BoxGeometry(0.62, 0.72, 0.4), main, 0, 0.36, 0);
-    add(torso, new THREE.BoxGeometry(0.64, 0.12, 0.42), white, 0, 0.5, 0); // şerit
-    add(torso, new THREE.BoxGeometry(0.4, 0.45, 0.18), dark, 0, 0.42, -0.26); // sırt çantası
+    const torsoGeo = new THREE.CapsuleGeometry(0.3, 0.36, 6, 14); torsoGeo.scale(1, 1, 0.78);
+    add(torso, torsoGeo, main, 0, 0.38, 0);
+    const band = new THREE.CylinderGeometry(0.305, 0.305, 0.1, 14); band.scale(1, 1, 0.78);
+    add(torso, band, white, 0, 0.5, 0); // şerit
+    add(torso, new THREE.CapsuleGeometry(0.17, 0.22, 4, 8), dark, 0, 0.42, -0.22); // sırt çantası
     const head = new THREE.Group();
     head.position.set(0, 0.92, 0.06);
     head.rotation.x = -0.45;
     torso.add(head);
-    add(head, new THREE.SphereGeometry(0.24, 12, 10), skin, 0, 0, 0);
-    add(head, new THREE.SphereGeometry(0.27, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.9), main, 0, 0.04, -0.01);
-    add(head, new THREE.BoxGeometry(0.42, 0.12, 0.12), goggle, 0, 0.04, 0.2);
+    add(head, new THREE.SphereGeometry(0.24, 16, 12), skin, 0, 0, 0);
+    add(head, new THREE.SphereGeometry(0.275, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.85), main, 0, 0.04, -0.01);
+    const gogGeo = new THREE.CapsuleGeometry(0.07, 0.26, 4, 8); gogGeo.rotateZ(Math.PI / 2);
+    add(head, gogGeo, goggle, 0, 0.04, 0.19);
+    add(head, new THREE.SphereGeometry(0.06, 8, 6), main, 0, 0.32, -0.02); // kask tepesi
     // atkı
     const scarf = add(torso, new THREE.BoxGeometry(0.12, 0.08, 0.55), white, 0.12, 0.72, -0.4, 0.3);
     // kollar ve batonlar
-    const armGeo = new THREE.BoxGeometry(0.15, 0.55, 0.15);
+    const armGeo = new THREE.CapsuleGeometry(0.085, 0.4, 4, 8);
     const poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.35, 5);
     const poleMat = mk(0xcfd6de);
     const arms = [];
@@ -377,11 +437,18 @@ export class World {
     flame.position.set(0, 0.35, -1.7);
     flame.visible = false;
     root.add(flame);
-    // gölge
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.05;
-    root.add(shadow);
+    root.traverse((o) => { if (o.isMesh && o !== flame) o.castShadow = true; });
+    // kayak izi
+    const TP = 140;
+    const tgeo = new THREE.BufferGeometry();
+    tgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TP * 2 * 3), 3));
+    const tidx = [];
+    for (let k = 0; k < TP - 1; k++) { const a = k * 2; tidx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    tgeo.setIndex(tidx);
+    tgeo.setDrawRange(0, 0);
+    const trail = new THREE.Mesh(tgeo, new THREE.MeshBasicMaterial({ color: 0x8aa6c8, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    trail.frustumCulled = false;
+    this.scene.add(trail);
     // isim etiketi
     let label = null;
     if (!isMe && name) {
@@ -400,7 +467,7 @@ export class World {
     }
     for (const m of mats) m.userData.baseOpacity = 1;
     this.scene.add(root);
-    const sk = { root, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe };
+    const sk = { root, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP };
     this.skiers.set(id, sk);
     return sk;
   }
@@ -409,6 +476,8 @@ export class World {
     const sk = this.skiers.get(id);
     if (!sk) return;
     this.scene.remove(sk.root);
+    this.scene.remove(sk.trail);
+    sk.trail.geometry.dispose();
     this.skiers.delete(id);
   }
 
@@ -424,6 +493,7 @@ export class World {
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
     const pitch = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
     sk.root.rotation.set(pitch, st.heading + (st.spin || 0), 0, 'YXZ');
+    this._trail(sk, st.x, y, st.z, st.vdir ?? st.heading, !st.crash && !st.ghost && st.speed > 3);
     // düşme: yana yat
     const fallen = st.crash ? 1.2 : 0;
     sk.fall = (sk.fall || 0) + (fallen - (sk.fall || 0)) * Math.min(1, dt * 8);
@@ -566,6 +636,24 @@ export class World {
     this.snow.geometry.attributes.position.needsUpdate = true;
   }
 
+  _trail(sk, x, y, z, dir, on) {
+    const P = sk.tpts;
+    const last = P[P.length - 1];
+    if (last && (x - last.x) ** 2 + (z - last.z) ** 2 < 0.8) return;
+    if (!on) { if (last && !last.gap) P.push({ x, y, z, nx: 0, nz: 0, gap: true }); else return; }
+    else P.push({ x, y: y + 0.07, z, nx: Math.cos(dir) * 0.22, nz: -Math.sin(dir) * 0.22 });
+    if (P.length > sk.TP) P.shift();
+    const a = sk.trail.geometry.attributes.position.array;
+    let k = 0;
+    for (const p of P) {
+      const w = p.gap ? 0 : 1;
+      a[k++] = p.x + p.nx * w; a[k++] = p.y; a[k++] = p.z + p.nz * w;
+      a[k++] = p.x - p.nx * w; a[k++] = p.y; a[k++] = p.z - p.nz * w;
+    }
+    sk.trail.geometry.attributes.position.needsUpdate = true;
+    sk.trail.geometry.setDrawRange(0, Math.max(0, (P.length - 1) * 6));
+  }
+
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
   shake(a) { this.camShake = Math.max(this.camShake, a); }
@@ -579,11 +667,11 @@ export class World {
       this.camYaw += angDiff(yawTarget, this.camYaw) * Math.min(1, dt * (focus.crash ? 1 : 5));
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       const fast = Math.min(1, focus.speed / 60);
-      const dist = 6.5 + fast * 1.8;
+      const dist = 4.4 + fast * 0.9;
       const py = hAt(focus.x, focus.z);
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 3.2, hAt(tx, tz) + 1.8);
+      const ty = Math.max(py + 2.5, hAt(tx, tz) + 1.5);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
       const k = Math.min(1, dt * 10);
@@ -593,22 +681,23 @@ export class World {
         cp.y += (Math.random() - 0.5) * this.camShake;
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
-      const lx = focus.x + fx * 10, lz = focus.z + fz * 10;
-      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.6, lz);
+      const lx = focus.x + fx * 8, lz = focus.z + fz * 8;
+      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.9, lz);
       const fov = 68 + fast * 10 + (focus.boost ? 10 : 0);
       if (Math.abs(this.camera.fov - fov) > 0.05) {
         this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
         this.camera.updateProjectionMatrix();
       }
-      this.sun.position.set(focus.x + 120, py + 200, focus.z + 80);
-      this.sun.target.position.set(focus.x, py, focus.z);
-      this.sun.target.updateMatrixWorld();
+      // güneş ve gölge kamerası oyuncuyu izler
+      const ax = focus.x + fx * 12, az = focus.z + fz * 12, ay = hAt(ax, az);
+      this.sun.target.position.set(ax, ay, az);
+      this.sun.position.set(ax + this.sunDir.x * 150, ay + this.sunDir.y * 150, az + this.sunDir.z * 150);
+      this.sky.position.copy(this.camera.position);
     }
     for (const m of this.boxMeshes) {
       if (!m.visible) continue;
-      m.rotation.y += dt * 1.6;
-      m.rotation.x = 0.3;
-      m.position.y = m.userData.baseY + Math.sin(this.time * 2.5 + m.userData.phase) * 0.25;
+      m.userData.ring.rotation.y += dt * 2.2;
+      m.position.y = m.userData.baseY + Math.sin(this.time * 2.5 + m.userData.phase) * 0.3;
       if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 2));
     }
     this._stepParticles(dt);

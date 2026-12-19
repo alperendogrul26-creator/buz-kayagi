@@ -84,7 +84,9 @@ export class Room {
         }
         roster.forEach((r, i) => { r.grid = i; });
         s.roster = roster;
-        s.boxes = new Array(Math.max(0, Math.min(64, (d && d.boxCount) | 0))).fill(true);
+        const types = (d && Array.isArray(d.boxTypes) ? d.boxTypes : []).slice(0, 128).map((t) => (['speed', 'ghost', 'bullet'].includes(t) ? t : 'speed'));
+        s.boxTypes = types;
+        s.boxes = types.map(() => true);
         s.finish = [];
         s.phase = 'countdown';
         this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, roster, startIn: 4000 });
@@ -105,14 +107,13 @@ export class Room {
         if (!s.boxes[i]) return;
         s.boxes[i] = false;
         this.broadcast('box', { i, active: false });
-        const types = ['speed', 'ghost', 'bullet'];
-        this.send(id, 'item', { pid: d.pid, type: types[Math.floor(Math.random() * types.length)] });
+        this.send(id, 'item', { pid: d.pid, type: s.boxTypes[i] || 'speed' });
         const rid = s.raceId;
         setTimeout(() => {
           if (s.raceId !== rid) return;
           s.boxes[i] = true;
           this.broadcast('box', { i, active: true });
-        }, 6000);
+        }, 9000);
         break;
       }
       case 'fire': case 'hit': case 'fx':

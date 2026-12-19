@@ -8,6 +8,7 @@ import { Net } from './net.js';
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
 const ITEM_ICON = { speed: '⚡', ghost: '👻', bullet: '🎯' };
+const ITEM_COLOR = { speed: 0xffc531, ghost: 0x9fe8ff, bullet: 0xff4d4d };
 const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
 
 // ---------------- Ayarlar ----------------
@@ -173,7 +174,7 @@ document.querySelectorAll('.step').forEach((b) => {
 });
 $('startBtn').onclick = () => {
   const track = buildTrack(getMap(room.mapId));
-  socket.emit('start', { boxCount: track.boxes.length });
+  socket.emit('start', { boxTypes: track.boxes.map((b) => b.type) });
 };
 
 // ---------------- Eğim (direksiyon) ----------------
@@ -502,13 +503,13 @@ function simStep(dt, now) {
     if (active && !st.item && !st.pendingPickup) {
       for (const b of track.boxes) {
         if (!b.active) continue;
-        if ((b.x - st.x) ** 2 + (b.z - st.z) ** 2 < 2.4 * 2.4) {
+        if ((b.x - st.x) ** 2 + (b.z - st.z) ** 2 < 2.6 * 2.6) {
           b.active = false;
           world.setBoxActive(b.i, false);
           st.pendingPickup = true;
           setTimeout(() => { st.pendingPickup = false; }, 1500);
           socket.emit('pickup', { i: b.i, pid: e.ro.id });
-          world.burst(b.x, b.z, 0xff9df0, 24);
+          world.burst(b.x, b.z, ITEM_COLOR[b.type], 24);
           break;
         }
       }

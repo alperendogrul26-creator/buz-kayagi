@@ -140,7 +140,7 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
   if (p.wobbleT > 0) target *= 0.78;
   if (p.drifting) target *= 0.97;
   if (p.offTrack) target *= PHYS.deepSnow;
-  if (spinning) target = crashed ? 0 : PHYS.maxSpeed * 0.2;
+  if (spinning) target = crashed ? 4 : PHYS.maxSpeed * 0.2;
 
   const boosting = p.boostT > 0 || p.itemBoostT > 0;
   if (inp.brake && !p.drifting && !spinning) {
@@ -148,7 +148,7 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
   } else if (p.speed < target) {
     p.speed = Math.min(target, p.speed + PHYS.accel * (boosting ? 3 : 1) * dt);
   } else {
-    p.speed = Math.max(target, p.speed - (crashed ? 60 : spinning ? 30 : p.offTrack ? 22 : 9) * dt);
+    p.speed = Math.max(target, p.speed - (crashed ? 40 : spinning ? 30 : p.offTrack ? 22 : 9) * dt);
   }
 
   // ----- Dönüş -----
@@ -163,7 +163,7 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     if (p.bar + p.driftPending >= 1 && before < 1) ev.push({ t: 'barFull' });
     if (p.speed < 6) endDrift(p, true, ev);
   } else if (spinning) {
-    p.spinAngle += dt * (crashed ? 9 : 14);
+    p.spinAngle += dt * (crashed ? 5 : 14);
   } else {
     const brakeTurn = inp.brake ? 1.35 : 1;
     p.heading = angWrap(p.heading - p.steer * PHYS.turnRate * lowSpeedF * brakeTurn * dt);
@@ -223,8 +223,8 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     }
   }
 
-  // ----- Engeller: ağaç ve kayalar -----
-  if (!crashed) {
+  // ----- Engeller: ağaç ve kayalar (hayalet modunda içinden geçilir) -----
+  if (!crashed && !ghost) {
     for (const o of track.obstaclesNear(p.x, p.z)) {
       const dx = p.x - o.x, dz = p.z - o.z;
       const R = o.r + PHYS.radius * 0.8;
@@ -238,12 +238,12 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
       if (vn <= 0 || p.hitCd > 0) continue;
       p.hitCd = 0.4;
       if (vn > PHYS.crashSpeed) {
-        // KAZA: düş, bir süre kalk
-        p.crashT = 1.8;
-        p.wobbleT = 2.3;
+        // KAZA: hız kesilir, kısa bir sendeleme, sonra hemen yeniden hızlanır
+        p.crashT = 0.55;
+        p.wobbleT = 0.9;
         p.boostT = 0; p.itemBoostT = 0;
         if (p.drifting) endDrift(p, false, ev);
-        p.speed *= 0.15;
+        p.speed *= 0.2;
         p.vdir = Math.atan2(nx, nz);
         ev.push({ t: 'crash', x: p.x, z: p.z });
       } else {
@@ -325,12 +325,19 @@ export function botInput(p, track, dt, bot) {
   const diff = angWrap(p.heading - want);
   let steer = Math.max(-1, Math.min(1, diff * 2.2));
   if (avoid) steer = avoid;
-  let curv = 0;
-  for (let k = 4; k < 44; k += 4) curv = Math.max(curv, Math.abs(track.samples[Math.min(N - 1, p.hint + k)].curv));
+  let curv = 0, need = Infinity;
+  const reach = Math.round(10 + p.speed * 0.6);
+  for (let k = 2; k < reach; k += 2) {
+    const c = Math.abs(track.samples[Math.min(N - 1, p.hint + k)].curv);
+    curv = Math.max(curv, c);
+    // o virajı dönebilmek için gereken hız; uzaktaysa frenleme mesafesi kadar pay
+    const vmax = 2.1 / Math.max(c, 1e-3) + 1.2 * Math.sqrt(k * 2);
+    need = Math.min(need, vmax);
+  }
   const out = { steer, brake: false, tap: false, boost: false, item: false };
-  if (curv > 0.045 && p.speed > 30 && !p.drifting) out.brake = true;
-  if (curv > 0.025 && !p.drifting && p.speed > 18 && Math.abs(steer) > 0.35 && !avoid && Math.random() < dt * 3) out.tap = true;
-  if (p.drifting && (curv < 0.01 || avoid)) out.tap = true;
+  if (p.speed > need && !p.drifting) out.brake = true;
+  if (curv > 0.025 && curv < 0.06 && !p.drifting && p.speed > 18 && Math.abs(steer) > 0.35 && !avoid && Math.random() < dt * 3) out.tap = true;
+  if (p.drifting && (curv < 0.01 || avoid || p.driftDir * steer < -0.3)) out.tap = true;
   if (p.bar >= 1 && curv < 0.015 && !avoid) out.boost = true;
   if (p.item) {
     bot.itemT = (bot.itemT ?? (1 + Math.random() * 3)) - dt;
