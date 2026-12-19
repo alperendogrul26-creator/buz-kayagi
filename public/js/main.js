@@ -37,7 +37,7 @@ socket.on('room', (r) => { room = r; renderLobby(); });
 
 function leaveToMenu(msg) {
   socket.close();
-  if (race) { race = null; world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
+  if (race) { race = null; world.updateAim(false); world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
   $('connInfo').textContent = msg || '';
   show('menu');
   checkRotate();
@@ -393,6 +393,7 @@ socket.on('results', (r) => {
     ol.appendChild(li);
   });
   race = null;
+  world.updateAim(false);
   world.clearSkiers();
   for (const b of [...world.bullets.keys()]) world.removeBullet(b);
   $('wind').classList.remove('on');
@@ -697,6 +698,7 @@ function frame(now) {
     const s = me.st;
     world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0, crash: s.crashT > 0 });
     sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
+    world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading);
     updateHud(dt, now);
   } else world.render(dt, null);
 }

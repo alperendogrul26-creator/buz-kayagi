@@ -654,6 +654,53 @@ export class World {
     sk.trail.geometry.setDrawRange(0, Math.max(0, (P.length - 1) * 6));
   }
 
+  // Mermi gücü elindeyken önüne uzanan nişan oku
+  updateAim(on, x, z, heading) {
+    const SEG = 24, LEN = 34, HEAD = 5;
+    if (!this.aim) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(((SEG + 1) * 2 + 3) * 3), 3));
+      const alpha = new Float32Array((SEG + 1) * 2 + 3);
+      for (let i = 0; i <= SEG; i++) { const a = 0.55 + 0.45 * (i / SEG); alpha[i * 2] = a; alpha[i * 2 + 1] = a; }
+      alpha[(SEG + 1) * 2] = alpha[(SEG + 1) * 2 + 1] = alpha[(SEG + 1) * 2 + 2] = 1;
+      geo.setAttribute('aFade', new THREE.BufferAttribute(alpha, 1));
+      const idx = [];
+      for (let i = 0; i < SEG; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const h0 = (SEG + 1) * 2; idx.push(h0, h0 + 1, h0 + 2);
+      geo.setIndex(idx);
+      const cols = new Float32Array(alpha.length * 4);
+      for (let i = 0; i < alpha.length; i++) { cols[i * 4] = 1; cols[i * 4 + 1] = 0.15; cols[i * 4 + 2] = 0.1; cols[i * 4 + 3] = alpha[i]; }
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 4));
+      // karakterin önünde/üstünde görünür: derinlik testi yok
+      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
+      this.aim = new THREE.Mesh(geo, mat);
+      this.aim.frustumCulled = false;
+      this.aim.renderOrder = 20;
+      this.scene.add(this.aim);
+    }
+    this.aim.visible = !!on;
+    if (!on) return;
+    this.aim.material.opacity = 0.75 + 0.2 * Math.sin(this.time * 9);
+    const a = this.aim.geometry.attributes.position.array;
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    const nx = fz, nz = -fx;
+    const W = 0.7;
+    let k = 0;
+    for (let i = 0; i <= SEG; i++) {
+      const d = 2 + (i / SEG) * LEN;
+      const px = x + fx * d, pz = z + fz * d, py = this._h(x, z) + 0.9 + (this._h(px, pz) - this._h(x, z)) * 0.35;
+      a[k++] = px + nx * W; a[k++] = py; a[k++] = pz + nz * W;
+      a[k++] = px - nx * W; a[k++] = py; a[k++] = pz - nz * W;
+    }
+    // ok ucu
+    const d0 = 2 + LEN, bx = x + fx * d0, bz = z + fz * d0, by = this._h(x, z) + 0.9 + (this._h(bx, bz) - this._h(x, z)) * 0.35;
+    const tx = x + fx * (d0 + HEAD), tz = z + fz * (d0 + HEAD);
+    a[k++] = bx + nx * 2.2; a[k++] = by; a[k++] = bz + nz * 2.2;
+    a[k++] = bx - nx * 2.2; a[k++] = by; a[k++] = bz - nz * 2.2;
+    a[k++] = tx; a[k++] = this._h(x, z) + 0.9 + (this._h(tx, tz) - this._h(x, z)) * 0.35; a[k++] = tz;
+    this.aim.geometry.attributes.position.needsUpdate = true;
+  }
+
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
   shake(a) { this.camShake = Math.max(this.camShake, a); }
@@ -671,7 +718,7 @@ export class World {
       const py = hAt(focus.x, focus.z);
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 2.5, hAt(tx, tz) + 1.5);
+      const ty = Math.max(py + 3.3, hAt(tx, tz) + 1.8);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
       const k = Math.min(1, dt * 10);
@@ -682,7 +729,7 @@ export class World {
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
       const lx = focus.x + fx * 8, lz = focus.z + fz * 8;
-      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.9, lz);
+      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.4, lz);
       const fov = 68 + fast * 10 + (focus.boost ? 10 : 0);
       if (Math.abs(this.camera.fov - fov) > 0.05) {
         this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
