@@ -30,7 +30,7 @@ export const MAPS = [
     id: 'kartal',
     name: 'Kartal Yamacı',
     desc: 'Geniş ve hızlı ama sürekli kıvrılan bir iniş.',
-    half: 38, slope: 0.24, obstacles: 0.8,
+    half: 27, slope: 0.24, obstacles: 0.6,
     pts: wave(2300, (z) => 120 * Math.sin(z / 130) + 45 * Math.sin(z / 55 + 1), 15),
     theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
   },
@@ -38,7 +38,7 @@ export const MAPS = [
     id: 'orman',
     name: 'Çam Ormanı',
     desc: 'Sık ağaçlar arasında kıvrım kıvrım, bol engelli.',
-    half: 32, slope: 0.25, obstacles: 1.5,
+    half: 23, slope: 0.25, obstacles: 1.1,
     pts: wave(2200, (z) => 85 * Math.sin(z / 80) + 40 * Math.sin(z / 37 + 1.3), 12),
     theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.7 },
   },
@@ -46,7 +46,7 @@ export const MAPS = [
     id: 'zirve',
     name: 'Keskin Zirve',
     desc: 'Dik iniş, ardı ardına keskin dönüşler. Fren ve drift şart.',
-    half: 32, slope: 0.32, obstacles: 1.0,
+    half: 23, slope: 0.32, obstacles: 0.75,
     pts: zigzag(17, 22, 90, 150, 1.3, 1.9, 1.15),
     theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
   },
@@ -54,7 +54,7 @@ export const MAPS = [
     id: 'yilan',
     name: 'Yılan Geçidi',
     desc: 'Sağa sola sert zikzaklar. Her virajda drift.',
-    half: 28, slope: 0.27, obstacles: 1.1,
+    half: 20, slope: 0.27, obstacles: 0.8,
     pts: wave(1650, (z) => 170 * Math.sin(z / 68), 10),
     theme: { skyTop: 0x1d2f6b, sky: 0x6c87b8, fog: 0xa9b8d6, mountains: 0x4d5f86, forest: 1.3 },
   },
@@ -62,7 +62,7 @@ export const MAPS = [
     id: 'buzul',
     name: 'Buzul Labirenti',
     desc: 'En zor rota: dar, çok keskin ve engellerle dolu.',
-    half: 26, slope: 0.3, obstacles: 1.8,
+    half: 19, slope: 0.3, obstacles: 1.3,
     pts: zigzag(91, 30, 60, 110, 1.0, 2.0, 1.25),
     theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
   },
@@ -192,10 +192,30 @@ export function buildTrack(map) {
 }
 
 // ----- arazi yüksekliği -----
-function baseHeight(track, d, lat, x, z) {
+// eğim dışındaki kısım: vadi duvarları ve tümsekler
+function sideHeight(track, lat, x, z) {
   const ex = Math.max(0, Math.abs(lat) - track.half);
   const bumps = 1.2 * Math.sin(x * 0.045) * Math.sin(z * 0.038) + 0.5 * Math.sin(x * 0.12 + z * 0.09);
-  return -d * track.slope + ex * 0.28 + ex * ex * 0.0035 + bumps * (0.5 + Math.min(1, ex / 20) * 2.5);
+  return ex * 0.28 + ex * ex * 0.0035 + bumps * (0.5 + Math.min(1, ex / 20) * 2.5);
+}
+
+function smoothField(F, nx, nz, passes) {
+  const T = new Float32Array(F.length);
+  for (let p = 0; p < passes; p++) {
+    for (let j = 0; j < nz; j++) {
+      const r = j * nx;
+      for (let i = 0; i < nx; i++) {
+        const a = F[r + Math.max(0, i - 1)], b = F[r + i], c = F[r + Math.min(nx - 1, i + 1)];
+        T[r + i] = (i === 0 || i === nx - 1) ? b : (a + 2 * b + c) / 4;
+      }
+    }
+    for (let j = 0; j < nz; j++) {
+      const r = j * nx, ru = Math.max(0, j - 1) * nx, rd = Math.min(nz - 1, j + 1) * nx;
+      for (let i = 0; i < nx; i++) {
+        F[r + i] = (j === 0 || j === nz - 1) ? T[r + i] : (T[ru + i] + 2 * T[r + i] + T[rd + i]) / 4;
+      }
+    }
+  }
 }
 
 function buildHeights(track) {
@@ -208,6 +228,8 @@ function buildHeights(track) {
   const nx = Math.ceil((maxX - minX) / C) + 1, nz = Math.ceil((maxZ - minZ) / C) + 1;
   const H = new Float32Array(nx * nz);
   const LAT = new Float32Array(nx * nz);
+  const D = new Float32Array(nx * nz);
+  const SIDE = new Float32Array(nx * nz);
   let hint = 0;
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -215,10 +237,16 @@ function buildHeights(track) {
       const loc = locate(track, x, z, hint, true);
       hint = loc.i;
       const dd = loc.s.d + loc.along; // uçların ötesine de eğim devam etsin
-      H[j * nx + i] = baseHeight(track, dd, loc.lat, x, z);
+      D[j * nx + i] = dd;
+      SIDE[j * nx + i] = sideHeight(track, loc.lat, x, z);
       LAT[j * nx + i] = Math.abs(loc.lat);
     }
   }
+  // Keskin virajların iç tarafında en yakın rota noktası bir koldan diğerine
+  // atlar ve arazide uçurum oluşur. Rota mesafesi alanını yumuşatınca iniş
+  // her yerde pürüzsüz olur (düz bölgelerde eğim değişmez).
+  smoothField(D, nx, nz, 120);
+  for (let k = 0; k < H.length; k++) H[k] = -D[k] * track.slope + SIDE[k];
   track.grid = { minX, minZ, C, nx, nz, H, LAT };
   track.heightAt = (x, z) => {
     let fx = (x - minX) / C, fz = (z - minZ) / C;

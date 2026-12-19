@@ -682,6 +682,80 @@ function updateHud(dt, now) {
     }
   }
 }
+// ---------------- Mini harita (sağ üst) ----------------
+// Oyuncu ortada, gidiş yönü hep yukarı; çevresindeki ~170 m'lik rota bölümü.
+const mini = { cv: null, ctx: null, size: 0, last: 0 };
+function drawMinimap(me) {
+  if (!mini.cv) {
+    mini.cv = $('minimap');
+    mini.ctx = mini.cv.getContext('2d');
+  }
+  const now = performance.now();
+  if (now - mini.last < 45) return; // ~22 fps yeterli
+  mini.last = now;
+  const cv = mini.cv, ctx = mini.ctx;
+  const css = cv.clientWidth || 120;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (mini.size !== css * dpr) { mini.size = css * dpr; cv.width = cv.height = mini.size; }
+  const S = mini.size, R = S / 2;
+  const range = 170; // metre (merkezden kenara)
+  const k = R / range;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(R, R, R - 1, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = 'rgba(12,24,40,0.55)'; ctx.fillRect(0, 0, S, S);
+  // dünya -> ekran: oyuncu merkezde, ileri yön yukarı
+  const h = me.heading, ch = Math.cos(h), sh = Math.sin(h);
+  const toS = (x, z) => {
+    const dx = x - me.x, dz = z - me.z;
+    const fwd = dx * sh + dz * ch;       // ileri
+    const right = dx * ch - dz * sh;     // sağ
+    return [R + right * k, R - fwd * k];
+  };
+  // görünür rota parçası
+  const sm = track.samples;
+  const ci = Math.max(0, Math.min(track.N - 1, Math.round(me.trackD / 2) || 0));
+  const span = Math.ceil((range * 1.5) / 2);
+  const a = Math.max(0, ci - span), b = Math.min(track.N - 1, ci + span);
+  const path = () => {
+    ctx.beginPath();
+    for (let i = a; i <= b; i += 2) { const [px, py] = toS(sm[i].x, sm[i].z); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+  };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  path(); ctx.strokeStyle = 'rgba(255,140,40,0.95)'; ctx.lineWidth = (track.half * 2 + 2) * k; ctx.stroke();
+  path(); ctx.strokeStyle = 'rgba(235,245,255,0.95)'; ctx.lineWidth = track.half * 2 * k; ctx.stroke();
+  // bitiş çizgisi
+  const fs = sm[Math.min(track.N - 1, Math.round(track.finishD / 2))];
+  if (Math.abs(fs.d - me.trackD) < range * 1.5) {
+    const [x1, y1] = toS(fs.x + fs.nx * track.half, fs.z + fs.nz * track.half);
+    const [x2, y2] = toS(fs.x - fs.nx * track.half, fs.z - fs.nz * track.half);
+    ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(3, 4 * k); ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // güçler
+  for (const bx of track.boxes) {
+    if (!bx.active || Math.abs(bx.d - me.trackD) > range * 1.5) continue;
+    const [px, py] = toS(bx.x, bx.z);
+    ctx.fillStyle = '#ffd21a'; ctx.fillRect(px - 2.5 * dpr, py - 2.5 * dpr, 5 * dpr, 5 * dpr);
+  }
+  // diğer oyuncular
+  for (const e of race.entries.values()) {
+    if (e.ro.id === myId) continue;
+    const v = e.local ? e.st : e.view;
+    const [px, py] = toS(v.x, v.z);
+    ctx.fillStyle = e.ro.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath(); ctx.arc(px, py, 4 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+  // ben: merkezde ok
+  const meE = race.entries.get(myId);
+  ctx.fillStyle = meE ? meE.ro.color : '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr;
+  ctx.beginPath(); ctx.moveTo(R, R - 8 * dpr); ctx.lineTo(R + 6 * dpr, R + 6 * dpr); ctx.lineTo(R, R + 3 * dpr); ctx.lineTo(R - 6 * dpr, R + 6 * dpr); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2 * dpr;
+  ctx.beginPath(); ctx.arc(R, R, R - 1.5 * dpr, 0, Math.PI * 2); ctx.stroke();
+}
+
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 // ---------------- Ana döngü ----------------
@@ -736,6 +810,7 @@ function frame(now) {
     sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
     world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading - input.aim, input.aiming);
     updateHud(dt, now);
+    drawMinimap(s);
   } else world.render(dt, null);
 }
 requestAnimationFrame(frame);
