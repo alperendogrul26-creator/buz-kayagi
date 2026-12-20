@@ -1,3 +1,5 @@
+import { REAL_ROUTES } from './realroutes.js';
+
 // Haritalar: zirveden aşağı inen karlı yamaçlar.
 // Rota bir eğriyle tanımlanır; arazi bu rotaya göre aşağı doğru eğimlidir.
 // Rotanın dışı yükselen karlı yamaç ve sık ormandır, içinde ağaç/kaya engelleri vardır.
@@ -43,47 +45,47 @@ function chaikin(pts, iter) {
 export const MAPS = [
   {
     id: 'kartal',
-    name: 'Kartalkaya',
-    resort: 'Kartalkaya', difficulty: 'blue', pisteNo: 4, liftSide: 1, liftColor: 0x2f6fd6,
-    desc: 'Bolu dağlarında geniş, hızlı ve kıvrılan bir mavi pist.',
+    name: 'Kartalkaya · Gezi',
+    resort: 'Kartalkaya', difficulty: 'blue', pisteNo: 'G', liftSide: 1, liftColor: 0x2f6fd6,
+    desc: 'Bolu Kartalkaya Gezi Pisti\'nin gerçek şekli: uzun kıvrımlar, sonda keskin bir kanca.',
     half: 22, slope: 0.24, obstacles: 0.35,
-    pts: wave(2300, (z) => 120 * Math.sin(z / 130) + 45 * Math.sin(z / 55 + 1), 15),
+    pts: chaikin(REAL_ROUTES.kartal, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
   },
   {
     id: 'orman',
-    name: 'Sarıkamış',
+    name: 'Sarıkamış · 7 No',
     resort: 'Sarıkamış', difficulty: 'red', pisteNo: 7, liftSide: -1, liftColor: 0xd23b2b,
-    desc: 'Kristal karlı sarıçam ormanında kıvrım kıvrım bir kırmızı pist.',
+    desc: 'Sarıkamış 7 Numaralı Pist\'in gerçek şekli, sarıçam ormanında.',
     half: 19, slope: 0.25, obstacles: 0.65,
-    pts: wave(2200, (z) => 85 * Math.sin(z / 80) + 40 * Math.sin(z / 37 + 1.3), 12),
+    pts: chaikin(REAL_ROUTES.orman, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.7 },
   },
   {
     id: 'zirve',
-    name: 'Palandöken',
-    resort: 'Palandöken', difficulty: 'black', pisteNo: 1, liftSide: 1, liftColor: 0xf2a81d,
-    desc: 'Erzurum\'un dik siyah pisti: ardı ardına keskin dönüşler, drift şart.',
+    name: 'Palandöken · Kapıkaya',
+    resort: 'Palandöken', difficulty: 'black', pisteNo: 'K', liftSide: 1, liftColor: 0xf2a81d,
+    desc: 'Erzurum Palandöken Kapıkaya pistinin gerçek şekli: dik ve keskin dönüşlü.',
     half: 19, slope: 0.32, obstacles: 0.45,
-    pts: zigzag(17, 30, 90, 150, 1.3, 1.9, 1.15),
+    pts: chaikin(REAL_ROUTES.zirve, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
   },
   {
     id: 'yilan',
-    name: 'Uludağ',
-    resort: 'Uludağ', difficulty: 'red', pisteNo: 12, liftSide: -1, liftColor: 0x2aa36b,
-    desc: 'Bursa\'nın zirvesinden sağa sola sert zikzaklar. Her virajda drift.',
+    name: 'Uludağ · Kuşaklıkaya',
+    resort: 'Uludağ', difficulty: 'black', pisteNo: 'KK', liftSide: -1, liftColor: 0x2aa36b,
+    desc: 'Bursa Uludağ Kuşaklıkaya pistinin gerçek şekli: dik ve hızlı uzun kavisler.',
     half: 17, slope: 0.27, obstacles: 0.5,
-    pts: wave(1650, (z) => 170 * Math.sin(z / 68), 10),
+    pts: chaikin(REAL_ROUTES.yilan, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x1d2f6b, sky: 0x6c87b8, fog: 0xa9b8d6, mountains: 0x4d5f86, forest: 1.3 },
   },
   {
     id: 'buzul',
-    name: 'Erciyes',
-    resort: 'Erciyes', difficulty: 'black', pisteNo: 9, liftSide: 1, liftColor: 0x7b3fe4,
-    desc: 'Kayseri\'de volkanın eteklerinden en zor rota: dar, keskin ve engelli.',
+    name: 'Erciyes · 1 No',
+    resort: 'Erciyes', difficulty: 'black', pisteNo: 1, liftSide: 1, liftColor: 0x7b3fe4,
+    desc: 'Kayseri Erciyes 1 Numaralı Pist\'in gerçek şekli: uzun, dar ve engelli.',
     half: 16, slope: 0.3, obstacles: 0.8,
-    pts: zigzag(91, 36, 70, 120, 0.9, 1.55, 1.15),
+    pts: chaikin(REAL_ROUTES.buzul, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
   },
 ];

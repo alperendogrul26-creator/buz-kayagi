@@ -39,13 +39,15 @@ Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drif
 
 ## Haritalar
 
-Haritalar Türkiye'nin kayak merkezlerinden esinlenir (rotalar birebir gerçek pist değildir). Her birinde ratrakla düzlenmiş pist, telesiyej, dağ evleri ve kafe, kar makineleri, bitişte tribün ve seyirciler var.
+Haritaların rotaları gerçek pistlerin şeklinden birebir alındı (OpenStreetMap verisi; 2,2 km'den kısa pistler bu uzunluğa büyütüldü). Her birinde ratrakla düzlenmiş pist, telesiyej, dağ evleri ve kafe, kar makineleri, bitişte tribün ve seyirciler var.
 
-- **Kartalkaya (mavi pist):** geniş ve hızlı ama sürekli kıvrılan.
-- **Sarıkamış (kırmızı pist):** sarıçam ormanında kıvrım kıvrım, bol engelli.
-- **Palandöken (siyah pist):** dik, ardı ardına keskin dönüşler.
-- **Uludağ (kırmızı pist):** sağa sola sert zikzaklar.
-- **Erciyes (siyah pist):** en zoru; dar, çok keskin ve engellerle dolu.
+- **Kartalkaya · Gezi Pisti (mavi):** uzun kıvrımlar, sonda keskin bir kanca.
+- **Sarıkamış · 7 Numaralı Pist (kırmızı):** sarıçam ormanında.
+- **Palandöken · Kapıkaya (siyah):** dik ve keskin dönüşlü.
+- **Uludağ · Kuşaklıkaya-Üst (siyah):** dik ve hızlı uzun kavisler.
+- **Erciyes · 1 Numaralı Pist (siyah):** en uzunu (3,8 km), dar ve engelli.
+
+Pist rotaları © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları (ODbL).
 
 Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine rota noktaları ekle (eğim, genişlik ve engel yoğunluğu ayarlanabilir).
 
