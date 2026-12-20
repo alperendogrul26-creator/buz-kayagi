@@ -120,8 +120,13 @@ function show(screen) {
   $('hud').classList.toggle('hidden', screen !== 'hud' && screen !== 'settings');
 }
 
+// iPhone Safari tam ekran API'sini desteklemez: tek yol Ana Ekrana ekleyip oradan açmak.
+const isIOS = /iPhone|iPod/.test(navigator.userAgent);
+const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+if (isIOS && !standalone) $('iosHint').classList.remove('hidden');
 function tryFullscreen() {
   const el = document.documentElement;
+  if (!el.requestFullscreen && el.webkitRequestFullscreen && !document.webkitFullscreenElement) { try { el.webkitRequestFullscreen(); } catch (e) { /* yok */ } return; }
   if (el.requestFullscreen && !document.fullscreenElement) {
     el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
       if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
@@ -241,14 +246,14 @@ window.addEventListener('deviceorientation', (e) => {
   // sıçrama elemesi: tek örnekte 35°'den büyük sıçrama sensör hatasıdır, sınırla
   tilt.raw += Math.max(-35, Math.min(35, w - tilt.raw));
 });
-// Alçak geçiren filtre (zaman sabiti ~55 ms): titreşimi alır, tepkiyi geciktirmez
+// Alçak geçiren filtre (zaman sabiti ~35 ms, hızlı çevirişte ~15 ms): titreşimi alır, tepkiyi geciktirmez
 function filterTilt() {
   const now = performance.now();
   const dt = Math.min(0.1, (now - tilt.last) / 1000);
   tilt.last = now;
   // hızlı hareketlerde filtre gevşer (tepki), dururken sıkılaşır (titreme yok)
   const speed = Math.abs(tilt.raw - tilt.f) / Math.max(dt, 1e-3);
-  const tau = speed > 120 ? 0.03 : 0.055;
+  const tau = speed > 90 ? 0.015 : 0.035;
   tilt.f += (tilt.raw - tilt.f) * (1 - Math.exp(-dt / tau));
   return tilt.f;
 }
@@ -258,11 +263,11 @@ function tiltSteer() {
   if (!tilt.ok) return 0;
   let deg = filterTilt() - tiltCenter();
   if (settings.invert) deg = -deg;
-  const DZ = 1.8; // yumuşak ölü bölge: ortada titreme direksiyona geçmez
+  const DZ = 1.2; // yumuşak ölü bölge: ortada titreme direksiyona geçmez
   const m = Math.max(0, Math.abs(deg) - DZ) / Math.max(4, settings.sens - DZ);
   const x = Math.min(1, m);
   // tepki eğrisi: küçük eğimde ince ayar, büyük eğimde tam dönüş
-  return Math.sign(deg) * x * (0.45 + 0.55 * x);
+  return Math.sign(deg) * x * (0.7 + 0.3 * x);
 }
 // Yarış başında: geri sayımın son saniyesindeki ortalama tutuş nötr kabul edilir
 const autoCal = { sum: 0, n: 0 };

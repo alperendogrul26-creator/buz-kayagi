@@ -24,8 +24,9 @@ export const FX = {
   G: 36,            // oyun yerçekimi (m/s²) — gerçek 9.8'in oyun hissi için büyütülmüşü
   R: 1.0,           // kayakçı çarpışma yarıçapı
   mass: 80,
-  yawResp: 20,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
+  yawResp: 30,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
   hiTurnCut: 0.08,
+  boostGrip: 1.9,   // nitroda kenar tutuşu artar: çok yüksek hızda da direksiyon çalışır
   driftSlipK: 4.5,  // driftte hız vektörünün kayaklara yetişme hızı: kayma ≈ dönüş hızı / bu  // çok yüksek hızda en dar dönüş bu oranda genişler
   glide: 0.03,      // kayağın kar üzerindeki sürtünme katsayısı
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
@@ -181,6 +182,7 @@ export class PhysWorld {
 
     const crashed = p.crashT > 0;
     const spinning = p.spinT > 0 || crashed;
+    const boosting = p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0;
     const t = body.translation();
     const v = body.linvel();
     L.pre = { x: t.x, z: t.z, vx: v.x, vz: v.z };
@@ -244,7 +246,7 @@ export class PhysWorld {
     } else if (grounded) {
       // yüksek hızda dönüş yarıçapı büyür (kenar tutuşu sınırına da yaklaşılır → hafif kayma)
       const hi = smooth(38, 64, sp);
-      const w = Math.min(PHYS.turnRate * (1 - FX.hiTurnCut * hi), Math.max(FX.pivot, sp / FX.carveR)) * (inp.brake ? 1.35 : 1);
+      const w = Math.min(PHYS.turnRate * (1 - (boosting ? 0 : FX.hiTurnCut) * hi), Math.max(FX.pivot, sp / FX.carveR)) * (inp.brake ? 1.35 : 1);
       let target = -p.steer * w;
       if (p.exitT > 0 && sp > 3) {
         // drift çıkışı: kayaklar hız yönüne kademeli döner, direksiyon çalışmaya devam eder
@@ -272,7 +274,7 @@ export class PhysWorld {
     if (grounded && sp > 1e-3) {
       // kayak kenarı: teğet hızı kayağın yönüne çevirir; tutuş sınırını aşınca yana kayar
       const exitE = p.exitT > 0 ? p.exitT / 0.45 : 0; // drift çıkışında tutuş kademeli geri gelir
-      const grip = (p.drifting ? FX.edgeDrift : spinning ? FX.edgeSpin : FX.edge * (1 - 0.45 * exitE)) * FX.G * nY;
+      const grip = (p.drifting ? FX.edgeDrift : spinning ? FX.edgeSpin : FX.edge * (1 - 0.45 * exitE) * (boosting ? FX.boostGrip : 1)) * FX.G * nY;
       const fwd = tx * fx + ty * fy + tz * fz;
       const dir = fwd >= 0 ? 1 : -1; // geri kayarken de kayak doğrultusunda
       let dx = sp * dir * fx - tx, dy = sp * dir * fy - ty, dz = sp * dir * fz - tz;

@@ -189,7 +189,7 @@ export function controlPhase(p, inp, dt, ev, raceActive = true) {
     p.wobblePhase += dt * 16;
     steer += Math.sin(p.wobblePhase) * 0.35 * Math.min(1, p.wobbleT * 2);
   }
-  p.steer += (steer - p.steer) * Math.min(1, dt * 12);
+  p.steer += (steer - p.steer) * Math.min(1, dt * 24); // hızlı tepki (filtre zaten girişte)
 
   // ----- Drift/fren tuşu: basınca (yeterli hız + eğim varsa) drift başlar, eğim ve fizikle sürer.
   // İkinci basış gerekmez; bitişi driftAutoEnd belirler. Basılı tutup eğim yoksa fren.
