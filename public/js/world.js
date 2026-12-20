@@ -1279,6 +1279,8 @@ export class World {
 
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
+  shake(a) { this.camShake = Math.max(this.camShake, a); }
+
   render(dt, focus) {
     this.time += dt;
     if (this.resort) this.resort.update(dt, this.time, this.camera.position);
