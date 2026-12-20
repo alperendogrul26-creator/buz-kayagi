@@ -377,7 +377,7 @@ export function botInput(p, track, dt, bot) {
     const c = Math.abs(track.samples[Math.min(N - 1, p.hint + k)].curv);
     curv = Math.max(curv, c);
     // kenarla (driftsiz) dönülebilecek hız; uzaktaysa frenleme mesafesi kadar pay
-    const vmax = Math.sqrt(42 / Math.max(c, 1e-3)) + 1.5 * Math.sqrt(k * 2);
+    const vmax = Math.sqrt(95 / Math.max(c, 1e-3)) + 1.5 * Math.sqrt(k * 2);
     need = Math.min(need, vmax);
   }
   // yakındaki virajın yönü ve sertliği (drift kararı)
@@ -390,12 +390,12 @@ export function botInput(p, track, dt, bot) {
   const wantDrift = Math.abs(near) > 0.016 && p.speed > 22 && !avoid;
   if (p.drifting) {
     // driftte direksiyonu virajın istediği açıya getir (yardım gerisini halleder)
-    // driftte yayı ayarla: ileriye bakıp gereken dönüşe göre direksiyonu sıkılaştır/gevşet
+    // driftte virajı takip et: ileriye bakıp gereken yöne direksiyon
     const L = Math.max(14, p.speed * 0.5);
     const ts = track.samples[Math.min(N - 1, p.hint + Math.round(L / 2))];
-    const alpha = angWrap(Math.atan2(ts.x - p.x, ts.z - p.z) - (p.vdir ?? p.heading));
-    const rate = -(2 * p.speed * Math.sin(alpha) / L) * p.driftDir;
-    out.steer = Math.max(-1, Math.min(1, (rate - 1.45) / 1.15)) * p.driftDir;
+    const alpha = angWrap(Math.atan2(ts.x - p.x, ts.z - p.z) - p.heading);
+    out.steer = Math.max(-1, Math.min(1, -alpha * 2.5));
+    const rate = 1;
     if (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir || avoid || rate < 0.2)) out.tap = true;
   } else {
     if (wantDrift && !(bot.skipDrift > 0)) { out.tap = true; out.steer = turnSign; }

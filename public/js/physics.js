@@ -27,11 +27,11 @@ export const FX = {
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
   crashFric: 1.5,   // düşünce yuvarlanma sürtünmesi
   spinFric: 0.5,
-  edge: 1.1,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
-  edgeDrift: 4.5,   // (eski) drift tutuşu
-  driftBase: 1.45,  // drift yayı (rad/sn): direksiyon ortadayken
-  driftGain: 1.15,  // direksiyonun etkisi: drift yönüne tam = 2.6, ters tam = 0.3
-  driftMinRate: 0.3,
+  edge: 3.0,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
+  edgeDrift: 4.5,   // driftte hız vektörünü kayaklara çeviren tutuş
+  driftTurn: 2.9,   // driftte direksiyonla dönüş hızı (rad/sn), iki yöne de
+  driftBias: 0.45,  // drift yönüne hafif sürekli dönüş
+  maxSlip: 0.9,     // kayakların hız yönüne göre en fazla yana dönüşü (rad)
   skid: 0.32,       // yana kayarken karı kazımanın ek frenlemesi
   skidDrift: 0.07,  // driftte kayaklar yassı tutulur, daha az kazır
   carveR: 15,       // kayağın oyuk yarıçapı: hızla dönüş hızı artar
@@ -195,25 +195,25 @@ export class PhysWorld {
 
     // ----- Yön: kayak kenarıyla oyuk dönüş; yavaşken ayakla çevirme -----
     if (p.drifting && grounded && sp > 1) {
-      // ----- Klasik yarış oyunu drifti -----
-      // Dokununca drift o yöne kilitlenir. Drift boyunca direksiyon tamamen oyuncuda:
-      // drift yönüne çevirdikçe yay sıkılaşır, ters yöne çevirdikçe genişler (yine de
-      // drift yönünde döner). Hız korunur; yön değiştirmek için drifti bitirip yeniden başlat.
-      const aligned = p.steer * p.driftDir; // -1 (ters, geniş yay) .. 1 (drift yönüne tam, sıkı yay)
-      const rate = FX.driftBase + FX.driftGain * aligned; // rad/sn
-      let dh = -p.driftDir * Math.max(FX.driftMinRate, rate); // + : sola
-      // yalnızca dış duvara sürtünce hafifçe içeri al (oyuncunun kontrolünü bozmaz)
-      const out = (p.lat || 0) * p.driftDir / this.track.half;
-      if (out > 0.75) dh -= p.driftDir * (out - 0.75) * 2.0;
-      p.driftAssist = 0;
-      const ang = dh * dt;
+      // ----- Arcade drift: direksiyon tamamen serbest -----
+      // Driftte kayaklar daha hızlı döner (direksiyon iki yöne de çalışır), hız vektörü
+      // kayakların arkasından kayarak gelir; hız korunur. Ters yöne sertçe çevirirsen
+      // drift o yöne geçer (zincirleme drift).
+      const st = p.steer;
+      if (st * p.driftDir < -0.55) { p.flipT = (p.flipT || 0) + dt; if (p.flipT > 0.18) { p.driftDir = -p.driftDir; p.flipT = 0; } }
+      else p.flipT = 0;
+      const aligned = Math.abs(st);
+      p.heading = angWrap(p.heading - (st * FX.driftTurn + p.driftDir * FX.driftBias) * dt);
+      // hız vektörünü kayak yönüne doğru, hızı koruyarak döndür (tutuş sınırlı → yana kayma)
+      const vd0 = Math.atan2(tx, tz);
+      const slip = angWrap(p.heading - vd0);
+      const maxRot = (FX.edgeDrift * FX.G * nY / Math.max(sp, 1)) * dt;
+      // kayaklar en fazla ~50° yana dönebilir
+      const want = slip - Math.max(-FX.maxSlip, Math.min(FX.maxSlip, slip));
+      const ang = Math.max(-maxRot, Math.min(maxRot, slip)) + want;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const ntx = tx * ca + tz * sa, ntz = -tx * sa + tz * ca;
       tx = ntx; tz = ntz;
-      const vd = Math.atan2(tx, tz);
-      // kayaklar yaya göre içe dönük (yana kayma açısı)
-      const slipT = vd - p.driftDir * (0.38 + 0.22 * Math.max(0, aligned));
-      p.heading = angWrap(p.heading + angWrap(slipT - p.heading) * Math.min(1, dt * 9));
       chargeDrift(p, dt, ev, aligned, sp);
       if (sp < 8) endDrift(p, true, ev);
     } else if (p.drifting) {
