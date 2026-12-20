@@ -25,7 +25,9 @@ export const SKIES = {
 };
 
 // ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)
-const TREE_H = [18.93, 14.06, 14.52];
+// ladin fidanı (fir_sapling_medium) görüntüleri: kare yüksekliği ve alt kenar
+const TREE_FRAME = [10.763, 8.708, 8.785];
+const TREE_BOTTOM = [-0.088, -0.118, -0.152];
 
 export class Assets {
   constructor(renderer) {
@@ -56,7 +58,7 @@ export class Assets {
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'), glb('skier.glb'),
     ]);
-    if (skier) this.skier = prepareSkierAsset(skier);
+    if (skier) this.skier = prepareSkierAsset(skier, { human: true, trimTop: 0.97 });
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info });
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }
     if (rock) {
@@ -78,7 +80,7 @@ export class Assets {
         addSnowCap(this.rockMat);
       }
     }
-    this.treeGeos = trees ? [0, 1, 0].map((i) => treeGeometry(i)) : null;
+    this.treeGeos = trees ? [0, 1, 2].map((i) => treeGeometry(i)) : null;
     // görseller ışıklı olarak hazırlandı; sahne ışığına göre hafif ayarlanır
     this.treeMat = trees ? new THREE.MeshBasicMaterial({ map: trees, alphaTest: 0.45, alphaToCoverage: true, color: new THREE.Color(1.08, 1.1, 1.14) }) : null;
     this.ready = true;
@@ -104,7 +106,7 @@ export class Assets {
 
 // Ağaç: çapraz iki dikey yüz (ön ve arka ayrı, normaller yukarı bakar ki her yönden eşit aydınlansın)
 function treeGeometry(ti) {
-  const H = TREE_H[ti] * 1.02, W = H * 0.5, y0 = -TREE_H[ti] * 0.012;
+  const H = TREE_FRAME[ti], W = H * 0.5, y0 = TREE_BOTTOM[ti];
   const P = [], N = [], U = [], I = [];
   const quad = (ax, az, cell) => {
     // ax/az: yüzün yatay yön vektörü (u=0 -> -yön, u=1 -> +yön)
@@ -124,7 +126,6 @@ function treeGeometry(ti) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   g.setIndex(I);
-  g.userData.height = TREE_H[ti];
   return g;
 }
 

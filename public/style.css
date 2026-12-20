@@ -100,3 +100,8 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
 #progFill { height: 100%; width: 0; background: linear-gradient(90deg, #6ff0ff, #ffd54a); }
 #aimKnob { display: inline-block; transition: transform .05s; }
 #itemBtn.aiming { background: rgba(255, 70, 60, .45); border-color: #ff6b5b; box-shadow: 0 0 22px rgba(255,80,60,.8); transform: scale(1.08); }
+
+#itemBtn.pop { animation: itemPop .6s cubic-bezier(.2,1.6,.4,1); }
+@keyframes itemPop { 0% { transform: scale(.4); box-shadow: 0 0 0 rgba(255,220,120,0); } 50% { transform: scale(1.35); box-shadow: 0 0 40px rgba(255,220,120,1); } 100% { transform: scale(1); } }
+#wind.on { animation: windPulse .35s ease-in-out infinite alternate; }
+@keyframes windPulse { from { opacity: .75; } to { opacity: 1; } }

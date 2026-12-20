@@ -307,7 +307,7 @@ export class World {
         const im = new THREE.InstancedMesh(geo, A.treeMat, list.length);
         list.forEach((t, k) => {
           q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
-          const s = t.s * scaleK * (pi === 1 ? 1.15 : 0.85);
+          const s = t.s * scaleK * (pi === 2 ? 1.2 : 1);
           sc.set(s, s * (0.92 + (k % 5) * 0.04), s);
           m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.15, t.z), q, sc);
           im.setMatrixAt(k, m4);
@@ -316,8 +316,8 @@ export class World {
         g.add(im);
       });
     };
-    place(forest, 0.62);
-    place(obstTrees, 0.55);
+    place(forest, 1.45);
+    place(obstTrees, 1.0);
     if (rocks.length) {
       const im = new THREE.InstancedMesh(A.rockGeo, A.rockMat, rocks.length);
       rocks.forEach((o, k) => {
@@ -898,7 +898,7 @@ export class World {
     let real = null;
     if (this.assets.skier) {
       real = createRealSkier(this.assets.skier, color);
-      real.group.scale.setScalar(1.22); // oyunda daha rahat görünsün
+      real.group.scale.setScalar(1.15); // oyunda daha rahat görünsün
       root.add(real.group);
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
@@ -951,7 +951,11 @@ export class World {
     if (sk.real) sk.real.update(st, dt, this.time);
     sk.flame.visible = !!st.boost;
     if (st.boost) {
-      sk.flame.scale.set(1, 0.8 + Math.random() * 0.5, 1);
+      // boost boyunca arkada kıvılcım izi ve parlayan alev
+      const bc = st.boost === 2 ? 0xffa53a : 0x66d9ff;
+      const bx = Math.sin(st.heading), bz = Math.cos(st.heading);
+      this.emit(st.x - bx * 1.4, 0.7, st.z - bz * 1.4, 2, { color: bc, speed: 2, up: 1.2, life: 0.5, vx: -bx * 10, vz: -bz * 10, spread: 0.6 });
+      sk.flame.scale.set(1.3, 1.1 + Math.random() * 0.7, 1.3);
       sk.flameMat.color.set(st.boost === 2 ? 0xffa53a : 0x66d9ff);
     }
     if (!!st.ghost !== sk.ghost) {
@@ -987,7 +991,7 @@ export class World {
 
   // ---------------- Parçacıklar ----------------
   _initParticles() {
-    const MAX = 900;
+    const MAX = 1600;
     this.pMax = MAX;
     this.pPos = new Float32Array(MAX * 3);
     this.pCol = new Float32Array(MAX * 3);
@@ -1023,6 +1027,75 @@ export class World {
       this.pCol[i * 3] = col.r; this.pCol[i * 3 + 1] = col.g; this.pCol[i * 3 + 2] = col.b;
       this.pLife[i] = (o.life ?? 0.6) * (0.6 + Math.random() * 0.6);
     }
+  }
+
+  // ---------------- Gösterişli efektler ----------------
+  _fxInit() {
+    if (this.fx) return;
+    this.fx = [];
+    this.ringTex = canvasTex(128, 128, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.75, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }, false);
+    this.rayTex = canvasTex(64, 256, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.7, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+      const g2 = c.createLinearGradient(0, 0, w, 0);
+      g2.addColorStop(0, 'rgba(0,0,0,1)'); g2.addColorStop(0.5, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,1)');
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = g2; c.fillRect(0, 0, w, h);
+    }, false);
+  }
+  _fxAdd(obj, life, step) { this.scene.add(obj); this.fx.push({ obj, t: 0, life, step }); }
+  _stepFx(dt) {
+    if (!this.fx) return;
+    for (let i = this.fx.length - 1; i >= 0; i--) {
+      const f = this.fx[i];
+      f.t += dt;
+      const k = f.t / f.life;
+      if (k >= 1) { this.scene.remove(f.obj); f.obj.traverse((o) => { if (o.material) o.material.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); this.fx.splice(i, 1); continue; }
+      f.step(f.obj, k, dt);
+    }
+  }
+  // güç alınca: yerden genişleyen halka, yukarı fışkıran ışık sütunu, renkli kıvılcımlar
+  fxPickup(x, z, color) {
+    this._fxInit();
+    const y = this._h(x, z);
+    const col = new THREE.Color(color);
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col, side: THREE.DoubleSide };
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.ringTex, ...add }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.15, z);
+    this._fxAdd(ring, 0.7, (o, k) => { const s = 1 + k * 9; o.scale.set(s, s, 1); o.material.opacity = (1 - k) * 1.2; });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.4, 14, 20, 1, true), new THREE.MeshBasicMaterial({ map: this.rayTex, ...add }));
+    pillar.position.set(x, y + 7, z);
+    this._fxAdd(pillar, 0.9, (o, k) => { o.scale.set(1 - k * 0.6, 0.4 + k * 0.8, 1 - k * 0.6); o.material.opacity = (1 - k); o.rotation.y += 0.1; });
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    flash.position.set(x, y + 1.2, z);
+    this._fxAdd(flash, 0.45, (o, k) => { const s = 3 + k * 7; o.scale.set(s, s, 1); o.material.opacity = 1 - k; });
+    this.emit(x, 1.0, z, 50, { color, speed: 10, up: 7, life: 0.9, spread: 1.2 });
+    this.emit(x, 0.4, z, 30, { color: 0xffffff, speed: 6, up: 3, life: 0.6, spread: 1 });
+  }
+  // boost başlarken: şok dalgası, geriye fışkıran kıvılcım ve parlama
+  fxBoost(x, z, heading, color) {
+    this._fxInit();
+    const y = this._h(x, z);
+    const col = new THREE.Color(color);
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col, side: THREE.DoubleSide };
+    for (let n = 0; n < 2; n++) {
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.ringTex, ...add }));
+      ring.position.set(x, y + 1.0, z);
+      ring.rotation.set(0, heading, 0);
+      const delay = n * 0.12;
+      this._fxAdd(ring, 0.55 + delay, (o, k, dt) => {
+        const kk = Math.max(0, (k * (0.55 + delay) - delay) / 0.55);
+        const s = 0.5 + kk * 7; o.scale.set(s, s, 1); o.material.opacity = kk > 0 ? (1 - kk) * 1.3 : 0;
+        o.position.x -= Math.sin(heading) * dt * 8; o.position.z -= Math.cos(heading) * dt * 8;
+      });
+    }
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    this.emit(x - fx, 0.8, z - fz, 60, { color, speed: 6, up: 2.5, life: 0.8, vx: -fx * 16, vz: -fz * 16, spread: 0.8 });
+    this.emit(x, 0.5, z, 25, { color: 0xffffff, speed: 8, up: 2, life: 0.5 });
   }
 
   burst(x, z, color = 0xffffff, n = 30) {
@@ -1186,6 +1259,7 @@ export class World {
     }
     this._stepParticles(dt);
     this._stepSnow(dt);
+    this._stepFx(dt);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }

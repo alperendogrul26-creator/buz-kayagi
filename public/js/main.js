@@ -404,7 +404,12 @@ socket.on('item', (d) => {
   e.st.pendingPickup = false;
   if (!e.st.item) {
     e.st.item = d.type;
-    if (d.pid === myId) { toast(`${ITEM_ICON[d.type]} ${ITEM_NAME[d.type]}`); sfx.play('pickup'); }
+    if (d.pid === myId) {
+      toast(`${ITEM_ICON[d.type]} ${ITEM_NAME[d.type]}`); sfx.play('pickup');
+      const ib = $('itemBtn'); ib.classList.remove('pop'); void ib.offsetWidth; ib.classList.add('pop');
+    }
+    world.fxPickup(e.st.x, e.st.z, ITEM_COLOR[d.type]);
+    socket.emit('fx', { k: 'pickup', x: e.st.x, z: e.st.z, c: ITEM_COLOR[d.type] });
   }
 });
 socket.on('fire', (b) => { if (race) addBullet(b); });
@@ -414,7 +419,12 @@ socket.on('hit', (h) => {
   if (b) { world.burst(b.x, b.z, 0xffa53a, 40); removeBullet(h.id); }
   if (h.victim === myId) return;
 });
-socket.on('fx', (f) => { if (race) world.burst(f.x, f.z, f.c || 0xffffff, f.n || 20); });
+socket.on('fx', (f) => {
+  if (!race) return;
+  if (f.k === 'pickup') world.fxPickup(f.x, f.z, f.c);
+  else if (f.k === 'boost') world.fxBoost(f.x, f.z, f.h || 0, f.c);
+  else world.burst(f.x, f.z, f.c || 0xffffff, f.n || 20);
+});
 socket.on('finishList', (l) => { if (race) race.finishList = l; });
 socket.on('finishCountdown', (d) => { if (race) race.finishDeadline = performance.now() + d.ms; });
 socket.on('leftRace', (d) => {
@@ -505,6 +515,12 @@ function handleEvents(e, ev) {
         world.burst(v.x, v.z, 0xffffff, v.hard ? 26 : 12);
         break;
       default:
+        if (v.t === 'boost' || v.t === 'itemBoost' || v.t === 'ghost') {
+          const c = v.t === 'boost' ? 0x5fd8ff : v.t === 'itemBoost' ? 0xffa53a : 0xb9f0ff;
+          world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
+          socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
+          if (me) world.shake(0.35);
+        }
         if (!me) break;
         if (v.t === 'driftStart') sfx.play('drift');
         else if (v.t === 'barFull') { toast('BOOST HAZIR!', '#ffb347'); sfx.play('ready'); }
