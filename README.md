@@ -67,3 +67,11 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 - `public/js/world.js` – 3D görüntü (Three.js): pist, çevre, kayakçılar, efektler, kamera
 - `public/js/main.js` – kontroller, ağ, arayüz, yarış döngüsü
 - `public/js/audio.js` – ses efektleri
+
+## Görsel kaynaklar
+
+Gerçekçi görseller [Poly Haven](https://polyhaven.com)'ın ücretsiz (CC0) içeriklerinden hazırlandı:
+kar ve kaya fotoğraf dokuları (snow_02, rock_face), 360° gökyüzü fotoğrafları (horn-koppe_snow, snowy_hillside,
+kiara_8_sunset, snow_field_puresky, snowy_field), taranmış kaya modeli (rock_07, telefon için sadeleştirildi)
+ve ladin ağacı modeli (fir_tree_01; karlı görünümle önden ve yandan çekilip ağaç görsellerine dönüştürüldü).
+Ayarlardaki **Düşük grafik** seçeneği zayıf telefonlarda akıcılığı artırır.

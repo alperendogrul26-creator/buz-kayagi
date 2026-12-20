@@ -1,6 +1,11 @@
 // 3D dünya: pist, çevre, kayakçılar, efektler ve kamera
 import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
+import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality } from './assets.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -156,7 +161,8 @@ function snowNormalTex() {
 export class World {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, 1.75));
+    this.quality = gfxQuality();
+    this.renderer.setPixelRatio(location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -178,7 +184,7 @@ export class World {
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
     sun.position.set(60, 100, 40);
     sun.castShadow = true;
-    const SM = (window.devicePixelRatio || 1) > 2 || /Android|iPhone|iPad/.test(navigator.userAgent) ? 1024 : 2048;
+    const SM = this.quality === 'low' ? 1024 : 2048;
     sun.shadow.mapSize.set(SM, SM);
     const sc = sun.shadow.camera;
     sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
@@ -226,13 +232,105 @@ export class World {
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }, false);
 
+    this.assets = new Assets(this.renderer);
+    this.baseSunI = 2.7;
+    // parlama efekti (yüksek grafikte): güneş, buz parıltısı ve boost alevi hafifçe parlar
+    if (this.quality === 'high' && !location.search.includes('nobloom')) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.75);
+      this.composer.addPass(this.bloom);
+      this.composer.addPass(new OutputPass());
+    }
+
     this._initParticles();
     this._initSnowfall();
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
 
-  // gökyüzünden çevre ışığı (gerçekçi yansıma ve gölgelerde mavi ton)
+  // Yedek: dokular yüklenemezse kodla çizilen ağaç ve kayalar
+  _placeSimpleNature(g, forest, obstTrees, rocks, hAt) {
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    // ----- ağaçlar ve kayalar -----
+    if (!this.treeProtos) this.treeProtos = [buildSpruce(3), buildSpruce(8), buildSpruce(21)];
+    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const placeTrees = (spots) => {
+      this.treeProtos.forEach((geo, pi) => {
+        const list = spots.filter((_, k) => k % 3 === pi);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(geo, treeMat, list.length);
+        list.forEach((t, k) => {
+          q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
+          m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.s, t.s * (0.9 + (k % 5) * 0.06), t.s));
+          im.setMatrixAt(k, m4);
+        });
+        im.castShadow = true;
+        g.add(im);
+      });
+    };
+    placeTrees(forest);
+    // rota içindeki engel ağaçları
+    placeTrees(obstTrees);
+    // kayalar
+    if (rocks.length) {
+      if (!this.rockProtos) this.rockProtos = [buildRock(1), buildRock(2), buildRock(3)];
+      const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+      this.rockProtos.forEach((geo, pi) => {
+        const list = rocks.filter((_, k) => k % 3 === pi);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(geo, rockMat, list.length);
+        list.forEach((o, k) => {
+          q.setFromAxisAngle(_v.set(0, 1, 0), o.rot);
+          m4.compose(_v.set(o.x, hAt(o.x, o.z) + o.r * 0.2, o.z), q, new THREE.Vector3(o.r * 1.1, o.r * 0.95, o.r * 1.1));
+          im.setMatrixAt(k, m4);
+        });
+        im.castShadow = true; im.receiveShadow = true;
+        g.add(im);
+      });
+    }
+
+  }
+
+  // Gerçek ladin görselleri (çapraz yüzeyler) ve taranmış kaya modeli
+  _placeRealNature(g, forest, obstTrees, rocks, hAt) {
+    const A = this.assets;
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3();
+    const place = (spots, scaleK) => {
+      A.treeGeos.forEach((geo, pi) => {
+        const list = spots.filter((_, k) => k % 3 === pi);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(geo, A.treeMat, list.length);
+        list.forEach((t, k) => {
+          q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
+          const s = t.s * scaleK * (pi === 1 ? 1.15 : 0.85);
+          sc.set(s, s * (0.92 + (k % 5) * 0.04), s);
+          m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.15, t.z), q, sc);
+          im.setMatrixAt(k, m4);
+        });
+        im.castShadow = true;
+        g.add(im);
+      });
+    };
+    place(forest, 0.62);
+    place(obstTrees, 0.55);
+    if (rocks.length) {
+      const im = new THREE.InstancedMesh(A.rockGeo, A.rockMat, rocks.length);
+      rocks.forEach((o, k) => {
+        q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.12));
+        sc.set(o.r * 1.15, o.r * (0.8 + (k % 4) * 0.12), o.r * 1.15);
+        m4.compose(_v.set(o.x, hAt(o.x, o.z) - o.r * 0.25, o.z), q, sc);
+        im.setMatrixAt(k, m4);
+      });
+      im.castShadow = true; im.receiveShadow = true;
+      g.add(im);
+    }
+  }
+
+  // gökyüzü kubbesinden çevre ışığı (fotoğraf yüklenene kadar)
   _updateEnv() {
     if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
     const es = new THREE.Scene();
@@ -245,9 +343,45 @@ export class World {
     this.scene.environmentIntensity = 0.75;
   }
 
+  // 360° gökyüzü fotoğrafı: arka plan, çevre ışığı, sis rengi ve güneş yönü
+  _applySky(track) {
+    const id = SKIES[track.map.id];
+    if (!id) return;
+    const g = this.mapGroup;
+    this.assets.promise.then(() => this.assets.sky(id)).then((tex) => {
+      if (!tex || this.mapGroup !== g) return;
+      const info = (this.assets.skyInfo || {})[id] || {};
+      this.scene.background = tex;
+      this.scene.backgroundIntensity = 1;
+      this.sky.visible = false;
+      if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromEquirectangular(tex);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.9;
+      if (info.horizon) {
+        this.scene.fog.color.set(info.horizon);
+      }
+      if (info.sun) {
+        const d = new THREE.Vector3(...info.sun);
+        const el = Math.max(0.32, Math.min(0.75, d.y));
+        const hz = Math.hypot(d.x, d.z) || 1;
+        this.sunDir.set(d.x / hz * Math.sqrt(1 - el * el), el, d.z / hz * Math.sqrt(1 - el * el));
+      }
+      // bulutlu gökyüzünde güneş zayıf, gölgeler yumuşak
+      const strong = (info.sunPeak || 1000) > 1000;
+      this.sun.intensity = strong ? this.baseSunI : 0.9;
+      this.hemi.intensity = strong ? 0.15 : 0.35;
+    });
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer.setSize(w, h);
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -265,6 +399,9 @@ export class World {
     this.scene.add(g);
     const th = track.map.theme;
     this.scene.background = new THREE.Color(th.fog);
+    this.sky.visible = true;
+    this.sunDir.set(0.45, 0.75, 0.35).normalize();
+    this.sun.intensity = this.baseSunI; this.hemi.intensity = 0.45;
     this.scene.fog = new THREE.Fog(th.fog, 120, 950);
     this.skyUni.top.value.set(th.skyTop || 0x2f7fe0);
     this.skyUni.horizon.value.set(th.fog);
@@ -309,25 +446,29 @@ export class World {
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     tg.setIndex(idx);
     tg.computeVertexNormals();
-    // dik yamaçlarda kaya, kar arasından görünsün
+    // dik yamaçlarda kaya, kar arasından görünsün (ağırlık doku karışımında kullanılır)
+    const rockW = new Float32Array(G.nx * G.nz);
     {
       const nrm = tg.attributes.normal;
       for (let k = 0; k < G.nx * G.nz; k++) {
-        if (G.LAT[k] < half + 10) continue;
+        if (G.LAT[k] < half + 8) continue;
         const ny = nrm.getY(k);
         const x = pos[k * 3], z = pos[k * 3 + 2];
         const n = vnoise(x * 0.05, z * 0.05);
-        const rock = Math.min(1, Math.max(0, (0.86 - ny) / 0.16 + (n - 0.5) * 0.8));
-        if (rock <= 0) continue;
-        const v = 0.3 + n * 0.12;
-        col[k * 3] = col[k * 3] * (1 - rock) + v * 1.02 * rock;
-        col[k * 3 + 1] = col[k * 3 + 1] * (1 - rock) + v * rock;
-        col[k * 3 + 2] = col[k * 3 + 2] * (1 - rock) + v * 0.98 * rock;
+        rockW[k] = Math.min(1, Math.max(0, (0.88 - ny) / 0.14 + (n - 0.5) * 0.9));
       }
-      tg.attributes.color.needsUpdate = true;
     }
+    tg.setAttribute('rockW', new THREE.BufferAttribute(rockW, 1));
+    for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = snowNormalTex();
-    const terrain = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ map: snowTex, normalMap: this.snowNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.78, metalness: 0, vertexColors: true }));
+    const fallbackMat = new THREE.MeshStandardMaterial({ map: snowTex, normalMap: this.snowNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.78, metalness: 0, vertexColors: true });
+    const terrain = new THREE.Mesh(tg, fallbackMat);
+    const A = this.assets;
+    const useReal = () => {
+      if (this.mapGroup !== g || !A.snowDiff) return;
+      terrain.material = terrainMaterial(A, this.sunDir);
+    };
+    if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true;
     g.add(terrain);
 
@@ -335,23 +476,7 @@ export class World {
     const q = new THREE.Quaternion();
     const r = rand(track.map.id.length * 97 + N);
 
-    // ----- ağaçlar (3 farklı ladin modeli) -----
-    if (!this.treeProtos) this.treeProtos = [buildSpruce(3), buildSpruce(8), buildSpruce(21)];
-    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-    const placeTrees = (spots) => {
-      this.treeProtos.forEach((geo, pi) => {
-        const list = spots.filter((_, k) => k % 3 === pi);
-        if (!list.length) return;
-        const im = new THREE.InstancedMesh(geo, treeMat, list.length);
-        list.forEach((t, k) => {
-          q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
-          m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.3, t.z), q, new THREE.Vector3(t.s, t.s * (0.9 + (k % 5) * 0.06), t.s));
-          im.setMatrixAt(k, m4);
-        });
-        im.castShadow = true;
-        g.add(im);
-      });
-    };
+    // ----- ağaçlar ve kayalar -----
     // rota dışındaki orman (iki yanda)
     const forest = [];
     const fCount = Math.round(N / 2.2 * th.forest);
@@ -361,27 +486,14 @@ export class World {
       const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
       forest.push({ x: s.x + s.nx * lat, z: s.z + s.nz * lat, s: 0.8 + r() * 1.1, rot: r() * 6 });
     }
-    placeTrees(forest);
-    // rota içindeki engel ağaçları
-    placeTrees(track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot })));
-    // kayalar
+    const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     const rocks = track.obstacles.filter((o) => o.rock);
-    if (rocks.length) {
-      if (!this.rockProtos) this.rockProtos = [buildRock(1), buildRock(2), buildRock(3)];
-      const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-      this.rockProtos.forEach((geo, pi) => {
-        const list = rocks.filter((_, k) => k % 3 === pi);
-        if (!list.length) return;
-        const im = new THREE.InstancedMesh(geo, rockMat, list.length);
-        list.forEach((o, k) => {
-          q.setFromAxisAngle(_v.set(0, 1, 0), o.rot);
-          m4.compose(_v.set(o.x, hAt(o.x, o.z) + o.r * 0.2, o.z), q, new THREE.Vector3(o.r * 1.1, o.r * 0.95, o.r * 1.1));
-          im.setMatrixAt(k, m4);
-        });
-        im.castShadow = true; im.receiveShadow = true;
-        g.add(im);
-      });
-    }
+    const placeNature = () => {
+      if (this.mapGroup !== g) return;
+      if (A.treeGeos && A.rockGeo) this._placeRealNature(g, forest, obstTrees, rocks, hAt);
+      else this._placeSimpleNature(g, forest, obstTrees, rocks, hAt);
+    };
+    if (A.ready) placeNature(); else A.promise.then(placeNature);
 
     // ----- pist sınırı: iki yanda turuncu file çit ve direkler -----
     const netTex = canvasTex(64, 64, (c, w, h) => {
@@ -599,7 +711,7 @@ export class World {
 
     // ----- uzaktaki dağlar (sırtlı, kayalık, karlı zirveler) -----
     const mProtos = [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
-    const mMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+    const mMat = A.ready && A.rockDiff ? mountainMaterial(A) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     const mSpots = [];
     const mCount = 48;
     for (let k = 0; k < mCount; k++) {
@@ -624,6 +736,7 @@ export class World {
       g.add(im);
     });
     this._updateEnv();
+    this._applySky(track);
 
     // ----- güçler: her biri kendi simgesi ve rengiyle -----
     const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
@@ -676,12 +789,15 @@ export class World {
     const body = new THREE.Group();
     root.add(body);
     const mats = [];
-    const mk = (c, opts = {}) => { const m = new THREE.MeshLambertMaterial({ color: c, ...opts }); mats.push(m); return m; };
-    const main = mk(color);
-    const dark = mk(0x1c2433);
-    const skin = mk(0xf1c7a1);
-    const white = mk(0xffffff);
-    const goggle = mk(0xffb22e, { emissive: 0x663300 });
+    // gerçekçi malzemeler: kumaş tulum, parlak kask, ayna gözlük, cilalı kayak
+    const mk = (c, opts = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, metalness: 0, ...opts }); mats.push(m); return m; };
+    const main = mk(color, { roughness: 0.55 });
+    const dark = mk(0x161b24, { roughness: 0.7 });
+    const skin = mk(0xe8b893, { roughness: 0.75 });
+    const white = mk(0xf2f4f7, { roughness: 0.5 });
+    const goggle = mk(0xff9a1f, { metalness: 0.9, roughness: 0.08, emissive: 0x2a1000 });
+    const helmet = mk(color, { roughness: 0.18, metalness: 0.1 });
+    const skiMat = mk(0x0d1117, { roughness: 0.25, metalness: 0.2 });
     const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -689,17 +805,17 @@ export class World {
       return m;
     };
     // kayaklar
-    const skiGeo = new THREE.BoxGeometry(0.17, 0.06, 2.3);
-    const tipGeo = new THREE.BoxGeometry(0.17, 0.06, 0.35);
+    const skiGeo = new THREE.BoxGeometry(0.12, 0.035, 2.1, 1, 1, 6);
+    const tipGeo = new THREE.BoxGeometry(0.12, 0.035, 0.3);
     const skis = new THREE.Group();
     root.add(skis);
     for (const sx of [-0.24, 0.24]) {
-      add(skis, skiGeo, dark, sx, 0.05, 0);
-      add(skis, tipGeo, main, sx, 0.12, 1.2, -0.5);
+      add(skis, skiGeo, skiMat, sx * 0.85, 0.04, 0);
+      add(skis, tipGeo, main, sx * 0.85, 0.09, 1.16, -0.45);
     }
     // bacaklar (dizler bükülü)
-    const legGeo = new THREE.CapsuleGeometry(0.13, 0.36, 4, 10);
-    const bootGeo = new THREE.CapsuleGeometry(0.14, 0.2, 4, 8); bootGeo.rotateX(Math.PI / 2);
+    const legGeo = new THREE.CapsuleGeometry(0.11, 0.38, 6, 14);
+    const bootGeo = new THREE.CapsuleGeometry(0.12, 0.2, 6, 12); bootGeo.rotateX(Math.PI / 2);
     for (const sx of [-0.22, 0.22]) {
       add(body, bootGeo, dark, sx, 0.2, 0.02);
       add(body, legGeo, dark, sx, 0.52, 0.12, -0.45);
@@ -709,26 +825,25 @@ export class World {
     torso.position.set(0, 1.15, 0.0);
     torso.rotation.x = 0.55;
     body.add(torso);
-    const torsoGeo = new THREE.CapsuleGeometry(0.3, 0.36, 6, 14); torsoGeo.scale(1, 1, 0.78);
+    const torsoGeo = new THREE.CapsuleGeometry(0.25, 0.38, 8, 20); torsoGeo.scale(1, 1, 0.75);
     add(torso, torsoGeo, main, 0, 0.38, 0);
-    const band = new THREE.CylinderGeometry(0.305, 0.305, 0.1, 14); band.scale(1, 1, 0.78);
+    const band = new THREE.CylinderGeometry(0.255, 0.255, 0.08, 20); band.scale(1, 1, 0.75);
     add(torso, band, white, 0, 0.5, 0); // şerit
     add(torso, new THREE.CapsuleGeometry(0.17, 0.22, 4, 8), dark, 0, 0.42, -0.22); // sırt çantası
     const head = new THREE.Group();
     head.position.set(0, 0.92, 0.06);
     head.rotation.x = -0.45;
     torso.add(head);
-    add(head, new THREE.SphereGeometry(0.24, 16, 12), skin, 0, 0, 0);
-    add(head, new THREE.SphereGeometry(0.275, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.85), main, 0, 0.04, -0.01);
-    const gogGeo = new THREE.CapsuleGeometry(0.07, 0.26, 4, 8); gogGeo.rotateZ(Math.PI / 2);
-    add(head, gogGeo, goggle, 0, 0.04, 0.19);
-    add(head, new THREE.SphereGeometry(0.06, 8, 6), main, 0, 0.32, -0.02); // kask tepesi
-    // atkı
+    add(head, new THREE.SphereGeometry(0.2, 20, 14), skin, 0, 0, 0);
+    add(head, new THREE.SphereGeometry(0.235, 24, 14, 0, Math.PI * 2, 0, Math.PI / 1.8), helmet, 0, 0.035, -0.01);
+    const gogGeo = new THREE.CapsuleGeometry(0.065, 0.22, 6, 12); gogGeo.rotateZ(Math.PI / 2);
+    add(head, gogGeo, goggle, 0, 0.04, 0.165);
+        // atkı
     const scarf = add(torso, new THREE.BoxGeometry(0.12, 0.08, 0.55), white, 0.12, 0.72, -0.4, 0.3);
     // kollar ve batonlar
-    const armGeo = new THREE.CapsuleGeometry(0.085, 0.4, 4, 8);
+    const armGeo = new THREE.CapsuleGeometry(0.075, 0.4, 6, 12);
     const poleGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.35, 5);
-    const poleMat = mk(0xcfd6de);
+    const poleMat = mk(0xcfd6de, { metalness: 0.8, roughness: 0.3 });
     const arms = [];
     for (const sx of [-1, 1]) {
       const arm = new THREE.Group();
@@ -1060,7 +1175,8 @@ export class World {
     }
     this._stepParticles(dt);
     this._stepSnow(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   resetCamera() { this.camInit = false; this.camInited2 = false; }

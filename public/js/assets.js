@@ -1,0 +1,221 @@
+// Gerçekçi görseller: Poly Haven'dan (CC0) fotoğraf dokuları, 360° gökyüzü,
+// taranmış kaya modeli ve gerçek ladin modelinden hazırlanmış ağaç görselleri.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const BASE = 'assets/';
+
+// grafik kalitesi: 'high' | 'low' (ayarlardan)
+export function gfxQuality() {
+  try {
+    const s = JSON.parse(localStorage.getItem('buzkayagi') || '{}');
+    if (s.gfx === 'low' || s.gfx === 'high') return s.gfx;
+  } catch { /* yok say */ }
+  return 'high';
+}
+
+// Haritaların gökyüzü fotoğrafları
+export const SKIES = {
+  kartal: 'horn-koppe_snow',
+  orman: 'snowy_hillside',
+  zirve: 'kiara_8_sunset',
+  yilan: 'snow_field_puresky',
+  buzul: 'snowy_field',
+};
+
+// ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)
+const TREE_H = [18.93, 14.06, 14.52];
+
+export class Assets {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.tex = new THREE.TextureLoader();
+    this.skyCache = new Map();
+    this.ready = false;
+    this.promise = this._loadAll();
+  }
+
+  _t(name, srgb, repeat = true) {
+    return new Promise((res) => {
+      this.tex.load(BASE + name, (t) => {
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+        res(t);
+      }, undefined, () => res(null));
+    });
+  }
+
+  async _loadAll() {
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock] = await Promise.all([
+      this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
+      this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
+      this._t('trees.webp', true, false),
+      fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
+      new Promise((res) => new GLTFLoader().load(BASE + 'rock_07.glb', (g) => res(g), undefined, () => res(null))),
+    ]);
+    Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info });
+    if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }
+    if (rock) {
+      let mesh = null;
+      rock.scene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      if (mesh) {
+        const geo = mesh.geometry.clone();
+        geo.applyMatrix4(mesh.matrixWorld);
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3());
+        geo.translate(-c.x, -bb.min.y, -c.z);
+        const sz = bb.getSize(new THREE.Vector3());
+        const k = 2 / Math.max(sz.x, sz.z); // yatay çap 2 birim -> yarıçap 1
+        geo.scale(k, k, k);
+        geo.deleteAttribute('color');
+        this.rockGeo = geo;
+        const m = mesh.material;
+        this.rockMat = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughness: 0.92, metalness: 0 });
+        addSnowCap(this.rockMat);
+      }
+    }
+    this.treeGeos = trees ? [0, 1, 0].map((i) => treeGeometry(i)) : null;
+    // görseller ışıklı olarak hazırlandı; sahne ışığına göre hafif ayarlanır
+    this.treeMat = trees ? new THREE.MeshBasicMaterial({ map: trees, alphaTest: 0.45, alphaToCoverage: true, color: new THREE.Color(1.08, 1.1, 1.14) }) : null;
+    this.ready = true;
+    return this;
+  }
+
+  // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
+  sky(id) {
+    const q = gfxQuality();
+    const key = id + q;
+    if (!this.skyCache.has(key)) {
+      this.skyCache.set(key, new Promise((res) => {
+        this.tex.load(`${BASE}sky_${id}${q === 'low' ? '_2k' : ''}.jpg`, (t) => {
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.mapping = THREE.EquirectangularReflectionMapping;
+          res(t);
+        }, undefined, () => res(null));
+      }));
+    }
+    return this.skyCache.get(key);
+  }
+}
+
+// Ağaç: çapraz iki dikey yüz (ön ve arka ayrı, normaller yukarı bakar ki her yönden eşit aydınlansın)
+function treeGeometry(ti) {
+  const H = TREE_H[ti] * 1.02, W = H * 0.5, y0 = -TREE_H[ti] * 0.012;
+  const P = [], N = [], U = [], I = [];
+  const quad = (ax, az, cell) => {
+    // ax/az: yüzün yatay yön vektörü (u=0 -> -yön, u=1 -> +yön)
+    const u0 = cell / 6, u1 = (cell + 1) / 6;
+    const b = P.length / 3;
+    for (const [s, v] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+      P.push(ax * s * W / 2, y0 + v * H, az * s * W / 2);
+      N.push(0, 1, 0);
+      U.push(s < 0 ? u0 : u1, v);
+    }
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
+  };
+  quad(1, 0, ti * 2);       // +Z yönünden çekilen görünüm
+  quad(0, -1, ti * 2 + 1);  // +X yönünden çekilen görünüm
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setIndex(I);
+  g.userData.height = TREE_H[ti];
+  return g;
+}
+
+// dünya koordinatı ve normali için ortak vertex eki (instancing dahil)
+const WORLD_VARY_V = `
+  vec4 wpX = vec4(transformed, 1.0);
+  vec3 wnX = objectNormal;
+  #ifdef USE_INSTANCING
+    wpX = instanceMatrix * wpX;
+    wnX = mat3(instanceMatrix) * wnX;
+  #endif
+  wpX = modelMatrix * wpX;
+  vWPosX = wpX.xyz;
+  vWNrmX = normalize(mat3(modelMatrix) * wnX);
+`;
+
+function addWorldVaryings(sh) {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWPosX;\nvarying vec3 vWNrmX;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n' + WORLD_VARY_V);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWPosX;\nvarying vec3 vWNrmX;');
+}
+
+// kayaların üstüne kar
+export function addSnowCap(mat) {
+  mat.onBeforeCompile = (sh) => {
+    addWorldVaryings(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float capX = smoothstep(0.5, 0.78, normalize(vWNrmX).y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), capX);`);
+  };
+}
+
+// Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı
+export function terrainMaterial(a, sunDir) {
+  const mat = new THREE.MeshStandardMaterial({
+    map: a.snowDiff, normalMap: a.snowNor, roughnessMap: a.snowRough,
+    normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1, metalness: 0, vertexColors: true,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockMap = { value: a.rockDiff };
+    sh.uniforms.rockNor = { value: a.rockNor };
+    sh.uniforms.sunDirX = { value: sunDir };
+    addWorldVaryings(sh);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float rockW;\nvarying float vRockX;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockX = rockW;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform vec3 sunDirX;\nvarying float vRockX;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float macroX = texture2D(map, vMapUv * 0.043).g * 0.6 + texture2D(map, vMapUv * 0.17 + 0.37).g * 0.4;
+        diffuseColor.rgb *= mix(0.86, 1.07, macroX);
+        vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, vRockX);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.9, vRockX);`)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        vec3 rockN = texture2D(rockNor, vNormalMapUv * 0.45).xyz * 2.0 - 1.0;
+        mapN = normalize(mix(mapN, rockN, vRockX));
+        mapN.xy *= normalScale;
+        normal = normalize(tbn * mapN);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec3 cellX = floor(vWPosX * 18.0);
+          float hX = fract(sin(dot(cellX, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+          vec3 VX = normalize(cameraPosition - vWPosX);
+          vec3 RX = reflect(-normalize(sunDirX), normalize(vWNrmX));
+          float distX = length(cameraPosition - vWPosX);
+          float glint = step(0.9965, hX) * pow(max(dot(RX, VX), 0.0), 3.0) * smoothstep(45.0, 6.0, distX) * (1.0 - vRockX);
+          totalEmissiveRadiance += vec3(2.2) * glint;
+        }`);
+  };
+  return mat;
+}
+
+// Uzak dağlar: üç yönden kaya fotoğrafı dokusu, karlı yerler beyaz
+export function mountainMaterial(a) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.rockMap = { value: a.rockDiff };
+    addWorldVaryings(sh);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 bw = pow(abs(normalize(vWNrmX)), vec3(3.0)); bw /= (bw.x + bw.y + bw.z);
+          float sc = 0.012;
+          vec3 tx = texture2D(rockMap, vWPosX.zy * sc).rgb * bw.x + texture2D(rockMap, vWPosX.xz * sc).rgb * bw.y + texture2D(rockMap, vWPosX.xy * sc).rgb * bw.z;
+          float isSnow = step(0.85, vColor.r);
+          vec3 snowC = vec3(0.93, 0.95, 1.0) * (0.9 + 0.1 * tx.r);
+          diffuseColor.rgb = mix(tx * vColor.rgb * 2.3, snowC, isSnow);
+        }`);
+  };
+  return mat;
+}

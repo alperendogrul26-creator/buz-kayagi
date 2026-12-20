@@ -307,6 +307,11 @@ $('sens').value = settings.sens;
 $('sensVal').textContent = `(${settings.sens}°)`;
 $('invert').checked = settings.invert;
 $('sound').checked = settings.sound;
+$('gfxLow').checked = settings.gfx === 'low';
+$('gfxLow').onchange = () => {
+  settings.gfx = $('gfxLow').checked ? 'low' : 'high'; saveSettings();
+  toast('Grafik ayarı sayfa yenilenince uygulanır');
+};
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
 $('invert').onchange = () => { settings.invert = $('invert').checked; saveSettings(); };
 $('sound').onchange = () => { settings.sound = $('sound').checked; sfx.enabled = settings.sound; saveSettings(); };

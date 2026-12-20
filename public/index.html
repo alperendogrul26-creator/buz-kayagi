@@ -13,7 +13,7 @@
   <link rel="icon" href="icon-192.png">
   <title>Buz Kayağı Yarışı</title>
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -114,6 +114,7 @@
       <input id="sens" type="range" min="10" max="45" step="1">
       <label class="chk"><input id="invert" type="checkbox"> Yönü ters çevir</label>
       <label class="chk"><input id="sound" type="checkbox"> Ses</label>
+      <label class="chk"><input id="gfxLow" type="checkbox"> Düşük grafik (telefon ısınır veya takılırsa)</label>
       <div class="row">
         <button id="closeSettings" class="big">Devam</button>
         <button id="abortBtn" class="big danger">Yarışı bitir</button>
