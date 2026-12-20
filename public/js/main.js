@@ -569,6 +569,14 @@ function localInput(e) {
     item: input.itemQueued,
     aim: input.aim,
   };
+  if (input.itemQueued && st.item === 'bullet' && input.lock) {
+    // kilitliyse mermi hedefin gideceği yere (kısa öngörü)
+    const L = race.entries.get(input.lock.id);
+    const v = L ? (L.local ? L.st : L.view) : input.lock;
+    const lead = Math.hypot(v.x - st.x, v.z - st.z) / 100;
+    const tx = v.x + (v.vx || 0) * lead, tz = v.z + (v.vz || 0) * lead;
+    inp.aim = st.heading - Math.atan2(tx - st.x, tz - st.z);
+  }
   if (input.itemQueued) input.aim = 0;
   input.tapQueued = input.boostQueued = input.itemQueued = false;
   return inp;
@@ -822,6 +830,25 @@ function drawMinimap(me) {
 
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+// nişan çizgisine yakın öndeki rakibi bul (nişangâh kilitlenir, mermi ona gider)
+function findLock(s, dir) {
+  let best = null, bs = 1e9;
+  const fx = Math.sin(dir), fz = Math.cos(dir);
+  for (const e of race.entries.values()) {
+    if (e.ro.id === myId) continue;
+    const v = e.local ? e.st : e.view;
+    if (!v || (e.local ? e.st.ghostT > 0 : v.ghost)) continue;
+    const dx = v.x - s.x, dz = v.z - s.z;
+    const fwd = dx * fx + dz * fz;
+    if (fwd < 5 || fwd > 60) continue;
+    const side = Math.abs(dx * fz - dz * fx);
+    if (side > 2.5 + fwd * 0.12) continue;
+    const score = side * 3 + fwd * 0.2;
+    if (score < bs) { bs = score; best = { x: v.x, z: v.z, id: e.ro.id }; }
+  }
+  return best;
+}
+
 // ---------------- Ana döngü ----------------
 let last = performance.now();
 let spraySide = 0;
@@ -874,7 +901,9 @@ function frame(now) {
     const s = me.st;
     world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0 });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
-    world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading - input.aim, input.aiming);
+    const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
+    input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;
+    world.updateAim(aimOn, s.x, s.z, s.heading - input.aim, input.aiming, input.lock);
     updateHud(dt, now);
     drawMinimap(s);
   } else world.render(dt, null);

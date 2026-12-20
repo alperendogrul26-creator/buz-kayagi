@@ -390,8 +390,13 @@ export function botInput(p, track, dt, bot) {
   const wantDrift = Math.abs(near) > 0.016 && p.speed > 22 && !avoid;
   if (p.drifting) {
     // driftte direksiyonu virajın istediği açıya getir (yardım gerisini halleder)
-    out.steer = (0.35 + Math.random() * 0.3) * p.driftDir; // yaklaşık doğru açı
-    if (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir || avoid)) out.tap = true;
+    // driftte yayı ayarla: ileriye bakıp gereken dönüşe göre direksiyonu sıkılaştır/gevşet
+    const L = Math.max(14, p.speed * 0.5);
+    const ts = track.samples[Math.min(N - 1, p.hint + Math.round(L / 2))];
+    const alpha = angWrap(Math.atan2(ts.x - p.x, ts.z - p.z) - (p.vdir ?? p.heading));
+    const rate = -(2 * p.speed * Math.sin(alpha) / L) * p.driftDir;
+    out.steer = Math.max(-1, Math.min(1, (rate - 1.45) / 1.15)) * p.driftDir;
+    if (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir || avoid || rate < 0.2)) out.tap = true;
   } else {
     if (wantDrift && !(bot.skipDrift > 0)) { out.tap = true; out.steer = turnSign; }
     else if (p.speed > need) out.brake = true;

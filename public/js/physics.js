@@ -29,14 +29,9 @@ export const FX = {
   spinFric: 0.5,
   edge: 1.1,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
   edgeDrift: 4.5,   // (eski) drift tutuşu
-  driftGain: 0.9,   // direksiyonun drift yayına etkisi
-  driftSweet: 0.5,  // virajın yönüne yarım direksiyon = tam viraj yayı
-  driftFree: 0.35,  // düzlükte bile direksiyonla biraz döner (rad/sn)
-  assist: 0.92,     // doğru açıda tutunca yayı virajın tam istediğine çekme gücü
-  assistWin: 0.55,  // doğru açıya ne kadar yakınsa yardım (oran)
-  assistFull: 0.3,  // bu kadar yakınsa tam yardım
-   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
-  edgeSpin: 0.2,
+  driftBase: 1.45,  // drift yayı (rad/sn): direksiyon ortadayken
+  driftGain: 1.15,  // direksiyonun etkisi: drift yönüne tam = 2.6, ters tam = 0.3
+  driftMinRate: 0.3,
   skid: 0.32,       // yana kayarken karı kazımanın ek frenlemesi
   skidDrift: 0.07,  // driftte kayaklar yassı tutulur, daha az kazır
   carveR: 15,       // kayağın oyuk yarıçapı: hızla dönüş hızı artar
@@ -200,59 +195,17 @@ export class PhysWorld {
 
     // ----- Yön: kayak kenarıyla oyuk dönüş; yavaşken ayakla çevirme -----
     if (p.drifting && grounded && sp > 1) {
-      // ----- Arcade drift: hız vektörü bir yay çizer, kayaklar yana döner -----
-      // Direksiyon yayın sıkılığını belirler. Telefon virajın gerektirdiği açıya
-      // yakın tutulursa yardım devreye girer ve kayakçı virajı kusursuz bir yayla döner.
-      const aligned = p.steer * p.driftDir; // -1 (ters) .. 1 (viraja doğru tam)
-      const S = this.track.samples, N = this.track.N;
-      const h0 = p.hint || 0, look = Math.min(N - 1, h0 + Math.round(sp * 0.18));
-      let c = 0, cn = 0;
-      for (let k = h0; k <= look; k += 2) { c += S[k].curv; cn++; }
-      c /= Math.max(1, cn);
-      const need = Math.max(0, -c * sp * p.driftDir); // virajın istediği dönüş hızı (rad/sn)
-      // direksiyon yayın virajın istediğine oranını belirler: orta açı (yarım) = tam viraj
-      let f = 1 + FX.driftGain * (aligned - FX.driftSweet);
-      const err = Math.abs(f - 1);
-      p.driftAssist = 0;
-      if (err < FX.assistWin) {
-        const a = FX.assist * Math.min(1, (FX.assistWin - err) / (FX.assistWin - FX.assistFull));
-        f += (1 - f) * a;
-        p.driftAssist = a;
-      }
-      // serbest drift (yardımsız): direksiyonla yay
-      let free = Math.max(0, need * Math.max(0.15, f) + FX.driftFree * aligned);
+      // ----- Klasik yarış oyunu drifti -----
+      // Dokununca drift o yöne kilitlenir. Drift boyunca direksiyon tamamen oyuncuda:
+      // drift yönüne çevirdikçe yay sıkılaşır, ters yöne çevirdikçe genişler (yine de
+      // drift yönünde döner). Hız korunur; yön değiştirmek için drifti bitirip yeniden başlat.
+      const aligned = p.steer * p.driftDir; // -1 (ters, geniş yay) .. 1 (drift yönüne tam, sıkı yay)
+      const rate = FX.driftBase + FX.driftGain * aligned; // rad/sn
+      let dh = -p.driftDir * Math.max(FX.driftMinRate, rate); // + : sola
+      // yalnızca dış duvara sürtünce hafifçe içeri al (oyuncunun kontrolünü bozmaz)
       const out = (p.lat || 0) * p.driftDir / this.track.half;
-      if (out > 0.3) free += (out - 0.3) * (0.6 + need);
-      let dh = -p.driftDir * free; // + : sola
-      // yardımlı drift: ileride rotada bir hedef çizgiye kusursuz yay (takip noktası)
-      if (p.driftAssist > 0) {
-        const L = Math.max(14, sp * 0.55);
-        const ti = Math.min(N - 1, h0 + Math.round(L / 2));
-        const ts = S[ti], half = this.track.half;
-        let latT = (p.lat || 0) * 0.55 - p.driftDir * (aligned - FX.driftSweet) * 0.5 * half;
-        latT = Math.max(-0.55 * half, Math.min(0.55 * half, latT));
-        // yolun üstündeki ağaç/kayadan kaçın: hedef çizgiyi yana kaydır
-        if (p.ghostT <= 0) {
-          for (const fr of [0.5, 1]) {
-            const ms = S[Math.min(N - 1, h0 + Math.round(L * fr / 2))];
-            const mx = ms.x + ms.nx * latT, mz = ms.z + ms.nz * latT;
-            for (const o of this.track.obstaclesNear(mx, mz)) {
-              const ol = (o.x - ms.x) * ms.nx + (o.z - ms.z) * ms.nz;
-              const al = (o.x - ms.x) * ms.tx + (o.z - ms.z) * ms.tz;
-              if (Math.abs(al) > 6 || Math.abs(ol - latT) > o.r + 2.6) continue;
-              latT = ol + (latT >= ol ? 1 : -1) * (o.r + 2.8);
-              if (Math.abs(latT) > 0.8 * half) latT = ol - Math.sign(latT) * (o.r + 2.8);
-            }
-          }
-        }
-        const gx = ts.x + ts.nx * latT - p.x, gz = ts.z + ts.nz * latT - p.z;
-        const alpha = angWrap(Math.atan2(gx, gz) - Math.atan2(tx, tz));
-        let pp = 2 * sp * Math.sin(alpha) / Math.hypot(gx, gz);
-        pp = Math.max(-3.4, Math.min(3.4, pp));
-        // yalnızca drift yönünde güçlü dön, ters yöne az
-        if (pp * -p.driftDir < 0) pp *= 0.35;
-        dh += (pp - dh) * p.driftAssist;
-      }
+      if (out > 0.75) dh -= p.driftDir * (out - 0.75) * 2.0;
+      p.driftAssist = 0;
       const ang = dh * dt;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const ntx = tx * ca + tz * sa, ntz = -tx * sa + tz * ca;

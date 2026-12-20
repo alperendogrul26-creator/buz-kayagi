@@ -9,6 +9,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // nitroda ekran kenarlarında hız bulanıklığı (merkezden dışa doğru)
 const RadialBlurShader = {
@@ -1204,56 +1205,79 @@ export class World {
     sk.trail.geometry.setDrawRange(0, Math.max(0, (P.length - 1) * 6));
   }
 
-  // Mermi gücü elindeyken önüne uzanan nişan oku
-  updateAim(on, x, z, heading, active = false) {
-    const SEG = 24, LEN = 34, HEAD = 5;
+  // Mermi gücü elindeyken nişan göstergesi: karın üstüne yapışık, ileri akan oklar ve
+  // menzilin sonunda dönen bir nişangâh. Önündeki bir rakip nişan çizgisine yakınsa
+  // nişangâh ona kilitlenir (kırmızı) ve mermi oraya gider.
+  updateAim(on, x, z, heading, active = false, lock = null) {
+    const NCH = 10, SP = 4.2, START = 6, RANGE = START + NCH * SP;
     if (!this.aim) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(((SEG + 1) * 2 + 3) * 3), 3));
-      const alpha = new Float32Array((SEG + 1) * 2 + 3);
-      for (let i = 0; i <= SEG; i++) { const a = 0.55 + 0.45 * (i / SEG); alpha[i * 2] = a; alpha[i * 2 + 1] = a; }
-      alpha[(SEG + 1) * 2] = alpha[(SEG + 1) * 2 + 1] = alpha[(SEG + 1) * 2 + 2] = 1;
-      geo.setAttribute('aFade', new THREE.BufferAttribute(alpha, 1));
-      const idx = [];
-      for (let i = 0; i < SEG; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      const h0 = (SEG + 1) * 2; idx.push(h0, h0 + 1, h0 + 2);
-      geo.setIndex(idx);
-      const cols = new Float32Array(alpha.length * 4);
-      for (let i = 0; i < alpha.length; i++) { cols[i * 4] = 1; cols[i * 4 + 1] = 0.15; cols[i * 4 + 2] = 0.1; cols[i * 4 + 3] = alpha[i]; }
-      geo.setAttribute('color', new THREE.BufferAttribute(cols, 4));
-      // karakterin önünde/üstünde görünür: derinlik testi yok
-      const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
-      this.aim = new THREE.Mesh(geo, mat);
-      this.aim.frustumCulled = false;
-      this.aim.renderOrder = 20;
-      this.scene.add(this.aim);
+      const grp = new THREE.Group();
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 1.1); sh.lineTo(1.25, -0.2); sh.lineTo(0.8, -0.2); sh.lineTo(0, 0.55); sh.lineTo(-0.8, -0.2); sh.lineTo(-1.25, -0.2); sh.closePath();
+      const cg = new THREE.ShapeGeometry(sh); cg.rotateX(-Math.PI / 2); cg.rotateY(Math.PI);
+      const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+      const chev = new THREE.InstancedMesh(cg, cm, NCH);
+      chev.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NCH * 3), 3);
+      chev.frustumCulled = false;
+      // nişangâh: halka + dört çentik + merkez nokta
+      const rg = new THREE.RingGeometry(1.5, 1.85, 40); rg.rotateX(-Math.PI / 2);
+      const tick = [];
+      for (let k = 0; k < 4; k++) { const t = new THREE.PlaneGeometry(0.22, 0.9); t.rotateX(-Math.PI / 2); t.translate(0, 0, 2.35); t.rotateY(k * Math.PI / 2); tick.push(t); }
+      const dot = new THREE.CircleGeometry(0.25, 16); dot.rotateX(-Math.PI / 2);
+      const rm = new THREE.MeshBasicMaterial({ color: 0xffa53a, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+      const ret = new THREE.Group();
+      const ring = new THREE.Mesh(rg, rm);
+      const ticks = new THREE.Mesh(mergeGeometries(tick), rm);
+      const center = new THREE.Mesh(dot, rm);
+      ret.add(ring, ticks, center);
+      // kilit: hedefin üstünde dikey işaret
+      const lockM = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false }));
+      lockM.rotation.x = Math.PI;
+      grp.add(chev, ret, lockM);
+      grp.renderOrder = 5;
+      this.scene.add(grp);
+      this.aim = { grp, chev, ret, ticks, rm, lockM, appear: 0 };
     }
-    this.aim.visible = !!on;
-    if (!on) return;
-    this.aim.material.opacity = active ? 1 : 0.55 + 0.2 * Math.sin(this.time * 9);
-    const a = this.aim.geometry.attributes.position.array;
+    const A = this.aim;
+    A.grp.visible = !!on;
+    if (!on) { A.appear = 0; return; }
+    A.appear = Math.min(1, A.appear + 0.08);
     const fx = Math.sin(heading), fz = Math.cos(heading);
-    const nx = fz, nz = -fx;
-    const W = 0.7;
-    let k = 0;
-    for (let i = 0; i <= SEG; i++) {
-      const d = 2 + (i / SEG) * LEN;
-      const px = x + fx * d, pz = z + fz * d, py = this._h(x, z) + 0.9 + (this._h(px, pz) - this._h(x, z)) * 0.35;
-      a[k++] = px + nx * W; a[k++] = py; a[k++] = pz + nz * W;
-      a[k++] = px - nx * W; a[k++] = py; a[k++] = pz - nz * W;
+    const hAt = (px, pz) => this._h(px, pz);
+    const scroll = (this.time * (active ? 16 : 7)) % SP;
+    const reach = lock ? Math.min(RANGE, Math.hypot(lock.x - x, lock.z - z)) : RANGE;
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+    const base = active ? (lock ? 0xff3b30 : 0xffa53a) : 0xffc27a;
+    for (let i = 0; i < NCH; i++) {
+      const d = START + i * SP + scroll;
+      const px = x + fx * d, pz = z + fz * d;
+      const y0 = hAt(px - fx, pz - fz), y1 = hAt(px + fx, pz + fz);
+      e.set(Math.atan2(y0 - y1, 2), heading, 0, 'YXZ'); q.setFromEuler(e);
+      const grow = Math.min(1, A.appear * NCH - i); // açılırken sırayla belirir
+      const sc = Math.max(0.001, grow) * (active ? 1.8 : 1.4);
+      m4.compose(_v.set(px, hAt(px, pz) + 0.18, pz), q, new THREE.Vector3(sc, 1, sc));
+      A.chev.setMatrixAt(i, m4);
+      // uçta ve menzil dışında söner
+      const f = d > reach ? 0 : Math.min(1, (d - START + 0.5) / 4) * Math.min(1, (reach - d) / 5 + 0.2);
+      col.set(base).multiplyScalar(active ? 1 : 0.85);
+      if (f < 1) { m4.compose(_v.set(px, hAt(px, pz) + 0.18, pz), q, new THREE.Vector3(sc * f, 1, sc * f)); A.chev.setMatrixAt(i, m4); }
+      A.chev.setColorAt(i, col);
     }
-    // ok ucu
-    const d0 = 2 + LEN, bx = x + fx * d0, bz = z + fz * d0, by = this._h(x, z) + 0.9 + (this._h(bx, bz) - this._h(x, z)) * 0.35;
-    const tx = x + fx * (d0 + HEAD), tz = z + fz * (d0 + HEAD);
-    a[k++] = bx + nx * 2.2; a[k++] = by; a[k++] = bz + nz * 2.2;
-    a[k++] = bx - nx * 2.2; a[k++] = by; a[k++] = bz - nz * 2.2;
-    a[k++] = tx; a[k++] = this._h(x, z) + 0.9 + (this._h(tx, tz) - this._h(x, z)) * 0.35; a[k++] = tz;
-    this.aim.geometry.attributes.position.needsUpdate = true;
+    A.chev.instanceMatrix.needsUpdate = true; A.chev.instanceColor.needsUpdate = true;
+    // nişangâh: menzil sonunda ya da kilitli rakipte
+    let rx, rz;
+    if (lock) { rx = lock.x; rz = lock.z; } else { rx = x + fx * RANGE; rz = z + fz * RANGE; }
+    const pulse = 1 + 0.08 * Math.sin(this.time * 10);
+    A.ret.position.set(rx, hAt(rx, rz) + 0.2, rz);
+    A.ret.rotation.y = this.time * (lock ? 4 : 1.5);
+    A.ret.scale.setScalar((lock ? 1.1 : 2.1) * pulse * A.appear);
+    A.rm.color.set(lock ? 0xff3b30 : 0xffa53a);
+    A.rm.opacity = active ? 0.95 : 0.6;
+    A.lockM.visible = !!lock;
+    if (lock) { A.lockM.position.set(rx, hAt(rx, rz) + 3.2 + 0.25 * Math.sin(this.time * 8), rz); A.lockM.rotation.y = this.time * 3; }
   }
 
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
-
-  shake(a) { this.camShake = Math.max(this.camShake, a); }
 
   render(dt, focus) {
     this.time += dt;
