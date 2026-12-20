@@ -47,7 +47,7 @@ export function createPlayer(id, track, grid) {
     speed: 0,
     vx: 0, vz: 0,
     steer: 0, lastSteerSign: 1,
-    drifting: false, driftDir: 0, driftTime: 0, driftPending: 0, brakeHold: 0,
+    drifting: false, driftDir: 0, driftTime: 0, driftPending: 0, brakeHold: 0, driftCool: 0, pressT: 0, yawRate: 0,
     bar: 0,
     boostT: 0, itemBoostT: 0, turboT: 0, turboLevel: 0, driftHeat: 0, ghostT: 0, wobbleT: 0, spinT: 0, crashT: 0, draftT: 0, draftCharge: 0, bumpCd: 0, hitCd: 0,
     wobblePhase: 0, spinAngle: 0,
@@ -65,17 +65,70 @@ export function driftLevel(p) {
   return c >= L[2] ? 3 : c >= L[1] ? 2 : c >= L[0] ? 1 : 0;
 }
 
-// Drift sırasında: viraja doğru (aynı yöne) direksiyon tuttukça kademe ve boost çubuğu dolar
-export function chargeDrift(p, dt, ev, aligned, speed) {
+// Drift sırasında boost çubuğu ve turbo kademesi dolar. q (0..1) drift kalitesi:
+// uygun kayma açısı, yüksek hız ve kararlı eğim → daha hızlı dolum.
+export function chargeDrift(p, dt, ev, q, speed) {
+  q = Math.max(0, Math.min(1, q));
   p.driftTime += dt;
+  p.driftQ = (p.driftQ ?? q) + (q - (p.driftQ ?? q)) * Math.min(1, dt * 4);
+  p.driftQSum = (p.driftQSum || 0) + q * dt;
   const before = Math.min(1, p.bar + p.driftPending);
-  const k = (0.6 + 0.6 * Math.max(0, aligned)) * Math.min(1, speed / 25);
-  p.driftPending += PHYS.driftCharge * k * dt;
+  const sf = Math.min(1, speed / 25);
+  p.driftPending += PHYS.driftCharge * (0.3 + 0.9 * q) * sf * dt;
   if (p.bar + p.driftPending >= 1 && before < 1) ev.push({ t: 'barFull' });
   const lv = driftLevel(p);
-  p.driftHeat = (p.driftHeat || 0) + dt * (0.5 + 0.7 * Math.max(0, aligned)) * Math.min(1, speed / 22);
+  p.driftHeat = (p.driftHeat || 0) + dt * (0.3 + 0.9 * q) * Math.min(1, speed / 22);
   const nl = driftLevel(p);
   if (nl > lv) ev.push({ t: 'driftLevel', level: nl });
+}
+
+// Tuşa basıldığında (veya basılı tutarken eğim verilince) yeterli hızda drift başlar; yön eğimden.
+export const DRIFT = {
+  minSpeed: 14,     // bu hızın altında drift başlamaz
+  endSpeed: 11,     // bu hızın altına düşünce biter
+  startSteer: 0.2,  // drift başlatmak için gereken eğim
+  pressWindow: 0.3, // dokunduktan sonra eğim bu süre içinde gelirse yine başlar
+  neutral: 0.14,    // drift yönündeki eğim bunun altına inerse "nötr"
+  neutralT: 0.22,
+  reverse: -0.3,    // ters yöne eğim → drift biter
+  reverseT: 0.1,
+};
+function tryStartDrift(p, steer, ev) {
+  if (p.drifting || p.driftCool > 0 || p.speed < DRIFT.minSpeed || Math.abs(steer) < DRIFT.startSteer) return false;
+  p.drifting = true;
+  p.driftDir = Math.sign(steer);
+  p.driftTime = 0; p.driftPending = 0; p.driftHeat = 0;
+  p.driftQ = 0.5; p.driftQSum = 0;
+  p.neutT = 0; p.revT = 0; p.lowSlipT = 0;
+  p.pressT = 0;
+  ev.push({ t: 'driftStart' });
+  return true;
+}
+
+// Fiziksel drift kendiliğinden biter: telefon nötre dönerse, yön değişirse, yana kayma
+// azalırsa, viraj biterse ya da hız düşerse. (slip: kayak ile hız arası açı, corner: önündeki eğrilik)
+export function driftAutoEnd(p, dt, ev, slip, speed, corner) {
+  if (!p.drifting) return;
+  const along = p.steer * p.driftDir;
+  p.neutT = along < DRIFT.neutral ? (p.neutT || 0) + dt : 0;
+  p.revT = along < DRIFT.reverse ? (p.revT || 0) + dt : 0;
+  const as = Math.abs(slip);
+  p.lowSlipT = p.driftTime > 0.5 && as < 0.1 ? (p.lowSlipT || 0) + dt : 0;
+  let why = null;
+  if (speed < DRIFT.endSpeed) why = 'speed';
+  else if (p.revT > DRIFT.reverseT) why = 'reverse';
+  else if (p.neutT > DRIFT.neutralT) why = 'neutral';
+  else if (p.lowSlipT > 0.35) why = 'slip';
+  else if (corner != null && p.driftTime > 0.8 && Math.abs(corner) < 0.004 && as < 0.3) why = 'corner';
+  if (why) { p.driftEndWhy = why; endDrift(p, true, ev); }
+}
+
+// Önümüzdeki ~20 m'nin ortalama eğriliği (rad/m, +: sola)
+export function cornerAhead(track, p, meters = 20) {
+  const N = track.samples.length, n = Math.max(2, Math.round(meters / 2));
+  let c = 0;
+  for (let k = 0; k <= n; k += 2) c += track.samples[Math.min(N - 1, (p.hint || 0) + k)].curv;
+  return c / (Math.floor(n / 2) + 1);
 }
 
 export function endDrift(p, bank, ev) {
@@ -85,6 +138,7 @@ export function endDrift(p, bank, ev) {
     p.bar = Math.min(1, p.bar + p.driftPending);
     if (p.bar >= 1 && before < 1) ev.push({ t: 'barFull' });
     ev.push({ t: 'driftBank', amount: p.driftPending });
+    if (p.driftTime > 0.9 && (p.driftQSum || 0) / p.driftTime > 0.75) ev.push({ t: 'driftPerfect' });
     const lv = driftLevel(p);
     if (lv > 0) {
       p.turboT = Math.max(p.turboT || 0, PHYS.turboTime[lv]);
@@ -95,7 +149,8 @@ export function endDrift(p, bank, ev) {
     ev.push({ t: 'driftLost' });
   }
   p.drifting = false;
-  p.exitT = 0.35; // çıkışta kayaklar hız yönüne düzelir
+  p.exitT = 0.45; // çıkış: gövde, kayak açısı ve yanal hız kademeli normale döner
+  p.driftCool = 0.15;
   p.driftDir = 0;
   p.driftTime = 0;
   p.driftPending = 0;
@@ -116,7 +171,7 @@ export function useBoost(p, ev) {
 // Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
 // Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
 export function controlPhase(p, inp, dt, ev, raceActive = true) {
-  for (const k of ['exitT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
+  for (const k of ['exitT', 'driftCool', 'pressT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {
@@ -136,21 +191,11 @@ export function controlPhase(p, inp, dt, ev, raceActive = true) {
   }
   p.steer += (steer - p.steer) * Math.min(1, dt * 12);
 
-  // ----- Dokunma: bir dokunuş drifti başlatır, ikinci dokunuş bitirir; basılı tutmak fren -----
-  if (inp.tap && !spinning) {
-    if (p.drifting) endDrift(p, true, ev);
-    else if (p.speed > 10) {
-      p.drifting = true;
-      p.driftDir = Math.abs(steer) > 0.1 ? Math.sign(steer) : p.lastSteerSign;
-      p.driftTime = 0;
-      p.driftPending = 0;
-      ev.push({ t: 'driftStart' });
-    }
-  }
-  if (p.drifting && inp.brake) {
-    p.brakeHold += dt;
-    if (p.brakeHold > 0.3) endDrift(p, true, ev);
-  } else p.brakeHold = 0;
+  // ----- Drift/fren tuşu: basınca (yeterli hız + eğim varsa) drift başlar, eğim ve fizikle sürer.
+  // İkinci basış gerekmez; bitişi driftAutoEnd belirler. Basılı tutup eğim yoksa fren.
+  if (inp.tap) p.pressT = DRIFT.pressWindow;
+  if (!spinning && p.pressT > 0) tryStartDrift(p, steer, ev);
+  p.brakeHold = 0;
 
   if (inp.boost) useBoost(p, ev);
   if (inp.item && p.item && !spinning) {
@@ -202,8 +247,9 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     const aligned = p.steer * p.driftDir; // -1..1
     const rate = PHYS.driftTurnBase + PHYS.driftTurnSteer * aligned;
     p.heading = angWrap(p.heading - p.driftDir * rate * dt);
-    chargeDrift(p, dt, ev, aligned, p.speed);
-    if (p.speed < 6) endDrift(p, true, ev);
+    const slip = angWrap(p.heading - p.vdir);
+    chargeDrift(p, dt, ev, Math.min(1, Math.abs(slip) / 0.4) * Math.max(0, aligned), p.speed);
+    driftAutoEnd(p, dt, ev, slip, p.speed, cornerAhead(track, p));
   } else if (spinning) {
     p.spinAngle += dt * (crashed ? 5 : 14);
   } else {
@@ -394,9 +440,10 @@ export function botInput(p, track, dt, bot) {
     const L = Math.max(14, p.speed * 0.5);
     const ts = track.samples[Math.min(N - 1, p.hint + Math.round(L / 2))];
     const alpha = angWrap(Math.atan2(ts.x - p.x, ts.z - p.z) - p.heading);
-    out.steer = Math.max(-1, Math.min(1, -alpha * 2.5));
-    const rate = 1;
-    if (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir || avoid || rate < 0.2)) out.tap = true;
+    const st = Math.max(-1, Math.min(1, -alpha * 2.5));
+    // oyuncu gibi: virajı bitirmek istediğinde telefonu düzler, yoksa drift yönünde eğik tutar
+    const done = (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir)) || avoid || st * p.driftDir < 0.12;
+    out.steer = done ? 0 : p.driftDir * Math.max(0.25, st * p.driftDir);
   } else {
     if (wantDrift && !(bot.skipDrift > 0)) { out.tap = true; out.steer = turnSign; }
     else if (p.speed > need) out.brake = true;

@@ -13,7 +13,7 @@ const ITEM_COLOR = { speed: 0xffc531, ghost: 0x9fe8ff, bullet: 0xff4d4d };
 const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
 
 // ---------------- Ayarlar ----------------
-const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0 },
+const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0, autoCenter: true },
   JSON.parse(localStorage.getItem('buzkayagi') || '{}'));
 const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
 
@@ -180,60 +180,118 @@ $('startBtn').onclick = () => {
 };
 
 // ---------------- Eğim (direksiyon) ----------------
-let tilt = { beta: null, gamma: null, ok: false };
+// Telefon yatay tutulur, direksiyon gibi çevrilir. Ham sensör verisi sıçrama elemesi + alçak
+// geçiren filtreden geçer; ortada yumuşak ölü bölge ve hassas bir tepki eğrisi vardır
+// (az eğim = geniş dönüş, çok eğim = keskin dönüş).
+const tilt = { ok: false, raw: 0, f: 0, init: false, last: 0, state: 'idle', center: null };
 async function requestTilt() {
+  if (!window.isSecureContext) { tiltProblem('insecure'); return; }
+  if (typeof DeviceOrientationEvent === 'undefined') { tiltProblem('none'); return; }
   try {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
       const r = await DeviceOrientationEvent.requestPermission();
-      if (r !== 'granted') alertOnce('Eğim izni verilmedi. Direksiyon için izin gerekli: sayfayı yenileyip tekrar dene.');
+      if (r !== 'granted') { tiltProblem('denied'); return; }
     }
-  } catch (e) { /* bazı tarayıcılarda gerekmez */ }
+  } catch (e) {
+    // iOS: izin yalnızca bir dokunuşla istenebilir; reddedilmişse ya da hata olursa bildir
+    if (String(e && e.name) === 'NotAllowedError') { tiltProblem('denied'); return; }
+  }
+  tilt.state = 'asked';
+  // izin verildi ama birkaç saniyede veri gelmediyse uyar (masaüstü ya da sensörsüz cihaz)
+  setTimeout(() => { if (!tilt.ok && isTouch()) tiltProblem('nodata'); }, 2500);
 }
-window.addEventListener('deviceorientation', (e) => {
-  if (e.beta == null) return;
-  tilt.beta = e.beta; tilt.gamma = e.gamma; tilt.ok = true;
-});
+const isTouch = () => 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const TILT_MSG = {
+  insecure: 'Eğim sensörü yalnızca güvenli (https) bağlantıda çalışır. Oyunu https:// ile başlayan linkten aç.',
+  none: 'Bu tarayıcı eğim sensörünü desteklemiyor. Safari (iPhone) veya Chrome (Android) ile aç.',
+  denied: 'Hareket sensörü izni verilmedi, direksiyon çalışmaz. iPhone: sayfayı yenile ve sorulduğunda "İzin Ver"e bas (gerekirse Ayarlar › Safari › Hareket ve Yön Erişimi\'ni aç).',
+  nodata: 'Eğim sensöründen veri gelmiyor. Telefonun hareket sensörü kapalı olabilir; sayfayı yenileyip tekrar dene.',
+};
+function tiltProblem(kind) {
+  if (tilt.ok && kind === 'nodata') return;
+  tilt.state = kind;
+  const w = $('tiltWarn');
+  if (w) {
+    w.textContent = '⚠️ ' + TILT_MSG[kind]; w.classList.remove('hidden');
+    clearTimeout(tiltProblem.t); tiltProblem.t = setTimeout(() => w.classList.add('hidden'), 9000);
+  }
+}
 function screenAngle() {
   if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
   return typeof window.orientation === 'number' ? window.orientation : 0;
 }
 // Yatay tutulan telefonun direksiyon açısı (derece). Sağa çevirme = pozitif.
-function wheelAngle() {
-  if (!tilt.ok) return 0;
+function rawWheel(e) {
   const a = ((screenAngle() % 360) + 360) % 360;
-  let b = tilt.beta;
+  let b = e.beta;
   // telefon dik konumu geçince Euler açısı takla atar, düzelt
   if (b > 90) b = 180 - b; else if (b < -90) b = -180 - b;
   if (a === 90) return b;
   if (a === 270) return -b;
-  return tilt.gamma; // dikey tutuluyorsa (yedek)
+  return e.gamma; // dikey tutuluyorsa (yedek)
 }
+window.addEventListener('deviceorientation', (e) => {
+  if (e.beta == null) return;
+  const w = rawWheel(e);
+  if (!tilt.ok) {
+    tilt.ok = true;
+    if (tilt.state !== 'denied') $('tiltWarn')?.classList.add('hidden');
+  }
+  if (!tilt.init) { tilt.raw = tilt.f = w; tilt.init = true; tilt.last = performance.now(); return; }
+  // sıçrama elemesi: tek örnekte 35°'den büyük sıçrama sensör hatasıdır, sınırla
+  tilt.raw += Math.max(-35, Math.min(35, w - tilt.raw));
+});
+// Alçak geçiren filtre (zaman sabiti ~55 ms): titreşimi alır, tepkiyi geciktirmez
+function filterTilt() {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - tilt.last) / 1000);
+  tilt.last = now;
+  // hızlı hareketlerde filtre gevşer (tepki), dururken sıkılaşır (titreme yok)
+  const speed = Math.abs(tilt.raw - tilt.f) / Math.max(dt, 1e-3);
+  const tau = speed > 120 ? 0.03 : 0.055;
+  tilt.f += (tilt.raw - tilt.f) * (1 - Math.exp(-dt / tau));
+  return tilt.f;
+}
+function wheelAngle() { return tilt.ok ? tilt.f : 0; }
+const tiltCenter = () => (tilt.center ?? settings.center);
 function tiltSteer() {
-  let deg = wheelAngle() - settings.center;
+  if (!tilt.ok) return 0;
+  let deg = filterTilt() - tiltCenter();
   if (settings.invert) deg = -deg;
-  if (Math.abs(deg) < 1.5) deg = 0;
-  return Math.max(-1, Math.min(1, deg / settings.sens));
+  const DZ = 1.8; // yumuşak ölü bölge: ortada titreme direksiyona geçmez
+  const m = Math.max(0, Math.abs(deg) - DZ) / Math.max(4, settings.sens - DZ);
+  const x = Math.min(1, m);
+  // tepki eğrisi: küçük eğimde ince ayar, büyük eğimde tam dönüş
+  return Math.sign(deg) * x * (0.45 + 0.55 * x);
 }
-let alerted = false;
-function alertOnce(msg) { if (!alerted) { alerted = true; setTimeout(() => alert(msg), 50); } }
+// Yarış başında: geri sayımın son saniyesindeki ortalama tutuş nötr kabul edilir
+const autoCal = { sum: 0, n: 0 };
+function autoCalibrate(phase) {
+  if (!settings.autoCenter || !tilt.ok) return;
+  if (phase === 'reset') { autoCal.sum = 0; autoCal.n = 0; tilt.center = null; return; }
+  if (phase === 'sample') { autoCal.sum += filterTilt(); autoCal.n++; return; }
+  if (phase === 'apply' && autoCal.n > 10) {
+    const c = autoCal.sum / autoCal.n;
+    if (Math.abs(c - settings.center) < 35) tilt.center = c;
+  }
+}
 
 $('tiltTest').onclick = async () => {
   await requestTilt();
   const t = setInterval(() => {
     if ($('lobby').classList.contains('hidden')) return clearInterval(t);
-    $('tiltVal').textContent = tilt.ok ? `Direksiyon: ${(tiltSteer() * 100).toFixed(0)}%` : 'Sensör verisi yok (HTTPS ile açtığından emin ol)';
+    $('tiltVal').textContent = tilt.ok ? `Direksiyon: ${(tiltSteer() * 100).toFixed(0)}%` : (TILT_MSG[tilt.state] || 'Sensör verisi bekleniyor…');
   }, 100);
 };
 
 // ---------------- Dokunma ve klavye ----------------
 const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, keySteer: 0, aim: 0, aiming: false };
 const touches = new Map();
-const TAP_MS = 230;
-function pressStart(id) { touches.set(id, performance.now()); input.brake = true; }
+// Basınca: yeterli hız ve eğim varsa drift başlar (ikinci basış gerekmez); basılı tutup eğim yoksa fren.
+function pressStart(id) { touches.set(id, performance.now()); input.brake = true; input.tapQueued = true; }
 function pressEnd(id) {
   const t0 = touches.get(id);
   touches.delete(id);
-  if (t0 != null && performance.now() - t0 < TAP_MS) input.tapQueued = true;
   input.brake = touches.size > 0;
 }
 const canvas = $('game');
@@ -316,10 +374,13 @@ $('gfxLow').onchange = () => {
 };
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
 $('invert').onchange = () => { settings.invert = $('invert').checked; saveSettings(); };
+$('autoCenter').checked = settings.autoCenter;
+$('autoCenter').onchange = () => { settings.autoCenter = $('autoCenter').checked; tilt.center = null; saveSettings(); };
 $('sound').onchange = () => { settings.sound = $('sound').checked; sfx.enabled = settings.sound; saveSettings(); };
 $('calibBtn').onclick = async () => {
   await requestTilt();
-  settings.center = wheelAngle(); saveSettings();
+  if (!tilt.ok) { $('calibBtn').textContent = 'Sensör verisi yok'; setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1500); return; }
+  settings.center = filterTilt(); tilt.center = null; saveSettings();
   $('calibBtn').textContent = 'Ortalandı ✓';
   setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1200);
 };
@@ -525,7 +586,8 @@ function handleEvents(e, ev) {
         world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
         socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
         if (me) {
-          toast(['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
+          toast((race.perfect ? 'MÜKEMMEL DRİFT · ' : '') + ['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
+          race.perfect = false;
           sfx.play('boost'); world.shake(0.15 + v.level * 0.1);
           if (navigator.vibrate) navigator.vibrate(20 + v.level * 15);
         }
@@ -542,12 +604,13 @@ function handleEvents(e, ev) {
           if (me) world.shake(0.35);
         }
         if (!me) break;
-        if (v.t === 'driftStart') sfx.play('drift');
+        if (v.t === 'driftStart') { sfx.play('drift'); race.perfect = false; }
         else if (v.t === 'barFull') { toast('BOOST HAZIR!', '#ffb347'); sfx.play('ready'); }
         else if (v.t === 'boost' || v.t === 'itemBoost') { sfx.play('boost'); world.shake(0.15); }
         else if (v.t === 'ghost') { toast('👻 HAYALET MODU', '#cfe8ff'); sfx.play('ghost'); }
         else if (v.t === 'draft') { toast('RÜZGAR KORİDORU!', '#aef'); sfx.play('draft'); }
         else if (v.t === 'driftLost') toast('DRİFT BOZULDU', '#ff8a8a');
+        else if (v.t === 'driftPerfect') race.perfect = true;
     }
   }
 }
@@ -714,9 +777,10 @@ function updateHud(dt, now) {
   const cd = $('countdown');
   if (left > 0) {
     const n = Math.ceil(left / 1000);
-    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); } } else cd.textContent = '';
+    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); if (n === 1) autoCalibrate('reset'); } } else cd.textContent = '';
+    if (n === 1) autoCalibrate('sample');
   } else if (left > -900) {
-    if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); }
+    if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); autoCalibrate('apply'); }
     cd.textContent = 'BAŞLA!';
   } else cd.textContent = '';
 
@@ -887,10 +951,24 @@ function frame(now) {
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       const px = v.x + fx * back + fz * side, pz = v.z + fz * back - fx * side;
       const lv = v.dl || 0;
-      world.emit(px, 0.15, pz, 2, { color: 0xeef8ff, speed: 3, up: 2.2, life: 0.45, vx: -fx * 4 - fz * v.drift * 3, vz: -fz * 4 + fx * v.drift * 3 });
+      // kayma açısı büyüdükçe kayak kenarından daha çok kar savrulur (dışa doğru)
+      let sl = Math.abs(v.heading - v.vdir); if (sl > Math.PI) sl = Math.PI * 2 - sl;
+      sl = Math.min(1, sl / 0.5);
+      world.emit(px, 0.15, pz, 1 + Math.round(sl * 3), { color: 0xeef8ff, speed: 3 + sl * 2, up: 2 + sl * 1.5, life: 0.45 + sl * 0.2, vx: -fx * 4 + fz * v.drift * (3 + sl * 4), vz: -fz * 4 - fx * v.drift * (3 + sl * 4) });
       // turbo kademesi: kayak kenarından renkli kıvılcımlar
       if (lv) world.emit(px, 0.2, pz, lv + 1, { color: TURBO_COLORS[lv], speed: 2 + lv, up: 1.5 + lv * 0.6, life: 0.3 + lv * 0.08, vx: -fx * 6, vz: -fz * 6 });
-    } else if (v.speed > 20 && Math.random() < 0.3) {
+    }
+    if (v.boost && v.speed > 15) {
+      // nitro: kayakların arkasından iki yana açılan kar dumanı ve sıçrayan kar
+      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+      const n = e.local ? 4 : 2;
+      for (let k = 0; k < n; k++) {
+        // iki yana açılan alçak kar yelpazesi (kameranın önünü kapatmaz)
+        const sd = (k % 2 ? 1 : -1) * (0.35 + Math.random() * 0.3);
+        const out = 7 + Math.random() * 5;
+        world.emit(v.x - fx * 1.0 + fz * sd, 0.1, v.z - fz * 1.0 - fx * sd, 1, { color: v.boost === 2 ? 0xffe2b8 : 0xeaf6ff, speed: 1.5, up: 0.8 + Math.random() * 1.2, life: 0.4, spread: 0.2, vx: fx * v.speed * 0.55 + fz * Math.sign(sd) * out, vz: fz * v.speed * 0.55 - fx * Math.sign(sd) * out });
+      }
+    } else if (!v.drift && v.speed > 20 && Math.random() < 0.3) {
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       world.emit(v.x - fx * 1.2, 0.1, v.z - fz * 1.2, 1, { color: 0xffffff, speed: 1, up: 1, life: 0.35 });
     }
@@ -899,7 +977,7 @@ function frame(now) {
   const me = race.entries.get(myId);
   if (me) {
     const s = me.st;
-    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0 });
+    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0 });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;

@@ -38,7 +38,7 @@
         <ul>
           <li><b>Telefonu yan tut</b> ve direksiyon gibi çevir: sağa/sola döner.</li>
           <li>Zirveden aşağı kayarsın, kendiliğinden hızlanırsın. <b>Ekrana basılı tut</b> = fren.</li>
-          <li><b>Bir kere dokun</b> = drift başlar, <b>tekrar dokun</b> = drift biter. Drift virajları hız kaybetmeden daha sıkı döner. Virajın yönüne direksiyon tuttukça kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost barını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
+          <li><b>Telefonu viraja eğip ekrana bas</b> = drift başlar; eğimle sürersin (az eğim geniş, çok eğim dar yay). <b>Telefonu düzleyince</b> drift yumuşakça biter. Basılı tutup düz gidersen fren. Kontrollü (iyi açılı, hızlı) drift boost'u daha çok doldurur. Drift sürdükçe kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost barını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
           <li style="opacity:.7;font-size:12px">Pist rotaları gerçek pistlerden: © OpenStreetMap katkıcıları (ODbL).</li>
           <li>Ağaçlara ve kayalara hızla çarparsan <b>hızın kesilir</b>. Yol <b>turuncu çitle</b> sınırlı, dışına çıkamazsın. Yerdeki <b>mavi oklar</b> yönü gösterir.</li>
           <li>Bar dolunca sağ alttaki <b>BOOST</b> tuşuna bas.</li>
@@ -83,6 +83,7 @@
   </div>
 
   <!-- Yarış göstergeleri -->
+  <div id="tiltWarn" class="hidden"></div>
   <div id="hud" class="hidden">
     <div id="speedLines"></div>
     <div id="topLeft">
@@ -113,6 +114,7 @@
       <h2>Ayarlar</h2>
       <button id="calibBtn" class="big">Direksiyonu ortala</button>
       <p class="small">Telefonu rahat tuttuğun düz konumda bas.</p>
+      <label class="chk"><input id="autoCenter" type="checkbox"> Her yarışın başında otomatik ortala (geri sayımda telefonu düz tut)</label>
       <label>Direksiyon hassasiyeti <span id="sensVal"></span></label>
       <input id="sens" type="range" min="10" max="45" step="1">
       <label class="chk"><input id="invert" type="checkbox"> Yönü ters çevir</label>

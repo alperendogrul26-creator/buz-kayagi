@@ -9,7 +9,7 @@ Bilgisayar gerekmez: bir telefon oda kurar, diğerleri oda koduyla katılır.
 2. Biri **Oda Kur**'a basar. Ekranda 4 harfli bir **oda kodu** çıkar (ya da **Davet et** ile link gönderir).
 3. Diğerleri kodu yazıp **Odaya Katıl**'a basar. iPhone "hareket ve yön erişimi" isterse **İzin Ver**.
 4. Odayı kuran kişi haritayı, tur sayısını, istersen botları seçip **Yarışı Başlat**'a basar.
-5. Telefonu **yan tut**. Gerekirse ⚙ menüsünden **Direksiyonu ortala**, hassasiyeti ayarla veya yönü ters çevir.
+5. Telefonu **yan tut**. Direksiyon her yarışın geri sayımında otomatik ortalanır (geri sayımda telefonu rahat, düz tut). İstersen ⚙ menüsünden **Direksiyonu ortala**, hassasiyeti ayarla veya yönü ters çevir. Sensör izni verilmezse ekranın üstünde ne yapman gerektiğini söyleyen bir uyarı çıkar.
 
 Telefonlar birbirine doğrudan bağlanır (WebRTC). Odayı bulmak için ücretsiz PeerJS eşleştirme servisi kullanılır; bu yüzden oda kurarken internet gerekir. Aynı Wi-Fi'da olmak en iyisi, ama farklı ağlardan da çoğu zaman bağlanır.
 
@@ -28,14 +28,14 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 | Hızlanma | Otomatik (yokuş aşağı) |
 | Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
 | Fren | Ekrana basılı tut |
-| Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift virajı hız kaybetmeden daha sıkı döner. Viraja doğru direksiyon tuttukça kayaklardan mavi → turuncu → mor kıvılcım çıkar; drifti bitirince renge göre kısa/orta/uzun turbo alırsın. Drift boost barını da doldurur. Bir şeye çarparsan o driftin kazancı gider. |
+| Drift | Telefonu viraja doğru eğip ekrana bas: drift o yöne başlar. İkinci basış gerekmez; drift eğimle sürer (az eğim geniş yay, çok eğim dar yay). Telefonu düzlediğinde, ters yöne çevirdiğinde, viraj bitip kayma azaldığında ya da hız düştüğünde kendiliğinden ve yumuşakça biter. Kayaklardan mavi → turuncu → mor kıvılcım çıkar; bitince renge göre turbo alırsın. Uygun kayma açısı ve yüksek hızla yapılan kontrollü drift boost barını daha hızlı doldurur ("MÜKEMMEL DRİFT"). Bir şeye çarparsan o driftin kazancı gider. |
 | Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Yol iki yandan turuncu çitle ve mavi çizgiyle sınırlı, dışına çıkılamaz. Yerdeki mavi oklar ve sarı viraj levhaları yönü gösterir. |
 | Boost | Bar dolunca sağ alttaki **BOOST** |
 | Güçler | Rotada tek tek duran simgelerden al (hangisi olduğu üstünde yazar), sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz, ağaç ve kayaların içinden geçersin), 🎯 tek mermi: tuşa basılı tut, joystick gibi sağa sola kaydırıp kırmızı okla nişan al, bırakınca ateş eder (vurduğun döner ve yavaşlar) |
 | Rüzgar koridoru | Birinin tam arkasında kal, ekstra hız |
 | Çarpışma | Rakibe çarp, dengesini boz ve yavaşlat. Arkadan çarpılan daha çok etkilenir. |
 
-Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drift, basılı tut = fren), Shift/↑ = boost, E = eşya.
+Bilgisayarda test için: ← → direksiyon, Boşluk = drift/fren tuşu (yönle birlikte bas = drift, düz giderken basılı tut = fren), Shift/↑ = boost, E = eşya.
 
 ## Haritalar
 
@@ -67,7 +67,7 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 - `public/js/room.js` – oda mantığı (yarış akışı, eşya kutuları), odayı kuran telefonda çalışır
 - `server.js` – isteğe bağlı internetsiz yerel sunucu
 - `public/js/physics.js` – gerçek fizik ([Rapier](https://rapier.rs) 3B fizik motoru, Apache-2.0): eğimde yerçekimiyle hızlanma, kar sürtünmesi, hava direnci (çömelme, rüzgar koridoru), kayak kenarı tutuşu ve virajda savrulma, drift kayması, çit/ağaç/kayakçı çarpışmaları
-- `public/js/sim.js` – oyun kuralları: drift dokunuşu, boost çubuğu, eşyalar, botlar (fizik motoru yüklenemezse yedek basit hareket)
+- `public/js/sim.js` – oyun kuralları: drift başlatma/kendiliğinden bitirme ve drift kalitesi, boost çubuğu, eşyalar, botlar (fizik motoru yüklenemezse yedek basit hareket)
 - `public/js/tracks.js` – haritalar ve pist hesapları
 - `public/js/world.js` – 3D görüntü (Three.js): pist, çevre, kayakçılar, efektler, kamera
 - `public/js/main.js` – kontroller, ağ, arayüz, yarış döngüsü

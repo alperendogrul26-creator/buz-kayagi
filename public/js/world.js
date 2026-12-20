@@ -1287,21 +1287,32 @@ export class World {
     this._snowGuns(dt);
     if (focus) {
       const hAt = (x, z) => this._h(x, z);
-      if (!this.camInit) { this.camYaw = focus.heading; this.camInit = true; }
-      const yawTarget = focus.heading * 0.6 + (focus.heading + angDiff(focus.vdir, focus.heading)) * 0.4;
-      this.camYaw += angDiff(yawTarget, this.camYaw) * Math.min(1, dt * (focus.crash ? 1 : 5));
+      if (!this.camInit) { this.camYaw = focus.heading; this.camInit = true; this.camRoll = 0; this.boostS = 0; this.driftS = 0; this.landDip = 0; this.airT = 0; }
+      // yumuşak geçiş katsayıları: nitro ve drift açılıp kapanırken kamera sıçramaz
+      this.boostS += ((focus.boost ? 1 : 0) - this.boostS) * Math.min(1, dt * (focus.boost ? 4 : 1.6));
+      this.driftS += ((focus.drift ? 1 : 0) - this.driftS) * Math.min(1, dt * 3);
+      // driftte kamera hız yönüne daha çok bakar: kayakçı yan dönmüş görünür, kayma hissedilir
+      const vw = 0.4 + 0.35 * this.driftS;
+      const yawTarget = focus.heading + angDiff(focus.vdir, focus.heading) * vw;
+      const prevYaw = this.camYaw;
+      this.camYaw += angDiff(yawTarget, this.camYaw) * Math.min(1, dt * (focus.crash ? 1 : 5 + 3 * this.boostS));
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       const fast = Math.min(1, focus.speed / 60);
-      const dist = 4.0 + fast * 0.6; // yakın takip: kayakçı büyük ve net
+      // hızlandıkça ve nitroda biraz geri çekilir (yakın takip korunur)
+      const dist = 4.0 + fast * 0.6 + this.boostS * 0.55 + this.driftS * 0.25;
       const py = hAt(focus.x, focus.z);
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
+      // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
+      if (focus.air) this.airT += dt;
+      else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
+      this.landDip *= Math.exp(-dt * 6);
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 3.7, hAt(tx, tz) + 2.4);
+      const ty = Math.max(py + 3.7 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.4);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
       // hızla geride kalmasın: kamera oyuncuya sıkı bağlı (yön zaten yumuşatılıyor)
       const k = 1 - Math.exp(-dt * 40);
-      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; cp.y += (ty - cp.y) * (1 - Math.exp(-dt * 25));
+      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; cp.y += (ty - cp.y) * (1 - Math.exp(-dt * (focus.air ? 8 : 25)));
       if (this.camShake > 0) {
         cp.x += (Math.random() - 0.5) * this.camShake;
         cp.y += (Math.random() - 0.5) * this.camShake;
@@ -1309,20 +1320,25 @@ export class World {
       }
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
       this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 1.0, lz);
+      // keskin dönüşte ve driftte hafif yatış (virajın içine)
+      const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
+      const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
+      this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
+      this.camera.rotateZ(this.camRoll);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
-      const fov = 64 + Math.min(1, focus.speed / 70) * 14 + (focus.boost ? 8 : 0);
+      const fov = 64 + Math.min(1, focus.speed / 70) * 14 + this.boostS * 11;
       if (focus.speed > 40) {
-        const j = Math.min(1, (focus.speed - 40) / 40) * 0.05 + (focus.boost ? 0.04 : 0);
+        const j = Math.min(1, (focus.speed - 40) / 40) * 0.05 + this.boostS * 0.045;
         cp.x += (Math.random() - 0.5) * j; cp.y += (Math.random() - 0.5) * j;
       }
       if (this.blur) {
-        const want = focus.boost ? 0.09 : Math.max(0, (focus.speed - 55) / 30) * 0.035;
+        const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
         this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
         this.blur.uniforms.strength.value = this.blurS;
         this.blur.enabled = this.blurS > 0.004;
       }
       if (Math.abs(this.camera.fov - fov) > 0.05) {
-        this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
+        this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 5);
         this.camera.updateProjectionMatrix();
       }
       // güneş ve gölge kamerası oyuncuyu izler
