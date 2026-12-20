@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality } from './assets.js';
+import { createRealSkier } from './skier.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -893,7 +894,16 @@ export class World {
     }
     for (const m of mats) m.userData.baseOpacity = 1;
     this.scene.add(root);
-    const sk = { root, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP };
+    // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
+    let real = null;
+    if (this.assets.skier) {
+      real = createRealSkier(this.assets.skier, color);
+      real.group.scale.setScalar(1.22); // oyunda daha rahat görünsün
+      root.add(real.group);
+      body.visible = false; skis.visible = false;
+      for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
+    }
+    const sk = { root, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP, real };
     this.skiers.set(id, sk);
     return sk;
   }
@@ -938,6 +948,7 @@ export class World {
     sk.arms[0].rotation.x = 0.9 + push;
     sk.arms[1].rotation.x = 0.9 + push;
     sk.scarf.rotation.y = Math.sin(this.time * 12 + st.x) * 0.25;
+    if (sk.real) sk.real.update(st, dt, this.time);
     sk.flame.visible = !!st.boost;
     if (st.boost) {
       sk.flame.scale.set(1, 0.8 + Math.random() * 0.5, 1);

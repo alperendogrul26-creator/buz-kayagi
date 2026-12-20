@@ -2,6 +2,7 @@
 // taranmış kaya modeli ve gerçek ladin modelinden hazırlanmış ağaç görselleri.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { prepareSkierAsset } from './skier.js';
 
 const BASE = 'assets/';
 
@@ -47,13 +48,15 @@ export class Assets {
   }
 
   async _loadAll() {
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock] = await Promise.all([
+    const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
-      new Promise((res) => new GLTFLoader().load(BASE + 'rock_07.glb', (g) => res(g), undefined, () => res(null))),
+      glb('rock_07.glb'), glb('skier.glb'),
     ]);
+    if (skier) this.skier = prepareSkierAsset(skier);
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info });
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }
     if (rock) {
