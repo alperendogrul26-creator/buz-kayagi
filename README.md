@@ -62,7 +62,8 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 - `public/js/net.js` – telefonlar arası bağlantı (oda kur / katıl)
 - `public/js/room.js` – oda mantığı (yarış akışı, eşya kutuları), odayı kuran telefonda çalışır
 - `server.js` – isteğe bağlı internetsiz yerel sunucu
-- `public/js/sim.js` – fizik: hızlanma, fren, drift, boost, rüzgar koridoru, çarpışma, botlar
+- `public/js/physics.js` – gerçek fizik ([Rapier](https://rapier.rs) 3B fizik motoru, Apache-2.0): eğimde yerçekimiyle hızlanma, kar sürtünmesi, hava direnci (çömelme, rüzgar koridoru), kayak kenarı tutuşu ve virajda savrulma, drift kayması, çit/ağaç/kayakçı çarpışmaları
+- `public/js/sim.js` – oyun kuralları: drift dokunuşu, boost çubuğu, eşyalar, botlar (fizik motoru yüklenemezse yedek basit hareket)
 - `public/js/tracks.js` – haritalar ve pist hesapları
 - `public/js/world.js` – 3D görüntü (Three.js): pist, çevre, kayakçılar, efektler, kamera
 - `public/js/main.js` – kontroller, ağ, arayüz, yarış döngüsü

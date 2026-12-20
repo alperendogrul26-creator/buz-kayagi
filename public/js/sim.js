@@ -56,7 +56,7 @@ export function createPlayer(id, track, grid) {
   };
 }
 
-function endDrift(p, bank, ev) {
+export function endDrift(p, bank, ev) {
   if (!p.drifting) return;
   if (bank && p.driftTime > 0.4) {
     const before = p.bar;
@@ -82,16 +82,18 @@ export function useBoost(p, ev) {
 
 // inp: {steer:-1..1, brake:bool, tap:bool, boost:bool, item:bool}
 // others: [{id,x,z,vx,vz,heading,ghost,spin}]
-export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
+// Ortak oyun mantığı: zamanlayıcılar, direksiyon, drift dokunuşu, boost ve eşyalar.
+// Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
+// Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
+export function controlPhase(p, inp, dt, ev, raceActive = true) {
   for (const k of ['boostT', 'itemBoostT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {
     p.speed = 0; p.vx = 0; p.vz = 0;
     p.steer = inp.steer;
-    return;
+    return false;
   }
-
   const ghost = p.ghostT > 0;
   const crashed = p.crashT > 0;
   const spinning = p.spinT > 0 || crashed;
@@ -132,6 +134,17 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
       ev.push({ t: 'fire', x: p.x + fx * 2.6, z: p.z + fz * 2.6, vx: fx * 100 + p.vx * 0.3, vz: fz * 100 + p.vz * 0.3 });
     }
   }
+
+  return true;
+}
+
+// Yedek (fizik motoru yüklenemezse): basit kinematik hareket
+export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
+  if (!controlPhase(p, inp, dt, ev, raceActive)) return;
+  const ghost = p.ghostT > 0;
+  const crashed = p.crashT > 0;
+  const spinning = p.spinT > 0 || crashed;
+  const steer = p.steer;
 
   // ----- Hız -----
   let target = PHYS.maxSpeed * (p.skill || 1);

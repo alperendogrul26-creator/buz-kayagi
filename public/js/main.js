@@ -1,6 +1,7 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
 import { MAPS, getMap, buildTrack } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, botInput, angWrap } from './sim.js';
+import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
 import { Sfx } from './audio.js';
 import { Net } from './net.js';
@@ -17,6 +18,7 @@ const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random(
 const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
 
 const world = new World($('game'));
+loadPhysics(); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
 sfx.enabled = settings.sound;
 
@@ -37,7 +39,7 @@ socket.on('room', (r) => { room = r; renderLobby(); });
 
 function leaveToMenu(msg) {
   socket.close();
-  if (race) { race = null; world.updateAim(false); world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
+  if (race) { freePhys(); race = null; world.updateAim(false); world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
   $('connInfo').textContent = msg || '';
   show('menu');
   checkRotate();
@@ -343,7 +345,10 @@ socket.on('race', (r) => {
   startRace(r);
 });
 
+function freePhys() { if (race && race.pw) { race.pw.free(); race.pw = null; } }
+
 function startRace(r) {
+  freePhys();
   track = buildTrack(getMap(r.mapId));
   world.loadTrack(track);
   world.clearSkiers();
@@ -429,7 +434,7 @@ socket.on('finishList', (l) => { if (race) race.finishList = l; });
 socket.on('finishCountdown', (d) => { if (race) race.finishDeadline = performance.now() + d.ms; });
 socket.on('leftRace', (d) => {
   if (!race) return;
-  for (const id of d.ids) { race.entries.delete(id); world.removeSkier(id); }
+  for (const id of d.ids) { race.entries.delete(id); world.removeSkier(id); if (race.pw) race.pw.remove(id); }
 });
 socket.on('results', (r) => {
   if (!race || r.raceId !== race.id) return;
@@ -441,6 +446,7 @@ socket.on('results', (r) => {
     li.querySelector('.nm').textContent = x.name + (x.pid === myId ? ' (sen)' : '');
     ol.appendChild(li);
   });
+  freePhys();
   race = null;
   world.updateAim(false);
   world.clearSkiers();
@@ -533,29 +539,41 @@ function handleEvents(e, ev) {
 }
 
 const FIXED = 1 / 60;
+function localInput(e) {
+  const st = e.st;
+  if (e.bot || (e.ro.id === myId && race.myFinished)) {
+    e.bot = e.bot || {};
+    return botInput(st, track, FIXED, e.bot);
+  }
+  const inp = {
+    steer: steerInput(),
+    brake: input.brake,
+    tap: input.tapQueued,
+    boost: input.boostQueued,
+    item: input.itemQueued,
+    aim: input.aim,
+  };
+  if (input.itemQueued) input.aim = 0;
+  input.tapQueued = input.boostQueued = input.itemQueued = false;
+  return inp;
+}
+
 function simStep(dt, now) {
   const active = now >= race.startAt;
+  // gerçek fizik: motor geri sayımda hazırsa bu yarış fizikle oynanır
+  if (!race.pw && !race.noPhys && physicsReady()) {
+    if (active) race.noPhys = true;
+    else race.pw = new PhysWorld(track);
+  }
+  const locals = [];
   for (const e of race.entries.values()) {
-    if (!e.local) continue;
+    if (e.local) locals.push({ e, p: e.st, inp: localInput(e), others: othersFor(e), ev: [] });
+    else if (race.pw && e.view) race.pw.setRemote(e.ro.id, e.view.x, e.view.z, e.view.ghost);
+  }
+  if (race.pw) race.pw.step(locals, dt, active);
+  else for (const L of locals) stepPlayer(L.p, L.inp, dt, track, L.others, L.ev, active);
+  for (const { e, ev } of locals) {
     const st = e.st;
-    let inp;
-    if (e.bot || (e.ro.id === myId && race.myFinished)) {
-      e.bot = e.bot || {};
-      inp = botInput(st, track, dt, e.bot);
-    } else {
-      inp = {
-        steer: steerInput(),
-        brake: input.brake,
-        tap: input.tapQueued,
-        boost: input.boostQueued,
-        item: input.itemQueued,
-        aim: input.aim,
-      };
-      if (input.itemQueued) input.aim = 0;
-      input.tapQueued = input.boostQueued = input.itemQueued = false;
-    }
-    const ev = [];
-    stepPlayer(st, inp, dt, track, othersFor(e), ev, active);
     handleEvents(e, ev);
     // eşya kutusu
     if (active && !st.item && !st.pendingPickup) {
