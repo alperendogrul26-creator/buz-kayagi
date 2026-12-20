@@ -4,7 +4,7 @@
 // rüzgar koridorunda azalır), kayak kenarının yana kaymaya karşı tutuşu,
 // sert virajda dışa savrulma (kızaklama) ve çarpışmalar fizik motorunca çözülür.
 // Ağaç/kaya, çit ve diğer kayakçılarla temaslar momentumla (itme ve sekme) hesaplanır.
-import { PHYS, angWrap, controlPhase, endDrift } from './sim.js';
+import { PHYS, angWrap, controlPhase, endDrift, chargeDrift } from './sim.js';
 import { locate } from './tracks.js';
 
 let RAPIER = null;
@@ -27,8 +27,8 @@ export const FX = {
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
   crashFric: 1.5,   // düşünce yuvarlanma sürtünmesi
   spinFric: 0.5,
-  edge: 3.2,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G)
-  edgeDrift: 1.2,  // driftte kenar bırakılır, kayak yana kayar
+  edge: 2.2,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
+  edgeDrift: 2.7,   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
   edgeSpin: 0.2,
   skid: 0.32,       // yana kayarken karı kazımanın ek frenlemesi
   skidDrift: 0.2,  // driftte kayaklar yassı tutulur, daha az kazır
@@ -194,10 +194,7 @@ export class PhysWorld {
       const aligned = p.steer * p.driftDir;
       const rate = PHYS.driftTurnBase + PHYS.driftTurnSteer * aligned;
       p.heading = angWrap(p.heading - p.driftDir * rate * dt);
-      p.driftTime += dt;
-      const before = Math.min(1, p.bar + p.driftPending);
-      p.driftPending += PHYS.driftCharge * (0.6 + 0.6 * Math.max(0, aligned)) * dt;
-      if (p.bar + p.driftPending >= 1 && before < 1) ev.push({ t: 'barFull' });
+      chargeDrift(p, dt, ev, aligned, sp);
       if (sp < 6) endDrift(p, true, ev);
     } else if (spinning) {
       p.spinAngle += dt * (crashed ? 5 : 14);
@@ -262,8 +259,8 @@ export class PhysWorld {
     ax -= drag * vmag * vx * dt; ay -= drag * vmag * vy * dt; az -= drag * vmag * vz * dt;
 
     // boost: itiş gücü (son hız çarpanına kadar)
-    if (!spinning && (p.boostT > 0 || p.itemBoostT > 0)) {
-      const cap = FX.vTerm * skill * (p.itemBoostT > 0 ? PHYS.itemBoostMul : PHYS.boostMul);
+    if (!spinning && (p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0)) {
+      const cap = FX.vTerm * skill * (p.itemBoostT > 0 ? PHYS.itemBoostMul : p.boostT > 0 ? PHYS.boostMul : PHYS.turboMul);
       const a = FX.boostThrust * Math.max(0, Math.min(1, (cap - vmag) / 4)) * dt;
       ax += fx * a; ay += fy * a; az += fz * a;
     }
@@ -295,7 +292,7 @@ export class PhysWorld {
         if (p.drifting) endDrift(p, false, ev);
         if (vin > PHYS.crashSpeed) {
           // insan vücudu sekmez: enerjinin çoğu emilir
-          p.crashT = 0.55; p.wobbleT = 0.9; p.boostT = 0; p.itemBoostT = 0;
+          p.crashT = 0.55; p.wobbleT = 0.9; p.boostT = 0; p.itemBoostT = 0; p.turboT = 0;
           body.setLinvel({ x: v.x * 0.25 + nx * 3, y: Math.min(v.y, 0), z: v.z * 0.25 + nz * 3 }, true);
           ev.push({ t: 'crash', x: p.x, z: p.z });
         } else {

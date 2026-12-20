@@ -47,6 +47,58 @@ export function prepareSkierAsset(gltf, opts = {}) {
   return { src, opts };
 }
 
+// Kayak montu / pantolonu: kıyafeti normali boyunca şişirir (kalın, dolgulu görünüm)
+// ve bağlama pozundaki konuma göre desen çizer: koyu omuz ve kol panelleri,
+// göğüste beyaz şerit, dikişli dolgu çizgileri, fermuar; pantolonda diz takviyesi ve yan şerit.
+function skiWear(kind, color) {
+  const jacket = kind === 'jacket';
+  const m = new THREE.MeshStandardMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? 0.62 : 0.78, metalness: 0 });
+  const team = new THREE.Color(color);
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTeam = { value: team };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vBind = position;
+        float puff = ${jacket ? '0.042 + 0.012 * smoothstep(0.9, 1.3, position.y) * (1.0 - smoothstep(0.22, 0.4, abs(position.x)))' : '0.034'};
+        transformed += normalize(objectNormal) * puff;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uTeam;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          vec3 b = vBind; float ax = abs(b.x);
+          ${jacket ? `
+          vec3 dark = vec3(0.07, 0.08, 0.1);
+          float sleeve = smoothstep(0.205, 0.225, ax);
+          float yoke = smoothstep(1.39, 1.41, b.y) * (1.0 - sleeve);
+          diffuseColor.rgb *= 1.0 - sleeve * 0.25;
+          diffuseColor.rgb = mix(diffuseColor.rgb, dark, yoke);
+          // göğüs ve kol şeridi
+          float stripe = (smoothstep(1.215, 1.225, b.y) - smoothstep(1.265, 1.275, b.y)) * (1.0 - sleeve);
+          float armStripe = (smoothstep(0.33, 0.34, ax) - smoothstep(0.36, 0.37, ax));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), max(stripe, armStripe));
+          // dolgu dikişleri
+          float q = abs(fract(b.y * 13.0) - 0.5);
+          diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.02, 0.12, q);
+          // fermuar
+          float zip = (1.0 - smoothstep(0.006, 0.011, ax)) * step(0.05, b.z) * step(b.y, 1.58);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), zip);
+          // bel lastiği
+          diffuseColor.rgb = mix(diffuseColor.rgb, dark, 1.0 - smoothstep(0.995, 1.01, b.y));
+          ` : `
+          float knee = smoothstep(0.42, 0.45, b.y) * (1.0 - smoothstep(0.6, 0.63, b.y)) * step(0.0, b.z);
+          diffuseColor.rgb *= 1.0 - knee * 0.35;
+          float side = (1.0 - smoothstep(0.012, 0.02, abs(b.z - 0.0))) * smoothstep(0.12, 0.14, ax);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uTeam, side);
+          float q = abs(fract(b.y * 9.0) - 0.5);
+          diffuseColor.rgb *= 0.9 + 0.1 * smoothstep(0.02, 0.1, q);
+          `}
+        }`);
+  };
+  m.customProgramCacheKey = () => 'skiwear-' + kind;
+  return m;
+}
+
 export function createRealSkier(asset, color) {
   const model = skClone(asset.src);
   const bones = {};
@@ -66,12 +118,12 @@ export function createRealSkier(asset, color) {
   model.traverse((o) => {
     if (!o.isMesh) return;
     if (human) {
-      const m = o.material.clone();
-      // kıyafet: takım rengine boya (doku detayları kalır)
-      if (/Outfit_Top|Outfit_Bottom/.test(o.name)) { m.map = null; m.color = new THREE.Color(color); m.roughness = 0.55; m.metalness = 0; }
-      if (/Outfit_Bottom/.test(o.name)) m.color.set(0x1d222b); // koyu kayak pantolonu
+      let m = o.material.clone();
+      // kayak kıyafeti: şişme mont ve kalın pantolon (gövde şişirilir, desen gölgelendiricide)
+      if (/Outfit_Top/.test(o.name)) m = skiWear('jacket', color);
+      else if (/Outfit_Bottom/.test(o.name)) m = skiWear('pants', color);
       o.material = m; mats.push(m);
-      if (/Headwear|Hair/.test(o.name)) o.visible = false; // kask altında saç görünmesin
+      if (/Headwear|Hair|Footwear/.test(o.name)) o.visible = false; // kask altında saç yok; botlar ayrı
     } else {
       o.material = /Joints/i.test(o.material.name) ? panel : suit;
     }
@@ -86,7 +138,9 @@ export function createRealSkier(asset, color) {
   const helmetMat = new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.15 });
   const goggleMat = new THREE.MeshStandardMaterial({ color: 0xffa21f, roughness: 0.05, metalness: 1, emissive: 0x220c00 });
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
-  mats.push(helmetMat, goggleMat, strapMat);
+  const bootMatShared = new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.1 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.3, metalness: 0.9 });
+  mats.push(helmetMat, goggleMat, strapMat, bootMatShared, buckleMat);
   const headGear = new THREE.Group();
   if (bones.Head) {
     model.updateMatrixWorld(true);
@@ -107,15 +161,56 @@ export function createRealSkier(asset, color) {
   for (const m of [helmet, goggle, strap]) { m.castShadow = true; headGear.add(m); }
   if (bones.Head) bones.Head.add(headGear);
 
+  // eldivenler, yaka ve bot konçları: kemiklere bağlı
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.7 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.8 });
+  mats.push(gloveMat, collarMat);
+  const boneLen = (a, b) => { const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(); a.getWorldPosition(p1); b.getWorldPosition(p2); return p1.distanceTo(p2); };
+  const attach = (bone, obj) => {
+    if (!bone) return;
+    const ws = new THREE.Vector3(); bone.getWorldScale(ws);
+    const g = new THREE.Group(); g.scale.setScalar(1 / ws.x); g.add(obj); bone.add(g);
+    obj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  };
+  model.updateMatrixWorld(true);
+  for (const L of ['Left', 'Right']) {
+    const glove = new THREE.Group();
+    const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.07, 4, 10), gloveMat);
+    palm.scale.set(1.1, 1, 0.72); palm.position.y = 0.075;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.09, 12), gloveMat);
+    cuff.position.y = -0.01;
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.04, 3, 6), gloveMat);
+    thumb.position.set(L === 'Left' ? 0.045 : -0.045, 0.06, 0.02); thumb.rotation.z = L === 'Left' ? -0.6 : 0.6;
+    glove.add(palm, cuff, thumb);
+    attach(bones[L + 'Hand'], glove);
+    // bot konçu: kaval kemiğinin alt kısmını saran sert kayak botu
+    if (bones[L + 'Leg'] && bones[L + 'Foot']) {
+      const len = boneLen(bones[L + 'Leg'], bones[L + 'Foot']);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.26, 12), bootMatShared);
+      shaft.position.y = len - 0.1;
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.02), buckleMat);
+      buckle.position.set(0, len - 0.14, 0.075);
+      const buckle2 = buckle.clone(); buckle2.position.y = len - 0.05;
+      const g = new THREE.Group(); g.add(shaft, buckle, buckle2);
+      attach(bones[L + 'Leg'], g);
+    }
+  }
+  if (bones.Neck) {
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.11, 16, 1, true), collarMat);
+    collar.material.side = THREE.DoubleSide;
+    collar.position.y = 0.03;
+    attach(bones.Neck, collar);
+  }
+
   // kayaklar ve batonlar (her karede ayak ve el konumuna göre yerleştirilir)
   const skiMat = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.22, metalness: 0.3 });
   const skiTopMat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.2 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.25, metalness: 0.85 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1b1f27, roughness: 0.35, metalness: 0.1 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.3, metalness: 0.1 });
   mats.push(skiMat, skiTopMat, poleMat, bootMat);
   const skiGeo = new THREE.BoxGeometry(0.1, 0.03, 1.9);
   const tipGeo = new THREE.BoxGeometry(0.1, 0.03, 0.26); tipGeo.translate(0, 0, 0.13);
-  const bootGeo = new THREE.CapsuleGeometry(0.065, 0.16, 4, 10); bootGeo.rotateX(Math.PI / 2); bootGeo.scale(1, 1.3, 1); bootGeo.translate(0, 0.09, 0.03);
+  const bootGeo = new THREE.CapsuleGeometry(0.062, 0.2, 4, 10); bootGeo.rotateX(Math.PI / 2); bootGeo.scale(1, 1.25, 1); bootGeo.translate(0, 0.085, 0.03);
   const skis = [];
   for (let k = 0; k < 2; k++) {
     const s = new THREE.Group();
@@ -172,17 +267,22 @@ export function createRealSkier(asset, color) {
   const footY0 = { v: null };
 
   // t: 0 dik, 1 tam çömelme (yumurta); lean: viraj yatışı; plant: baton dikme (-1 sol, 1 sağ)
-  function setPose(t, lean, twist, push, plant, egg) {
+  // dyn: fizikten gelen ikincil hareket (diz esnemesi, gövde salınımı, kol dengesi, iç bacak bükümü)
+  function setPose(t, lean, twist, push, plant, egg, dyn) {
     for (const k in base) { B[k].quaternion.copy(base[k].q); B[k].position.copy(base[k].p); }
     model.updateMatrixWorld(true);
-    const sp = lerp(0.25, 0.62, t) + egg * 0.45;        // gövde öne eğimi
-    const th = lerp(0.45, 1.05, t) + egg * 0.25;        // uyluk öne
-    const sh = lerp(0.3, 0.55, t) + egg * 0.1;          // kaval geriye
-    // bacaklar (hafif açık, dizler öne)
-    aim(B.LeftUpLeg, B.LeftLeg, D(0.1, -Math.cos(th), Math.sin(th)));
-    aim(B.RightUpLeg, B.RightLeg, D(-0.1, -Math.cos(th), Math.sin(th)));
-    aim(B.LeftLeg, B.LeftFoot, D(0.03, -Math.cos(sh), -Math.sin(sh)));
-    aim(B.RightLeg, B.RightFoot, D(-0.03, -Math.cos(sh), -Math.sin(sh)));
+    const sp = lerp(0.25, 0.62, t) + egg * 0.45 + dyn.pitch;  // gövde öne eğimi
+    const th = lerp(0.45, 1.05, t) + egg * 0.25 + dyn.comp;  // uyluk öne
+    const sh = lerp(0.3, 0.55, t) + egg * 0.1 + dyn.comp * 0.8; // kaval geriye
+    // virajda iç bacak daha çok bükülür, dizler viraja doğru (açılanma); duruş omuz genişliğinde
+    const inL = Math.max(0, -lean), inR = Math.max(0, lean);
+    const kx = -lean * 0.32;
+    const thL = th + inL * 0.55 - inR * 0.15, thR = th + inR * 0.55 - inL * 0.15;
+    const shL = sh + inL * 0.5 - inR * 0.12, shR = sh + inR * 0.5 - inL * 0.12;
+    aim(B.LeftUpLeg, B.LeftLeg, D(0.13 + kx, -Math.cos(thL), Math.sin(thL)));
+    aim(B.RightUpLeg, B.RightLeg, D(-0.13 + kx, -Math.cos(thR), Math.sin(thR)));
+    aim(B.LeftLeg, B.LeftFoot, D(0.02 - kx * 0.6, -Math.cos(shL), -Math.sin(shL)));
+    aim(B.RightLeg, B.RightFoot, D(-0.02 - kx * 0.6, -Math.cos(shR), -Math.sin(shR)));
     aim(B.LeftFoot, B.LeftToeBase, D(0, -0.15, 1));
     aim(B.RightFoot, B.RightToeBase, D(0, -0.15, 1));
     // gövde, boyun ve baş (baş ileri bakar)
@@ -195,7 +295,8 @@ export function createRealSkier(asset, color) {
     for (const side of [1, -1]) {
       const L = side > 0 ? 'Left' : 'Right';
       const isPlant = plant * side < 0 ? Math.abs(plant) : 0;  // virajın iç tarafındaki kol öne uzanır (+X sol)
-      let up = lerp(-0.75, -0.45, t), fw = lerp(0.55, 0.75, t), out = 0.42;
+      const ai = side > 0 ? 0 : 1;
+      let up = lerp(-0.75, -0.45, t) + dyn.armUp[ai], fw = lerp(0.55, 0.75, t) + dyn.armFw[ai], out = 0.46 + dyn.armOut[ai];
       up += push * 0.6; fw -= push * 0.5;
       if (egg) { up = lerp(up, -0.1, egg); fw = lerp(fw, 1, egg); out = lerp(out, 0.2, egg); }
       fw += isPlant * 0.4; up -= isPlant * 0.25;
@@ -235,26 +336,79 @@ export function createRealSkier(asset, color) {
     void dt;
   }
 
+  // ---- ikincil hareket fiziği: yay-sönüm sistemleri, kayakçının gerçek ivmesiyle sürülür ----
+  const spring = () => ({ x: 0, v: 0 });
+  const stepSpring = (sp2, target, force, k, zeta, dt) => {
+    const c = 2 * Math.sqrt(k) * zeta;
+    sp2.v += (k * (target - sp2.x) - c * sp2.v + force) * dt;
+    sp2.x += sp2.v * dt;
+    return sp2.x;
+  };
+  const ph = {
+    init: false, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0,
+    lean: spring(), comp: spring(), pitch: spring(),
+    arms: [0, 1].map(() => ({ out: spring(), up: spring(), fw: spring() })),
+  };
+  const dyn = { comp: 0, pitch: 0, armOut: [0, 0], armUp: [0, 0], armFw: [0, 0] };
+  const rnd = () => Math.random() * 2 - 1;
+
   return {
     group, mats,
-    update(s, dt, time) {
+    update(s, dt, time, gy = 0) {
+      dt = Math.max(1 / 240, Math.min(dt, 1 / 20));
       const k = Math.min(1, dt * 7);
-      const tuckT = s.crash ? 0.2 : s.boost ? 1 : s.drift ? 0.8 : Math.min(0.8, 0.3 + (s.speed || 0) / 80) + Math.sin(time * 2.3) * 0.04;
+      // gerçek ivme: konum değişiminden (yerel ve uzak oyuncular için aynı)
+      if (!ph.init || (s.x - ph.px) ** 2 + (s.z - ph.pz) ** 2 > 100) {
+        ph.init = true; ph.px = s.x; ph.py = gy; ph.pz = s.z; ph.vx = ph.vy = ph.vz = 0;
+      }
+      const vx = (s.x - ph.px) / dt, vy = (gy - ph.py) / dt, vz = (s.z - ph.pz) / dt;
+      const f = Math.min(1, dt * 12);
+      ph.ax += ((vx - ph.vx) / dt - ph.ax) * f;
+      ph.ay += ((vy - ph.vy) / dt - ph.ay) * f;
+      ph.az += ((vz - ph.vz) / dt - ph.az) * f;
+      ph.vx = vx; ph.vy = vy; ph.vz = vz; ph.px = s.x; ph.py = gy; ph.pz = s.z;
+      const sh = Math.sin(s.heading), ch = Math.cos(s.heading);
+      const aLeft = Math.max(-120, Math.min(120, ph.ax * ch - ph.az * sh));
+      const aFwd = Math.max(-80, Math.min(80, ph.ax * sh + ph.az * ch));
+      const aUp = Math.max(-150, Math.min(150, ph.ay));
+      const speed = s.speed || 0;
+
+      const tuckT = s.crash ? 0.2 : s.boost ? 1 : s.drift ? 0.8 : Math.min(0.8, 0.3 + speed / 80);
       st.tuck += (tuckT - st.tuck) * k;
-      const leanT = s.drift ? s.drift * 0.5 + (s.steer || 0) * 0.12 : (s.steer || 0) * 0.35;
-      st.lean += (leanT - st.lean) * k;
+      // viraj yatışı: merkezcil ivmeye göre (gerçek denge açısı), yay ile hafif gecikmeli
+      const leanT = Math.max(-0.75, Math.min(0.75, Math.atan2(-aLeft, 60))) + (s.drift ? s.drift * 0.15 : 0);
+      const wobF = s.wobble ? rnd() * 60 : 0;
+      const lean = stepSpring(ph.lean, leanT, wobF, 60, 0.55, dt);
       st.twist += ((s.drift ? -s.drift * 0.35 : 0) - st.twist) * k;
-      const pushT = (s.speed || 0) < 22 && !s.drift && !s.crash ? Math.sin(time * 6.5) * 0.5 : 0;
+      // tümsek emme: zemin yukarı ivmelenince dizler bükülür, sonra yaylanır; hızla kar titreşimi
+      const chatter = rnd() * speed * 0.05 * (s.drift ? 2.2 : 1);
+      const comp = stepSpring(ph.comp, 0, aUp * 0.9 + chatter * 9, 110, 0.42, dt);
+      dyn.comp = Math.max(-0.12, Math.min(0.5, comp * 0.02));
+      // ileri-geri: fren/çarpmada gövde ataletle öne, hızlanınca geriye salınır
+      dyn.pitch = Math.max(-0.35, Math.min(0.5, stepSpring(ph.pitch, 0, -aFwd * 0.04 + (s.crash ? 4 : 0), 45, 0.5, dt)));
+      // kollar: denge için dış kol açılır, ivmeye karşı sarkaç gibi salınır, titreşimle oynar
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? 1 : -1;               // 0 sol (+X), 1 sağ
+        const outside = Math.max(0, side * lean);    // sağa yatınca sol kol dışta
+        const A = ph.arms[i];
+        dyn.armOut[i] = stepSpring(A.out, outside * 0.55, aLeft * side * 0.25 + rnd() * speed * 0.15, 35, 0.35, dt);
+        dyn.armUp[i] = stepSpring(A.up, outside * 0.35, -aUp * 0.15 + rnd() * speed * 0.15, 40, 0.35, dt);
+        dyn.armFw[i] = stepSpring(A.fw, 0, -aFwd * 0.25 + rnd() * speed * 0.1, 30, 0.4, dt);
+        dyn.armOut[i] = Math.max(-0.3, Math.min(0.9, dyn.armOut[i]));
+        dyn.armUp[i] = Math.max(-0.4, Math.min(0.8, dyn.armUp[i]));
+        dyn.armFw[i] = Math.max(-0.5, Math.min(0.5, dyn.armFw[i]));
+      }
+      const pushT = speed < 18 && !s.drift && !s.crash ? Math.sin(time * 6.5) * 0.5 : 0;
       st.push += (pushT - st.push) * Math.min(1, dt * 10);
       const eggT = s.boost ? 1 : 0;
       st.egg += (eggT - st.egg) * k;
-      const plantT = !s.drift && !s.boost && Math.abs(s.steer || 0) > 0.35 && (s.speed || 0) > 12 ? Math.sign(s.steer) : 0;
+      const plantT = !s.drift && !s.boost && Math.abs(lean) > 0.18 && speed > 12 ? Math.sign(lean) : 0;
       st.plant += (plantT - st.plant) * Math.min(1, dt * 5);
-      setPose(st.tuck, st.lean, st.twist, st.push, st.plant, st.egg);
-      const wob = s.wobble ? Math.sin(time * 22) * 0.3 : 0;
+      st.lean = lean;
+      setPose(st.tuck, lean, st.twist, st.push, st.plant, st.egg, dyn);
       // düşme: tüm vücut yana yatar
       st.fall += ((s.crash ? 1.25 : 0) - st.fall) * Math.min(1, dt * 8);
-      model.rotation.z = st.lean * 0.75 + st.fall + wob;
+      model.rotation.z = lean * 0.7 + st.fall;
       model.position.y = -st.fall * 0.25;
       place(dt);
     },

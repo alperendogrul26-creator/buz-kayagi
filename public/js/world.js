@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality } from './assets.js';
 import { createRealSkier } from './skier.js';
+import { planLift, nearLift, buildResort } from './resort.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -460,6 +461,7 @@ export class World {
       }
     }
     tg.setAttribute('rockW', new THREE.BufferAttribute(rockW, 1));
+    tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = snowNormalTex();
     const fallbackMat = new THREE.MeshStandardMaterial({ map: snowTex, normalMap: this.snowNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.78, metalness: 0, vertexColors: true });
@@ -467,7 +469,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir);
+      terrain.material = terrainMaterial(A, this.sunDir, half);
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true;
@@ -481,11 +483,14 @@ export class World {
     // rota dışındaki orman (iki yanda)
     const forest = [];
     const fCount = Math.round(N / 2.2 * th.forest);
+    const lift = planLift(track);
     for (let k = 0; k < fCount; k++) {
       const s = samples[Math.floor(r() * N)];
       const side = r() < 0.5 ? -1 : 1;
       const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
-      forest.push({ x: s.x + s.nx * lat, z: s.z + s.nz * lat, s: 0.8 + r() * 1.1, rot: r() * 6 });
+      const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
+      if (nearLift(lift, x, z, 9)) continue; // telesiyej hattı ağaçsız
+      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6 });
     }
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     const rocks = track.obstacles.filter((o) => o.rock);
@@ -707,8 +712,12 @@ export class World {
       }
       void arch;
     };
-    makeGate(track.startD, '❄ ZİRVE · BAŞLANGIÇ ❄', '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, '🏁 BİTİŞ 🏁', '#e63946', '#f4a100', true);
+    const resortName = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
+    makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true);
+
+    // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
+    this.resort = buildResort(g, track, lift);
 
     // ----- uzaktaki dağlar (sırtlı, kayalık, karlı zirveler) -----
     const mProtos = [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
@@ -948,7 +957,7 @@ export class World {
     sk.arms[0].rotation.x = 0.9 + push;
     sk.arms[1].rotation.x = 0.9 + push;
     sk.scarf.rotation.y = Math.sin(this.time * 12 + st.x) * 0.25;
-    if (sk.real) sk.real.update(st, dt, this.time);
+    if (sk.real) sk.real.update(st, dt, this.time, y);
     sk.flame.visible = !!st.boost;
     if (st.boost) {
       // boost boyunca arkada kıvılcım izi ve parlayan alev
@@ -965,6 +974,19 @@ export class World {
     if (sk.ghost) {
       const o = 0.22 + 0.12 * Math.sin(this.time * 10);
       for (const m of sk.mats) m.opacity = o;
+    }
+  }
+
+  // kar makineleri yakındayken ince kar püskürtür
+  _snowGuns(dt) {
+    const spots = this.mapGroup && this.mapGroup.userData.snowGuns;
+    if (!spots || !this.track) return;
+    const cp = this.camera.position;
+    for (const p of spots) {
+      if ((p.x - cp.x) ** 2 + (p.z - cp.z) ** 2 > 90 * 90) continue;
+      if (Math.random() > dt * 30) continue;
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      this.emit(p.x + fx * 1.2, this.track.heightAt(p.x, p.z) + 2.6, p.z + fz * 1.2, 1, { color: 0xffffff, speed: 1.5, up: 3, life: 1.6, vx: fx * 9, vz: fz * 9, spread: 0.8 });
     }
   }
 
@@ -1217,6 +1239,8 @@ export class World {
 
   render(dt, focus) {
     this.time += dt;
+    if (this.resort) this.resort.update(dt, this.time, this.camera.position);
+    this._snowGuns(dt);
     if (focus) {
       const hAt = (x, z) => this._h(x, z);
       if (!this.camInit) { this.camYaw = focus.heading; this.camInit = true; }

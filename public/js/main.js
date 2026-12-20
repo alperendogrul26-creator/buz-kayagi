@@ -1,6 +1,6 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
 import { MAPS, getMap, buildTrack } from './tracks.js';
-import { createPlayer, stepPlayer, stepBullet, botInput, angWrap } from './sim.js';
+import { createPlayer, stepPlayer, stepBullet, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
 import { Sfx } from './audio.js';
@@ -520,6 +520,20 @@ function handleEvents(e, ev) {
         if (me) { world.shake(v.hard ? 0.45 : 0.2); sfx.play('bump'); if (navigator.vibrate) navigator.vibrate(30); }
         world.burst(v.x, v.z, 0xffffff, v.hard ? 26 : 12);
         break;
+      case 'turbo': {
+        const c = TURBO_COLORS[v.level];
+        world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
+        socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
+        if (me) {
+          toast(['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
+          sfx.play('boost'); world.shake(0.15 + v.level * 0.1);
+          if (navigator.vibrate) navigator.vibrate(20 + v.level * 15);
+        }
+        break;
+      }
+      case 'driftLevel':
+        if (me) { sfx.play('ready'); if (navigator.vibrate) navigator.vibrate(15); }
+        break;
       default:
         if (v.t === 'boost' || v.t === 'itemBoost' || v.t === 'ghost') {
           const c = v.t === 'boost' ? 0x5fd8ff : v.t === 'itemBoost' ? 0xffa53a : 0xb9f0ff;
@@ -539,6 +553,8 @@ function handleEvents(e, ev) {
 }
 
 const FIXED = 1 / 60;
+// drift turbosu kademe renkleri: 0 kar tozu, 1 mavi, 2 turuncu, 3 mor
+const TURBO_COLORS = [0xd8f3ff, 0x42b8ff, 0xffa53a, 0xc35bff];
 function localInput(e) {
   const st = e.st;
   if (e.bot || (e.ro.id === myId && race.myFinished)) {
@@ -612,8 +628,8 @@ function simStep(dt, now) {
       if ((st.x - b.x) ** 2 + (st.z - b.z) ** 2 < 1.8 * 1.8) {
         st.spinT = 1.5;
         st.wobbleT = 0;
-        if (st.drifting) { st.drifting = false; st.driftPending = 0; st.driftDir = 0; }
-        st.boostT = 0; st.itemBoostT = 0;
+        if (st.drifting) { st.drifting = false; st.driftPending = 0; st.driftDir = 0; st.driftHeat = 0; }
+        st.boostT = 0; st.itemBoostT = 0; st.turboT = 0;
         world.burst(b.x, b.z, 0xffa53a, 40);
         socket.emit('hit', { id, victim: e.ro.id });
         removeBullet(id);
@@ -636,7 +652,7 @@ function sendStates(now) {
       x: +s.x.toFixed(2), z: +s.z.toFixed(2), h: +s.heading.toFixed(3), vd: +s.vdir.toFixed(3),
       s: +s.speed.toFixed(2), vx: +s.vx.toFixed(2), vz: +s.vz.toFixed(2), st: +s.steer.toFixed(2),
       dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
-      w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0,
+      w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, dl: s.drifting ? driftLevel(s) : 0,
       cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
     });
   }
@@ -654,7 +670,7 @@ function updateRemotes(dt, now) {
     if ((px - v.x) ** 2 + (pz - v.z) ** 2 > 400) { v.x = px; v.z = pz; } else { v.x += (px - v.x) * k; v.z += (pz - v.z) * k; }
     v.heading = angWrap(v.heading + angWrap(n.h - v.heading) * k);
     v.vdir = n.vd; v.vx = n.vx; v.vz = n.vz; v.speed = n.s; v.steer = n.st; v.drift = n.dr;
-    v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.crash = !!n.cr;
+    v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.crash = !!n.cr; v.dl = n.dl || 0;
   }
 }
 
@@ -825,7 +841,7 @@ function frame(now) {
     if (e.local) {
       const s = e.st;
       v = { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
-        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0 };
+        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0, dl: s.drifting ? driftLevel(s) : 0 };
     } else v = e.view;
     world.updateSkier(e.ro.id, v, dt);
     // drift sırasında buz tozu
@@ -834,8 +850,10 @@ function frame(now) {
       const back = -1.1, side = (spraySide ? 0.25 : -0.25);
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       const px = v.x + fx * back + fz * side, pz = v.z + fz * back - fx * side;
-      const color = v.full ? 0xffa53a : 0xd8f3ff;
-      world.emit(px, 0.15, pz, 2, { color, speed: 3, up: 2.2, life: 0.45, vx: -fx * 4 - fz * v.drift * 3, vz: -fz * 4 + fx * v.drift * 3 });
+      const lv = v.dl || 0;
+      world.emit(px, 0.15, pz, 2, { color: 0xeef8ff, speed: 3, up: 2.2, life: 0.45, vx: -fx * 4 - fz * v.drift * 3, vz: -fz * 4 + fx * v.drift * 3 });
+      // turbo kademesi: kayak kenarından renkli kıvılcımlar
+      if (lv) world.emit(px, 0.2, pz, lv + 1, { color: TURBO_COLORS[lv], speed: 2 + lv, up: 1.5 + lv * 0.6, life: 0.3 + lv * 0.08, vx: -fx * 6, vz: -fz * 6 });
     } else if (v.speed > 20 && Math.random() < 0.3) {
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       world.emit(v.x - fx * 1.2, 0.1, v.z - fz * 1.2, 1, { color: 0xffffff, speed: 1, up: 1, life: 0.35 });

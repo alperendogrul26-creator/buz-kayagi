@@ -28,7 +28,7 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 | Hızlanma | Otomatik (yokuş aşağı) |
 | Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
 | Fren | Ekrana basılı tut |
-| Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift boyunca boost barı dolar (beyaz kısım), bitirince bara eklenir. Bir şeye çarparsan o driftin kazancı gider. |
+| Drift | Ekrana bir kere dokun: drift başlar (direksiyonun hangi yöne dönükse). Tekrar dokun: drift biter. Drift virajı hız kaybetmeden daha sıkı döner. Viraja doğru direksiyon tuttukça kayaklardan mavi → turuncu → mor kıvılcım çıkar; drifti bitirince renge göre kısa/orta/uzun turbo alırsın. Drift boost barını da doldurur. Bir şeye çarparsan o driftin kazancı gider. |
 | Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Yol iki yandan turuncu çitle ve mavi çizgiyle sınırlı, dışına çıkılamaz. Yerdeki mavi oklar ve sarı viraj levhaları yönü gösterir. |
 | Boost | Bar dolunca sağ alttaki **BOOST** |
 | Güçler | Rotada tek tek duran simgelerden al (hangisi olduğu üstünde yazar), sol alttaki tuşla kullan: ⚡ 2 sn hız, 👻 hayalet (5 sn kimse sana çarpamaz, ağaç ve kayaların içinden geçersin), 🎯 tek mermi: tuşa basılı tut, joystick gibi sağa sola kaydırıp kırmızı okla nişan al, bırakınca ateş eder (vurduğun döner ve yavaşlar) |
@@ -39,11 +39,13 @@ Bilgisayarda test için: ← → direksiyon, Boşluk = dokunma (kısa bas = drif
 
 ## Haritalar
 
-- **Kartal Yamacı:** geniş ve hızlı ama sürekli kıvrılan.
-- **Çam Ormanı:** sık ağaçlar arasında kıvrım kıvrım, bol engelli.
-- **Keskin Zirve:** dik, ardı ardına keskin dönüşler.
-- **Yılan Geçidi:** sağa sola sert zikzaklar.
-- **Buzul Labirenti:** en zoru; dar, çok keskin ve engellerle dolu.
+Haritalar Türkiye'nin kayak merkezlerinden esinlenir (rotalar birebir gerçek pist değildir). Her birinde ratrakla düzlenmiş pist, telesiyej, dağ evleri ve kafe, kar makineleri, bitişte tribün ve seyirciler var.
+
+- **Kartalkaya (mavi pist):** geniş ve hızlı ama sürekli kıvrılan.
+- **Sarıkamış (kırmızı pist):** sarıçam ormanında kıvrım kıvrım, bol engelli.
+- **Palandöken (siyah pist):** dik, ardı ardına keskin dönüşler.
+- **Uludağ (kırmızı pist):** sağa sola sert zikzaklar.
+- **Erciyes (siyah pist):** en zoru; dar, çok keskin ve engellerle dolu.
 
 Yeni harita eklemek kolay: `public/js/tracks.js` içindeki `MAPS` listesine rota noktaları ekle (eğim, genişlik ve engel yoğunluğu ayarlanabilir).
 

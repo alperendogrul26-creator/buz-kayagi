@@ -161,7 +161,7 @@ export function addSnowCap(mat) {
 }
 
 // Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı
-export function terrainMaterial(a, sunDir) {
+export function terrainMaterial(a, sunDir, half = 20) {
   const mat = new THREE.MeshStandardMaterial({
     map: a.snowDiff, normalMap: a.snowNor, roughnessMap: a.snowRough,
     normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1, metalness: 0, vertexColors: true,
@@ -170,17 +170,27 @@ export function terrainMaterial(a, sunDir) {
     sh.uniforms.rockMap = { value: a.rockDiff };
     sh.uniforms.rockNor = { value: a.rockNor };
     sh.uniforms.sunDirX = { value: sunDir };
+    sh.uniforms.uHalf = { value: half };
     addWorldVaryings(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float rockW;\nvarying float vRockX;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockX = rockW;');
+      .replace('#include <common>', '#include <common>\nattribute float rockW;\nattribute float plat;\nvarying float vRockX;\nvarying float vLat;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockX = rockW;\nvLat = plat;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform vec3 sunDirX;\nvarying float vRockX;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform vec3 sunDirX;\nuniform float uHalf;\nvarying float vRockX;\nvarying float vLat;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float macroX = texture2D(map, vMapUv * 0.043).g * 0.6 + texture2D(map, vMapUv * 0.17 + 0.37).g * 0.4;
         diffuseColor.rgb *= mix(0.86, 1.07, macroX);
         vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
-        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, vRockX);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, vRockX);
+        // ratrak izi: pistte boylamasına ince oluklar (kadife) ve 4 m'lik geçiş bantları
+        {
+          float onP = 1.0 - smoothstep(uHalf - 0.6, uHalf + 1.5, vLat);
+          float w = fwidth(vLat * 5.0);
+          float rib = 0.5 + 0.5 * cos(vLat * 6.2832 * 5.0);
+          rib = mix(rib, 0.5, clamp(w * 1.5, 0.0, 1.0));
+          float band = step(0.5, fract(vLat / 4.2));
+          diffuseColor.rgb *= 1.0 - onP * (0.07 * rib + 0.025 * band);
+        }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.9, vRockX);`)
       .replace('#include <normal_fragment_maps>', `

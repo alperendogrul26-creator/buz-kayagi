@@ -15,7 +15,10 @@ export const PHYS = {
   itemBoostMul: 1.5,
   draftMul: 1.17,
   radius: 1.1,
-  driftCharge: 0.2,    // sn başına bar doluluğu (drift sırasında)
+  driftCharge: 0.45,   // sn başına bar doluluğu (drift sırasında)
+  driftLevels: [0.7, 1.6, 2.8],   // drift turbosu kademeleri: mavi, turuncu, mor (sn)
+  turboTime: [0, 0.7, 1.2, 1.8],   // bırakınca kademeye göre turbo süresi
+  turboMul: 1.25,
   crashSpeed: 15,      // engele bu hızdan sert çarpan düşer
   deepSnow: 0.5,       // rota dışındaki derin karda hız çarpanı
   outerLimit: 24,      // rota kenarından en fazla bu kadar uzaklaşılabilir
@@ -46,7 +49,7 @@ export function createPlayer(id, track, grid) {
     steer: 0, lastSteerSign: 1,
     drifting: false, driftDir: 0, driftTime: 0, driftPending: 0, brakeHold: 0,
     bar: 0,
-    boostT: 0, itemBoostT: 0, ghostT: 0, wobbleT: 0, spinT: 0, crashT: 0, draftT: 0, draftCharge: 0, bumpCd: 0, hitCd: 0,
+    boostT: 0, itemBoostT: 0, turboT: 0, turboLevel: 0, driftHeat: 0, ghostT: 0, wobbleT: 0, spinT: 0, crashT: 0, draftT: 0, draftCharge: 0, bumpCd: 0, hitCd: 0,
     wobblePhase: 0, spinAngle: 0,
     item: null,
     hint: i,
@@ -56,6 +59,25 @@ export function createPlayer(id, track, grid) {
   };
 }
 
+export function driftLevel(p) {
+  const L = PHYS.driftLevels;
+  const c = p.driftHeat || 0;
+  return c >= L[2] ? 3 : c >= L[1] ? 2 : c >= L[0] ? 1 : 0;
+}
+
+// Drift sırasında: viraja doğru (aynı yöne) direksiyon tuttukça kademe ve boost çubuğu dolar
+export function chargeDrift(p, dt, ev, aligned, speed) {
+  p.driftTime += dt;
+  const before = Math.min(1, p.bar + p.driftPending);
+  const k = (0.6 + 0.6 * Math.max(0, aligned)) * Math.min(1, speed / 25);
+  p.driftPending += PHYS.driftCharge * k * dt;
+  if (p.bar + p.driftPending >= 1 && before < 1) ev.push({ t: 'barFull' });
+  const lv = driftLevel(p);
+  p.driftHeat = (p.driftHeat || 0) + dt * (0.5 + 0.7 * Math.max(0, aligned)) * Math.min(1, speed / 22);
+  const nl = driftLevel(p);
+  if (nl > lv) ev.push({ t: 'driftLevel', level: nl });
+}
+
 export function endDrift(p, bank, ev) {
   if (!p.drifting) return;
   if (bank && p.driftTime > 0.4) {
@@ -63,6 +85,12 @@ export function endDrift(p, bank, ev) {
     p.bar = Math.min(1, p.bar + p.driftPending);
     if (p.bar >= 1 && before < 1) ev.push({ t: 'barFull' });
     ev.push({ t: 'driftBank', amount: p.driftPending });
+    const lv = driftLevel(p);
+    if (lv > 0) {
+      p.turboT = Math.max(p.turboT || 0, PHYS.turboTime[lv]);
+      p.turboLevel = lv;
+      ev.push({ t: 'turbo', level: lv });
+    }
   } else if (!bank && p.driftPending > 0.05) {
     ev.push({ t: 'driftLost' });
   }
@@ -70,6 +98,7 @@ export function endDrift(p, bank, ev) {
   p.driftDir = 0;
   p.driftTime = 0;
   p.driftPending = 0;
+  p.driftHeat = 0;
 }
 
 export function useBoost(p, ev) {
@@ -86,7 +115,7 @@ export function useBoost(p, ev) {
 // Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
 // Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
 export function controlPhase(p, inp, dt, ev, raceActive = true) {
-  for (const k of ['boostT', 'itemBoostT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
+  for (const k of ['boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {
@@ -150,13 +179,14 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
   let target = PHYS.maxSpeed * (p.skill || 1);
   if (p.itemBoostT > 0) target *= PHYS.itemBoostMul;
   else if (p.boostT > 0) target *= PHYS.boostMul;
+  else if (p.turboT > 0) target *= PHYS.turboMul;
   if (p.draftT > 0) target *= PHYS.draftMul;
   if (p.wobbleT > 0) target *= 0.78;
   if (p.drifting) target *= 0.97;
   if (p.offTrack) target *= PHYS.deepSnow;
   if (spinning) target = crashed ? 4 : PHYS.maxSpeed * 0.2;
 
-  const boosting = p.boostT > 0 || p.itemBoostT > 0;
+  const boosting = p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0;
   if (inp.brake && !p.drifting && !spinning) {
     p.speed = Math.max(PHYS.minBrakeSpeed, p.speed - PHYS.brakeDecel * dt);
   } else if (p.speed < target) {
@@ -171,10 +201,7 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
     const aligned = p.steer * p.driftDir; // -1..1
     const rate = PHYS.driftTurnBase + PHYS.driftTurnSteer * aligned;
     p.heading = angWrap(p.heading - p.driftDir * rate * dt);
-    p.driftTime += dt;
-    const before = Math.min(1, p.bar + p.driftPending);
-    p.driftPending += PHYS.driftCharge * (0.6 + 0.6 * Math.max(0, aligned)) * dt;
-    if (p.bar + p.driftPending >= 1 && before < 1) ev.push({ t: 'barFull' });
+    chargeDrift(p, dt, ev, aligned, p.speed);
     if (p.speed < 6) endDrift(p, true, ev);
   } else if (spinning) {
     p.spinAngle += dt * (crashed ? 5 : 14);
