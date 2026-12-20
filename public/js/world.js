@@ -8,6 +8,21 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+// nitroda ekran kenarlarında hız bulanıklığı (merkezden dışa doğru)
+const RadialBlurShader = {
+  uniforms: { tDiffuse: { value: null }, strength: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.55) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; uniform vec2 center; varying vec2 vUv;
+    void main(){
+      vec2 d = vUv - center; float r = length(d);
+      float k = strength * smoothstep(0.12, 0.6, r);
+      vec4 c = vec4(0.0);
+      for (int i = 0; i < 8; i++) { c += texture2D(tDiffuse, vUv - d * k * float(i) / 8.0); }
+      gl_FragColor = c / 8.0;
+    }`,
+};
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -242,6 +257,9 @@ export class World {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.75);
       this.composer.addPass(this.bloom);
+      this.blur = new ShaderPass(RadialBlurShader);
+      this.blur.enabled = false;
+      this.composer.addPass(this.blur);
       this.composer.addPass(new OutputPass());
     }
 
@@ -1264,7 +1282,18 @@ export class World {
       }
       const lx = focus.x + fx * 12, lz = focus.z + fz * 12;
       this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.2, lz);
-      const fov = 68 + fast * 10 + (focus.boost ? 10 : 0);
+      // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
+      const fov = 64 + Math.min(1, focus.speed / 70) * 14 + (focus.boost ? 8 : 0);
+      if (focus.speed > 40) {
+        const j = Math.min(1, (focus.speed - 40) / 40) * 0.05 + (focus.boost ? 0.04 : 0);
+        cp.x += (Math.random() - 0.5) * j; cp.y += (Math.random() - 0.5) * j;
+      }
+      if (this.blur) {
+        const want = focus.boost ? 0.09 : Math.max(0, (focus.speed - 55) / 30) * 0.035;
+        this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
+        this.blur.uniforms.strength.value = this.blurS;
+        this.blur.enabled = this.blurS > 0.004;
+      }
       if (Math.abs(this.camera.fov - fov) > 0.05) {
         this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
         this.camera.updateProjectionMatrix();

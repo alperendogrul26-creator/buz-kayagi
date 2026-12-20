@@ -692,6 +692,15 @@ function updateHud(dt, now) {
   const me = race.entries.get(myId);
   if (!me) return;
   const st = me.st;
+  // hız göstergesi ve hız çizgileri
+  const kmh = Math.round(st.speed * 3.6);
+  const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
+  $('spdNum').textContent = kmh;
+  $('speedo').classList.toggle('boost', boosting);
+  const sl = $('speedLines');
+  const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
+  sl.style.opacity = lines.toFixed(2);
+  if (lines > 0.01) sl.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(${(1 + Math.random() * 0.04).toFixed(3)})`;
   // geri sayım
   const left = race.startAt - now;
   const cd = $('countdown');
@@ -863,8 +872,8 @@ function frame(now) {
   const me = race.entries.get(myId);
   if (me) {
     const s = me.st;
-    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0, crash: s.crashT > 0 });
-    sfx.setWind(Math.min(1, s.speed / 50), s.drifting);
+    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0 });
+    sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     world.updateAim(s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0, s.x, s.z, s.heading - input.aim, input.aiming);
     updateHud(dt, now);
     drawMinimap(s);

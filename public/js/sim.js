@@ -6,19 +6,19 @@ export const PHYS = {
   accel: 15,
   brakeDecel: 34,
   minBrakeSpeed: 3,
-  turnRate: 2.2,       // rad/sn
-  driftTurnBase: 1.25,
-  driftTurnSteer: 0.95,
+  turnRate: 2.6,       // rad/sn
+  driftTurnBase: 1.5,
+  driftTurnSteer: 1.1,
   gripNormal: 9,
   gripDrift: 2.2,
-  boostMul: 1.4,
-  itemBoostMul: 1.5,
+  boostMul: 1.35,
+  itemBoostMul: 1.45,
   draftMul: 1.17,
   radius: 1.1,
-  driftCharge: 0.45,   // sn başına bar doluluğu (drift sırasında)
+  driftCharge: 0.65,   // sn başına bar doluluğu (drift sırasında)
   driftLevels: [0.7, 1.6, 2.8],   // drift turbosu kademeleri: mavi, turuncu, mor (sn)
   turboTime: [0, 0.7, 1.2, 1.8],   // bırakınca kademeye göre turbo süresi
-  turboMul: 1.25,
+  turboMul: 1.2,
   crashSpeed: 15,      // engele bu hızdan sert çarpan düşer
   deepSnow: 0.5,       // rota dışındaki derin karda hız çarpanı
   outerLimit: 24,      // rota kenarından en fazla bu kadar uzaklaşılabilir
@@ -104,7 +104,7 @@ export function endDrift(p, bank, ev) {
 export function useBoost(p, ev) {
   if (p.bar < 1 || p.spinT > 0 || p.crashT > 0) return false;
   p.bar = 0;
-  p.boostT = 2.5;
+  p.boostT = 3;
   ev.push({ t: 'boost' });
   return true;
 }
@@ -376,7 +376,7 @@ export function botInput(p, track, dt, bot) {
     const c = Math.abs(track.samples[Math.min(N - 1, p.hint + k)].curv);
     curv = Math.max(curv, c);
     // o virajı dönebilmek için gereken hız; uzaktaysa frenleme mesafesi kadar pay
-    const vmax = 2.1 / Math.max(c, 1e-3) + 1.2 * Math.sqrt(k * 2);
+    const vmax = Math.min(2.5 / Math.max(c, 1e-3), Math.sqrt(95 / Math.max(c, 1e-3))) + 1.5 * Math.sqrt(k * 2);
     need = Math.min(need, vmax);
   }
   const out = { steer, brake: false, tap: false, boost: false, item: false };

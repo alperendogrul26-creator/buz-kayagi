@@ -27,8 +27,8 @@ export const FX = {
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
   crashFric: 1.5,   // düşünce yuvarlanma sürtünmesi
   spinFric: 0.5,
-  edge: 2.2,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
-  edgeDrift: 2.7,   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
+  edge: 3.0,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
+  edgeDrift: 4.5,   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
   edgeSpin: 0.2,
   skid: 0.32,       // yana kayarken karı kazımanın ek frenlemesi
   skidDrift: 0.2,  // driftte kayaklar yassı tutulur, daha az kazır
@@ -39,9 +39,11 @@ export const FX = {
   tuck: 0.9,        // çömelmiş hava direnci çarpanı (düz giderken)
   upright: 1.25,    // tam direksiyonda dik duruş
   draftDrag: 0.6,   // rüzgar koridorunda hava direnci çarpanı
-  boostThrust: 24,
+  boostThrust: 45,
+  drive: 24,        // arcade itiş: kayakçı sürekli güç verir (yarış temposu), hız arttıkça azalır
+  driveV: 74,
   wallBounce: 0.25,
-  vTerm: 53,        // düz, sabit eğimli inişte çömelmiş son hız (gerçekte arazi ve virajlar düşürür)
+  vTerm: 64,        // düz, sabit eğimli inişte çömelmiş son hız (gerçekte arazi ve virajlar düşürür)
   absorb: 1.3,      // bacakların emebildiği tümsek yüksekliği (m)
 };
 
@@ -98,7 +100,7 @@ export class PhysWorld {
     const s = track.slope;
     const sin = s / Math.hypot(1, s), cos = 1 / Math.hypot(1, s);
     this.gEff = FX.G * (sin - FX.glide * cos);
-    this.drag0 = this.gEff / (FX.tuck * FX.vTerm * FX.vTerm);
+    this.drag0 = (this.gEff + FX.drive * (1 - FX.vTerm / FX.driveV)) / (FX.tuck * FX.vTerm * FX.vTerm);
   }
 
   _addBody(id, x, z, local) {
@@ -241,9 +243,10 @@ export class PhysWorld {
       const k = sp > 1e-3 ? Math.min(sp, dec * dt) / sp : 0;
       tx -= tx * k; ty -= ty * k; tz -= tz * k;
 
-      // yavaşken batonlarla itme (fren yokken)
-      if (!spinning && !inp.brake && sp < FX.pushV) {
-        const a = FX.push * (1 - sp / FX.pushV) * dt;
+      // itiş: yavaşken patenle/batonla, hızlıyken çömelip pompalayarak (arcade tempo)
+      if (!spinning && !inp.brake) {
+        const sk = p.skill || 1;
+        const a = (FX.drive * Math.max(0, 1 - sp / (FX.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
         ax += fx * a; ay += fy * a; az += fz * a;
       }
     }
