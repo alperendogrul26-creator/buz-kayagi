@@ -25,9 +25,14 @@ export const FX = {
   R: 1.0,           // kayakçı çarpışma yarıçapı
   mass: 80,
   yawResp: 30,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
-  hiTurnCut: 0.08,
+  hiTurnCut: 0.08,  // çok yüksek hızda en dar dönüş bu oranda genişler
   boostGrip: 1.9,   // nitroda kenar tutuşu artar: çok yüksek hızda da direksiyon çalışır
-  driftSlipK: 4.5,  // driftte hız vektörünün kayaklara yetişme hızı: kayma ≈ dönüş hızı / bu  // çok yüksek hızda en dar dönüş bu oranda genişler
+  driftWMin: 0.75,  // driftte en geniş yay (az eğim): hız yönünün dönüş hızı (rad/sn)
+  driftWMax: 3.1,   // en dar yay (tam eğim)
+  driftAcc: 210,    // driftte yanal ivme sınırı (m/s²): çok yüksek hızda yay biraz genişler
+  driftAssist: 0.45, // viraj yardımı: drift yolu bu oranda pistin çizgisine çekilir
+  driftSlip0: 0.32, // kayakların yan dönüş açısı (görsel kayma), rad
+  driftSlip1: 0.3,  // tam eğimde ek açı
   glide: 0.03,      // kayağın kar üzerindeki sürtünme katsayısı
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
   crashFric: 1.5,   // düşünce yuvarlanma sürtünmesi
@@ -210,33 +215,67 @@ export class PhysWorld {
       p.heading = angWrap(p.heading + p.yawRate * dt);
     };
     if (p.drifting && grounded && sp > 1) {
-      // ----- Fiziksel drift -----
-      // Eğim drift yönünde ne kadar fazlaysa kayaklar o kadar içe döner (dar yay); az eğim
-      // geniş yay. Hız vektörü kayakların arkasından, tutuş sınırı kadar dönerek gelir →
-      // gerçek yanal kayma. Bitişi driftAutoEnd (eğim, kayma, viraj, hız) belirler.
-      const along = Math.max(0, p.steer * p.driftDir);
-      yawTo(-p.driftDir * (FX.driftBias + along * FX.driftTurn), 7);
-      // hız vektörü, kayma açısıyla orantılı bir yanal kuvvetle kayakların yönüne döner
-      // (lastik gibi): dönüş sertleştikçe kayma açısı büyür. Başlangıçta tutuş zayıf → kayaklar
-      // önce yana savrulur, sonra drift oturur.
+      // ----- Arcade drift (yardımlı, akıcı) -----
+      // Drift, zor virajı kolaylaştıran bir araç: hızın yönü eğime göre anında ve yumuşakça
+      // döner (az eğim geniş yay, çok eğim dar yay), hız korunur. Yolun bir kısmı pistin
+      // çizgisine ve duvardan uzağa çekilir. Kayaklar hız yönüne göre yana dönüktür (kayma
+      // görüntüsü + kar savrulması); bu açı yolu bozmaz, kaza yaptırmaz.
+      const along = Math.max(-0.4, Math.min(1, p.steer * p.driftDir));
+      const a01 = Math.max(0, along);
       const vd0 = Math.atan2(tx, tz);
-      let slip = angWrap(p.heading - vd0);
-      const kS = FX.driftSlipK * (0.35 + 0.65 * smooth(0, 0.3, p.driftTime));
-      const maxRot = (FX.edgeDrift * FX.G * nY / Math.max(sp, 1)) * dt;
-      // kayaklar en fazla ~50° yana dönebilir
-      const want = slip - Math.max(-FX.maxSlip, Math.min(FX.maxSlip, slip));
-      const ang = Math.max(-maxRot, Math.min(maxRot, slip * kS * dt)) + want;
+      const wCap = Math.min(FX.driftWMax, FX.driftAcc / Math.max(sp, 1));
+      let wPlayer = -p.driftDir * Math.max(0.15, FX.driftWMin + (wCap - FX.driftWMin) * a01 + along * (along < 0 ? 1.2 : 0));
+      // viraj yardımı: önümdeki pist noktasına (duvardan payla) saf takip
+      const S = this.track.samples, N = S.length;
+      const L = Math.max(16, sp * 0.5);
+      const ts = S[Math.min(N - 1, (p.hint || 0) + Math.round(L / 2))];
+      const half = this.track.half;
+      const latT = Math.max(-(half - 7), Math.min(half - 7, p.lat || 0));
+      let ax0 = ts.x + ts.nx * latT, az0 = ts.z + ts.nz * latT;
+      // önümüzdeki ağaç/kayadan kaçın: engel drift çizgisine yakınsa hedef noktayı yana kaydır
+      let threat = 0;
+      if (!(p.ghostT > 0)) {
+        const vx1 = tx / sp, vz1 = tz / sp;
+        for (const dd of [8, 16, 24, 32]) {
+          for (const o of this.track.obstaclesNear(t.x + vx1 * dd, t.z + vz1 * dd)) {
+            const rx = o.x - t.x, rz = o.z - t.z;
+            const fwd = rx * vx1 + rz * vz1;
+            if (fwd < 4 || fwd > 34) continue;
+            const side = rx * vz1 - rz * vx1; // + : engel sağda
+            const need = o.r + FX.R + 2.4;
+            if (Math.abs(side) < need) {
+              const push = (need - Math.abs(side)) * 1.6 * (side >= 0 ? -1 : 1); // engelin ters tarafına
+              ax0 += vz1 * push; az0 += -vx1 * push;
+              threat = Math.max(threat, 1 - fwd / 40);
+            }
+          }
+        }
+      }
+      const alpha = angWrap(Math.atan2(ax0 - t.x, az0 - t.z) - vd0);
+      const wTrack = Math.max(-wCap, Math.min(wCap, 2 * sp * Math.sin(alpha) / L));
+      // duvara yaklaştıkça yardım artar
+      const edgeK = smooth(half - 8, half - 2, Math.abs(p.lat || 0));
+      const assist = Math.max(FX.driftAssist + (1 - FX.driftAssist) * edgeK * 0.7, threat > 0 ? 0.6 + 0.35 * threat : 0);
+      const wWant = wPlayer + (wTrack - wPlayer) * assist;
+      // yumuşak giriş: yol dönüşü kısa sürede hedefe oturur
+      p.pathW = (p.pathW ?? (p.yawRate || 0)) + (wWant - (p.pathW ?? (p.yawRate || 0))) * Math.min(1, dt * 7);
+      const ang = p.pathW * dt;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const ntx = tx * ca + tz * sa, ntz = -tx * sa + tz * ca;
       tx = ntx; tz = ntz;
-      slip = angWrap(p.heading - Math.atan2(tx, tz));
-      p.slip = slip;
-      // kalite: uygun kayma açısı (≈15°–45°), yüksek hız, kararlı eğim
-      const as = Math.abs(slip);
-      const sq = smooth(0.08, 0.26, as) * (1 - smooth(0.8, 0.95, as));
-      const q = sq * Math.min(1, sp / 40) * (0.5 + 0.5 * Math.min(1, along / 0.5));
+      const vd1 = Math.atan2(tx, tz);
+      // kayaklar viraja doğru yana döner (görsel kayma), kademeli
+      const slipT = -p.driftDir * (FX.driftSlip0 + FX.driftSlip1 * a01) * smooth(0, 0.25, p.driftTime + dt);
+      const cur = angWrap(p.heading - vd1);
+      const ns = cur + (slipT - cur) * Math.min(1, dt * 8);
+      const nh = angWrap(vd1 + ns);
+      p.yawRate = angWrap(nh - p.heading) / dt;
+      p.heading = nh;
+      p.slip = ns;
+      // kalite: kararlı eğim, yüksek hız, duvardan uzak temiz çizgi
+      const q = Math.min(1, sp / 40) * (0.4 + 0.6 * smooth(0.12, 0.5, a01)) * (1 - 0.6 * edgeK);
       chargeDrift(p, dt, ev, q, sp);
-      driftAutoEnd(p, dt, ev, slip, sp, cornerAhead(this.track, p));
+      driftAutoEnd(p, dt, ev, ns, sp, cornerAhead(this.track, p));
     } else if (p.drifting) {
       yawTo(-p.driftDir * PHYS.driftTurnBase, 5);
       if (sp < 8) endDrift(p, true, ev);
@@ -250,8 +289,14 @@ export class PhysWorld {
       let target = -p.steer * w;
       if (p.exitT > 0 && sp > 3) {
         // drift çıkışı: kayaklar hız yönüne kademeli döner, direksiyon çalışmaya devam eder
-        const e = p.exitT / 0.45;
-        target += angWrap(Math.atan2(tx, tz) - p.heading) * 6 * e;
+        target += angWrap(Math.atan2(tx, tz) - p.heading) * 10;
+        // driftin yol dönüşü hemen kesilmez, kısa sürede söner (çıkışta düz çizgide duvara gitmez)
+        if (p.pathW) {
+          p.pathW *= Math.max(0, 1 - dt * 7);
+          const ang = p.pathW * dt, ca = Math.cos(ang), sa = Math.sin(ang);
+          const ntx = tx * ca + tz * sa, ntz = -tx * sa + tz * ca;
+          tx = ntx; tz = ntz;
+        }
       }
       yawTo(target, p.exitT > 0 ? 6 : FX.yawResp);
     } else {
@@ -273,8 +318,7 @@ export class PhysWorld {
     if (p.drifting && sp > 1) { px = tx / sp; py = ty / sp; pz = tz / sp; }
     if (grounded && sp > 1e-3) {
       // kayak kenarı: teğet hızı kayağın yönüne çevirir; tutuş sınırını aşınca yana kayar
-      const exitE = p.exitT > 0 ? p.exitT / 0.45 : 0; // drift çıkışında tutuş kademeli geri gelir
-      const grip = (p.drifting ? FX.edgeDrift : spinning ? FX.edgeSpin : FX.edge * (1 - 0.45 * exitE) * (boosting ? FX.boostGrip : 1)) * FX.G * nY;
+            const grip = (p.drifting ? FX.edgeDrift : spinning ? FX.edgeSpin : FX.edge * (boosting ? FX.boostGrip : 1) * (p.exitT > 0 ? 0.2 : 1)) * FX.G * nY; // çıkışta kayaklar önce hız yönüne döner, yol savrulmaz
       const fwd = tx * fx + ty * fy + tz * fz;
       const dir = fwd >= 0 ? 1 : -1; // geri kayarken de kayak doğrultusunda
       let dx = sp * dir * fx - tx, dy = sp * dir * fy - ty, dz = sp * dir * fz - tz;
@@ -352,8 +396,10 @@ export class PhysWorld {
         const vin = -(pre.vx * nx + pre.vz * nz);
         if (vin < 3 || p.hitCd > 0) continue;
         p.hitCd = 0.4;
-        if (p.drifting) endDrift(p, false, ev);
-        if (vin > PHYS.crashSpeed) {
+        // driftte engele sürtünce affedici: yalnızca çok sert çarpma kaza
+        const crashV = PHYS.crashSpeed + (p.drifting || p.postDrift > 0 ? 10 : 0);
+        if (p.drifting && vin > crashV) endDrift(p, false, ev);
+        if (vin > crashV) {
           // insan vücudu sekmez: enerjinin çoğu emilir
           p.crashT = 0.55; p.wobbleT = 0.9; p.boostT = 0; p.itemBoostT = 0; p.turboT = 0;
           body.setLinvel({ x: v.x * 0.25 + nx * 3, y: Math.min(v.y, 0), z: v.z * 0.25 + nz * 3 }, true);
@@ -382,7 +428,8 @@ export class PhysWorld {
         const victim = theirs >= mine;
         const impact = Math.max(3, mine + theirs);
         p.wobbleT = victim ? Math.min(1.3, 0.6 + impact * 0.04) : 0.3;
-        if (p.drifting) endDrift(p, false, ev);
+        // driftte hafif sürtünme drifti bozmaz; yalnızca sert darbe bozar
+        if (p.drifting) { if (victim && impact > 14) endDrift(p, false, ev); else p.wobbleT = Math.min(p.wobbleT, 0.25); }
         ev.push({ t: 'bump', victim, x: (p.x + o.x) / 2, z: (p.z + o.z) / 2, other: o.id });
         break;
       }
@@ -419,7 +466,7 @@ export class PhysWorld {
     if (Math.abs(loc.lat) > lim - 0.35) {
       const out = (pre.vx * s.nx + pre.vz * s.nz) * sgn;
       const frac = out / Math.max(1, Math.hypot(pre.vx, pre.vz));
-      if (frac > 0.15 && p.drifting) endDrift(p, false, ev);
+      if (frac > 0.5 && p.drifting) endDrift(p, false, ev); // çite sürtmek drifti bozmaz, kafa kafaya çarpmak bozar
       if (frac > 0.2 && p.hitCd <= 0) { p.hitCd = 0.3; ev.push({ t: 'wall', x: p.x, z: p.z, hard: frac > 0.5 }); }
     }
     if (Math.abs(loc.lat) > this.track.half + 0.5) {
