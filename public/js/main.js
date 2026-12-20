@@ -774,7 +774,7 @@ function drawMinimap(me) {
   const toS = (x, z) => {
     const dx = x - me.x, dz = z - me.z;
     const fwd = dx * sh + dz * ch;       // ileri
-    const right = dx * ch - dz * sh;     // sağ
+    const right = dz * sh - dx * ch;     // sağ (karakterin solu +X yönüdür)
     return [R + right * k, R - fwd * k];
   };
   // görünür rota parçası

@@ -27,11 +27,18 @@ export const FX = {
   brake: 0.85,      // kar sabanı (fren) sürtünmesi
   crashFric: 1.5,   // düşünce yuvarlanma sürtünmesi
   spinFric: 0.5,
-  edge: 3.0,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
-  edgeDrift: 4.5,   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
+  edge: 1.1,        // kayak kenarı tutuşu (yanal ivme sınırı = edge·G); aşınca dışa savrulur
+  edgeDrift: 4.5,   // (eski) drift tutuşu
+  driftGain: 0.9,   // direksiyonun drift yayına etkisi
+  driftSweet: 0.5,  // virajın yönüne yarım direksiyon = tam viraj yayı
+  driftFree: 0.35,  // düzlükte bile direksiyonla biraz döner (rad/sn)
+  assist: 0.92,     // doğru açıda tutunca yayı virajın tam istediğine çekme gücü
+  assistWin: 0.55,  // doğru açıya ne kadar yakınsa yardım (oran)
+  assistFull: 0.3,  // bu kadar yakınsa tam yardım
+   // drift: hızı koruyarak daha sıkı döner (yanal ivme sınırı)
   edgeSpin: 0.2,
   skid: 0.32,       // yana kayarken karı kazımanın ek frenlemesi
-  skidDrift: 0.2,  // driftte kayaklar yassı tutulur, daha az kazır
+  skidDrift: 0.07,  // driftte kayaklar yassı tutulur, daha az kazır
   carveR: 15,       // kayağın oyuk yarıçapı: hızla dönüş hızı artar
   pivot: 1.15,      // yavaşken ayakla dönüş (rad/sn)
   pushV: 20,        // bu hızın altında patenle/batonlarla itme
@@ -192,17 +199,81 @@ export class PhysWorld {
     let sp = Math.hypot(tx, ty, tz);
 
     // ----- Yön: kayak kenarıyla oyuk dönüş; yavaşken ayakla çevirme -----
-    if (p.drifting) {
-      const aligned = p.steer * p.driftDir;
-      const rate = PHYS.driftTurnBase + PHYS.driftTurnSteer * aligned;
-      p.heading = angWrap(p.heading - p.driftDir * rate * dt);
+    if (p.drifting && grounded && sp > 1) {
+      // ----- Arcade drift: hız vektörü bir yay çizer, kayaklar yana döner -----
+      // Direksiyon yayın sıkılığını belirler. Telefon virajın gerektirdiği açıya
+      // yakın tutulursa yardım devreye girer ve kayakçı virajı kusursuz bir yayla döner.
+      const aligned = p.steer * p.driftDir; // -1 (ters) .. 1 (viraja doğru tam)
+      const S = this.track.samples, N = this.track.N;
+      const h0 = p.hint || 0, look = Math.min(N - 1, h0 + Math.round(sp * 0.18));
+      let c = 0, cn = 0;
+      for (let k = h0; k <= look; k += 2) { c += S[k].curv; cn++; }
+      c /= Math.max(1, cn);
+      const need = Math.max(0, -c * sp * p.driftDir); // virajın istediği dönüş hızı (rad/sn)
+      // direksiyon yayın virajın istediğine oranını belirler: orta açı (yarım) = tam viraj
+      let f = 1 + FX.driftGain * (aligned - FX.driftSweet);
+      const err = Math.abs(f - 1);
+      p.driftAssist = 0;
+      if (err < FX.assistWin) {
+        const a = FX.assist * Math.min(1, (FX.assistWin - err) / (FX.assistWin - FX.assistFull));
+        f += (1 - f) * a;
+        p.driftAssist = a;
+      }
+      // serbest drift (yardımsız): direksiyonla yay
+      let free = Math.max(0, need * Math.max(0.15, f) + FX.driftFree * aligned);
+      const out = (p.lat || 0) * p.driftDir / this.track.half;
+      if (out > 0.3) free += (out - 0.3) * (0.6 + need);
+      let dh = -p.driftDir * free; // + : sola
+      // yardımlı drift: ileride rotada bir hedef çizgiye kusursuz yay (takip noktası)
+      if (p.driftAssist > 0) {
+        const L = Math.max(14, sp * 0.55);
+        const ti = Math.min(N - 1, h0 + Math.round(L / 2));
+        const ts = S[ti], half = this.track.half;
+        let latT = (p.lat || 0) * 0.55 - p.driftDir * (aligned - FX.driftSweet) * 0.5 * half;
+        latT = Math.max(-0.55 * half, Math.min(0.55 * half, latT));
+        // yolun üstündeki ağaç/kayadan kaçın: hedef çizgiyi yana kaydır
+        if (p.ghostT <= 0) {
+          for (const fr of [0.5, 1]) {
+            const ms = S[Math.min(N - 1, h0 + Math.round(L * fr / 2))];
+            const mx = ms.x + ms.nx * latT, mz = ms.z + ms.nz * latT;
+            for (const o of this.track.obstaclesNear(mx, mz)) {
+              const ol = (o.x - ms.x) * ms.nx + (o.z - ms.z) * ms.nz;
+              const al = (o.x - ms.x) * ms.tx + (o.z - ms.z) * ms.tz;
+              if (Math.abs(al) > 6 || Math.abs(ol - latT) > o.r + 2.6) continue;
+              latT = ol + (latT >= ol ? 1 : -1) * (o.r + 2.8);
+              if (Math.abs(latT) > 0.8 * half) latT = ol - Math.sign(latT) * (o.r + 2.8);
+            }
+          }
+        }
+        const gx = ts.x + ts.nx * latT - p.x, gz = ts.z + ts.nz * latT - p.z;
+        const alpha = angWrap(Math.atan2(gx, gz) - Math.atan2(tx, tz));
+        let pp = 2 * sp * Math.sin(alpha) / Math.hypot(gx, gz);
+        pp = Math.max(-3.4, Math.min(3.4, pp));
+        // yalnızca drift yönünde güçlü dön, ters yöne az
+        if (pp * -p.driftDir < 0) pp *= 0.35;
+        dh += (pp - dh) * p.driftAssist;
+      }
+      const ang = dh * dt;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const ntx = tx * ca + tz * sa, ntz = -tx * sa + tz * ca;
+      tx = ntx; tz = ntz;
+      const vd = Math.atan2(tx, tz);
+      // kayaklar yaya göre içe dönük (yana kayma açısı)
+      const slipT = vd - p.driftDir * (0.38 + 0.22 * Math.max(0, aligned));
+      p.heading = angWrap(p.heading + angWrap(slipT - p.heading) * Math.min(1, dt * 9));
       chargeDrift(p, dt, ev, aligned, sp);
-      if (sp < 6) endDrift(p, true, ev);
+      if (sp < 8) endDrift(p, true, ev);
+    } else if (p.drifting) {
+      p.heading = angWrap(p.heading - p.driftDir * PHYS.driftTurnBase * dt);
+      if (sp < 8) endDrift(p, true, ev);
     } else if (spinning) {
       p.spinAngle += dt * (crashed ? 5 : 14);
     } else if (grounded) {
       const w = Math.min(PHYS.turnRate, Math.max(FX.pivot, sp / FX.carveR)) * (inp.brake ? 1.35 : 1);
-      p.heading = angWrap(p.heading - p.steer * w * dt);
+      if (p.exitT > 0 && sp > 3) {
+        // drift çıkışı: kayaklar yeniden hız yönüne döner (savrulmadan düz devam)
+        p.heading = angWrap(p.heading + angWrap(Math.atan2(tx, tz) - p.heading) * Math.min(1, dt * 14));
+      } else p.heading = angWrap(p.heading - p.steer * w * dt);
     }
     if (!spinning) p.spinAngle *= Math.max(0, 1 - dt * 6);
 
@@ -213,12 +284,16 @@ export class PhysWorld {
     const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
 
     let ax = 0, ay = 0, az = 0;
+    // itiş yönü: normalde kayak yönü; driftte kayaklar yana dönük, itiş hız yönünde
+    let px = fx, py = fy, pz = fz;
+    if (p.drifting && sp > 1) { px = tx / sp; py = ty / sp; pz = tz / sp; }
     if (grounded && sp > 1e-3) {
       // kayak kenarı: teğet hızı kayağın yönüne çevirir; tutuş sınırını aşınca yana kayar
       const grip = (p.drifting ? FX.edgeDrift : spinning ? FX.edgeSpin : FX.edge) * FX.G * nY;
       const fwd = tx * fx + ty * fy + tz * fz;
       const dir = fwd >= 0 ? 1 : -1; // geri kayarken de kayak doğrultusunda
       let dx = sp * dir * fx - tx, dy = sp * dir * fy - ty, dz = sp * dir * fz - tz;
+      if (p.drifting) { dx = dy = dz = 0; } // drift yayı yukarıda çizildi
       const dm = Math.hypot(dx, dy, dz), cap = grip * dt;
       if (dm > cap) {
         const k = cap / dm; dx *= k; dy *= k; dz *= k;
@@ -247,7 +322,7 @@ export class PhysWorld {
       if (!spinning && !inp.brake) {
         const sk = p.skill || 1;
         const a = (FX.drive * Math.max(0, 1 - sp / (FX.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
-        ax += fx * a; ay += fy * a; az += fz * a;
+        ax += px * a; ay += py * a; az += pz * a;
       }
     }
 
@@ -256,7 +331,7 @@ export class PhysWorld {
     let drag = this.drag0 / (skill * skill) * (FX.tuck + (FX.upright - FX.tuck) * Math.abs(p.steer));
     if (p.draftT > 0) drag *= FX.draftDrag;
     if (p.wobbleT > 0) drag *= 1.5;
-    if (p.drifting) drag *= 1.2;
+    if (p.drifting) drag *= 1.05;
     const vx = tx + vn * nX, vy = ty + vn * nY, vz = tz + vn * nZ;
     const vmag = Math.hypot(vx, vy, vz);
     ax -= drag * vmag * vx * dt; ay -= drag * vmag * vy * dt; az -= drag * vmag * vz * dt;
@@ -265,7 +340,7 @@ export class PhysWorld {
     if (!spinning && (p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0)) {
       const cap = FX.vTerm * skill * (p.itemBoostT > 0 ? PHYS.itemBoostMul : p.boostT > 0 ? PHYS.boostMul : PHYS.turboMul);
       const a = FX.boostThrust * Math.max(0, Math.min(1, (cap - vmag) / 4)) * dt;
-      ax += fx * a; ay += fy * a; az += fz * a;
+      ax += px * a; ay += py * a; az += pz * a;
     }
     body.setLinvel({ x: vx + ax, y: vy + ay, z: vz + az }, true);
   }
@@ -384,6 +459,7 @@ export class PhysWorld {
     p.offTrack = false;
     p.trackD = loc.d;
     p.prog = loc.d;
+    p.lat = loc.lat;
     return loc;
   }
 

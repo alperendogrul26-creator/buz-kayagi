@@ -95,6 +95,7 @@ export function endDrift(p, bank, ev) {
     ev.push({ t: 'driftLost' });
   }
   p.drifting = false;
+  p.exitT = 0.35; // çıkışta kayaklar hız yönüne düzelir
   p.driftDir = 0;
   p.driftTime = 0;
   p.driftPending = 0;
@@ -115,7 +116,7 @@ export function useBoost(p, ev) {
 // Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
 // Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
 export function controlPhase(p, inp, dt, ev, raceActive = true) {
-  for (const k of ['boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
+  for (const k of ['exitT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {
@@ -375,14 +376,28 @@ export function botInput(p, track, dt, bot) {
   for (let k = 2; k < reach; k += 2) {
     const c = Math.abs(track.samples[Math.min(N - 1, p.hint + k)].curv);
     curv = Math.max(curv, c);
-    // o virajı dönebilmek için gereken hız; uzaktaysa frenleme mesafesi kadar pay
-    const vmax = Math.min(2.5 / Math.max(c, 1e-3), Math.sqrt(95 / Math.max(c, 1e-3))) + 1.5 * Math.sqrt(k * 2);
+    // kenarla (driftsiz) dönülebilecek hız; uzaktaysa frenleme mesafesi kadar pay
+    const vmax = Math.sqrt(42 / Math.max(c, 1e-3)) + 1.5 * Math.sqrt(k * 2);
     need = Math.min(need, vmax);
   }
+  // yakındaki virajın yönü ve sertliği (drift kararı)
+  let near = 0;
+  const nk = Math.round(4 + p.speed * 0.12);
+  for (let k = 0; k <= nk; k += 2) near += track.samples[Math.min(N - 1, p.hint + k)].curv;
+  near /= Math.floor(nk / 2) + 1;
+  const turnSign = -Math.sign(near); // +: sağa dönüş (direksiyon +)
   const out = { steer, brake: false, tap: false, boost: false, item: false };
-  if (p.speed > need && !p.drifting) out.brake = true;
-  if (curv > 0.025 && curv < 0.06 && !p.drifting && p.speed > 18 && Math.abs(steer) > 0.35 && !avoid && Math.random() < dt * 3) out.tap = true;
-  if (p.drifting && (curv < 0.01 || avoid || p.driftDir * steer < -0.3)) out.tap = true;
+  const wantDrift = Math.abs(near) > 0.016 && p.speed > 22 && !avoid;
+  if (p.drifting) {
+    // driftte direksiyonu virajın istediği açıya getir (yardım gerisini halleder)
+    out.steer = (0.35 + Math.random() * 0.3) * p.driftDir; // yaklaşık doğru açı
+    if (p.driftTime > 0.45 && (Math.abs(near) < 0.007 || turnSign !== p.driftDir || avoid)) out.tap = true;
+  } else {
+    if (wantDrift && !(bot.skipDrift > 0)) { out.tap = true; out.steer = turnSign; }
+    else if (p.speed > need) out.brake = true;
+  }
+  bot.skipDrift = (bot.skipDrift || 0) - dt;
+  if (out.tap && !p.drifting && Math.random() < 0.15) { out.tap = false; bot.skipDrift = 0.6; } // bazen kaçırır
   if (p.bar >= 1 && curv < 0.015 && !avoid) out.boost = true;
   if (p.item) {
     bot.itemT = (bot.itemT ?? (1 + Math.random() * 3)) - dt;

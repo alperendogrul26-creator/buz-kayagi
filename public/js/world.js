@@ -925,7 +925,7 @@ export class World {
     let real = null;
     if (this.assets.skier) {
       real = createRealSkier(this.assets.skier, color);
-      real.group.scale.setScalar(1.15); // oyunda daha rahat görünsün
+      real.group.scale.setScalar(1.3); // oyunda net görünsün
       root.add(real.group);
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
@@ -1266,22 +1266,23 @@ export class World {
       this.camYaw += angDiff(yawTarget, this.camYaw) * Math.min(1, dt * (focus.crash ? 1 : 5));
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       const fast = Math.min(1, focus.speed / 60);
-      const dist = 6.0 + fast * 1.0;
+      const dist = 4.0 + fast * 0.6; // yakın takip: kayakçı büyük ve net
       const py = hAt(focus.x, focus.z);
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 6.6, hAt(tx, tz) + 3.5);
+      const ty = Math.max(py + 3.7, hAt(tx, tz) + 2.4);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
-      const k = Math.min(1, dt * 10);
-      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; cp.y += (ty - cp.y) * Math.min(1, dt * 14);
+      // hızla geride kalmasın: kamera oyuncuya sıkı bağlı (yön zaten yumuşatılıyor)
+      const k = 1 - Math.exp(-dt * 40);
+      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; cp.y += (ty - cp.y) * (1 - Math.exp(-dt * 25));
       if (this.camShake > 0) {
         cp.x += (Math.random() - 0.5) * this.camShake;
         cp.y += (Math.random() - 0.5) * this.camShake;
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
-      const lx = focus.x + fx * 12, lz = focus.z + fz * 12;
-      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 0.2, lz);
+      const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
+      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 1.0, lz);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
       const fov = 64 + Math.min(1, focus.speed / 70) * 14 + (focus.boost ? 8 : 0);
       if (focus.speed > 40) {
