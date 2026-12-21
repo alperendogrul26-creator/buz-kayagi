@@ -23,14 +23,14 @@ export const LEVELS = [
   // 4. Bölüm: Palandöken — drift
   L('z1', 'Palandöken', 'Drift Ustası', 'zirve', {}, 3, { type: 'turbo', n: 4 }, 160),
   L('z2', 'Palandöken', 'Kazasız İniş', 'zirve', { obstacles: 0.7 }, 3, { type: 'clean' }, 190),
-  L('z3', 'Palandöken', 'Zamana Karşı', 'zirve', {}, 0, { type: 'time', n: 45 }, 200),
+  L('z3', 'Palandöken', 'Zamana Karşı', 'zirve', {}, 0, { type: 'time', n: 52 }, 200),
   // 5. Bölüm: Gün Batımı Kanyonu
   L('c1', 'Gün Batımı Kanyonu', 'Kanyon Turu', 'kanyon', {}, 3, { type: 'race', n: 3 }, 180),
   L('c2', 'Gün Batımı Kanyonu', 'Yassı Kayalar', 'kanyon', { rockShare: 0.85 }, 2, { type: 'clean' }, 230),
   L('c3', 'Gün Batımı Kanyonu', 'Kanyon Nişancısı', 'kanyon', { items: ['bullet', 'speed'], boxGap: 40 }, 6, { type: 'hits', n: 6 }, 240),
   // 6. Bölüm: Uludağ
   L('u1', 'Uludağ', 'Uludağ Taklaları', 'yilan', { ramps: 4, bigRamps: 0.7 }, 3, { type: 'tricks', n: 10 }, 220),
-  L('u2', 'Uludağ', 'Hız Rekoru', 'yilan', {}, 0, { type: 'time', n: 43 }, 250),
+  L('u2', 'Uludağ', 'Hız Rekoru', 'yilan', {}, 0, { type: 'time', n: 50 }, 250),
   L('u3', 'Uludağ', 'Uludağ Kupası', 'yilan', {}, 7, { type: 'race', n: 1 }, 280),
   // 7. Bölüm: Tipi Vadisi
   L('t1', 'Tipi Vadisi', 'Tipide Altın', 'firtina', { coinGap: 30 }, 4, { type: 'coins', n: 120 }, 260),

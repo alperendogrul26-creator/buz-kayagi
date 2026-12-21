@@ -54,10 +54,10 @@ export const FX = {
   upright: 1.25,    // tam direksiyonda dik duruş
   draftDrag: 0.6,   // rüzgar koridorunda hava direnci çarpanı
   boostThrust: 45,
-  drive: 24,        // arcade itiş: kayakçı sürekli güç verir (yarış temposu), hız arttıkça azalır
-  driveV: 74,
+  drive: 20,        // arcade itiş: kayakçı sürekli güç verir (yarış temposu), hız arttıkça azalır
+  driveV: 58,
   wallBounce: 0.25,
-  vTerm: 64,        // düz, sabit eğimli inişte çömelmiş son hız (gerçekte arazi ve virajlar düşürür)
+  vTerm: 50,        // düz, sabit eğimli inişte çömelmiş son hız (gerçekte arazi ve virajlar düşürür)
   absorb: 1.3,      // bacakların emebildiği tümsek yüksekliği (m)
 };
 
