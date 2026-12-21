@@ -450,6 +450,11 @@ export class World {
     const sideMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f6, roughness: 0.95, metalness: 0, map: A.snowDiff || null });
     const lipMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.5, emissive: 0x401000 });
     const flagMat = new THREE.MeshStandardMaterial({ color: 0x1d7bf2, roughness: 0.6, side: THREE.DoubleSide });
+    // dokular henüz yüklenmediyse yüklenince kar dokusunu giydir
+    if (!A.snowDiff && A.promise) A.promise.then(() => {
+      snowMat.map = A.snowDiff || null; snowMat.normalMap = A.snowNor || null; sideMat.map = A.snowDiff || null;
+      snowMat.needsUpdate = true; sideMat.needsUpdate = true;
+    });
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
     for (const rp of track.ramps || []) {
       const NU = 20, NV = 6;
@@ -465,7 +470,7 @@ export class World {
       }
       for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
         const a = i * (NV + 1) + j, b = a + NV + 1, c = a + 1, d = b + 1;
-        idx.push(a, c, b, c, d, b);
+        idx.push(a, b, c, c, b, d); // yukarı bakan yüz (önceki sıra yüzeyi ters çeviriyordu: içi görünüyordu)
       }
       const tg = new THREE.BufferGeometry();
       tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1195,7 +1200,12 @@ export class World {
     const pitchG = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
     // havada gövde yere paralel kalmaya çalışır (iniş için)
     sk.pitch = (sk.pitch ?? pitchG) + (pitchG - (sk.pitch ?? pitchG)) * Math.min(1, dt * (airH > 0.5 ? 3 : 14));
-    sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0), 0, 'YXZ');
+    // yan eğim: kayaklar yamaçta yere paralel dursun (bir kenarı karın içine girmesin)
+    const lx = Math.cos(st.heading), lz = -Math.sin(st.heading);
+    const rollG = airH > 0.5 ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
+    sk.roll = (sk.roll ?? rollG) + (rollG - (sk.roll ?? rollG)) * Math.min(1, dt * 12);
+    sk.root.position.y += 0.05;
+    sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0), sk.roll, 'YXZ');
     // serbest stil hareketi: ağırlık merkezi etrafında dönüş
     const tr = st.trick != null && st.trick >= 0 ? TRICKS[st.trick] : null;
     if (tr) trickQuat(THREE, sk.pivot.quaternion, tr, st.trickP || 0, st.trickDir || 1);

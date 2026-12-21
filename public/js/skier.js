@@ -471,7 +471,9 @@ export function createRealSkier(asset, color, look = null) {
       const lean = stepSpring(ph.lean, leanT, wobF, 60, 0.55, dt);
       st.twist += ((s.drift ? -s.drift * 0.35 : 0) - st.twist) * k;
       // tümsek emme: zemin yukarı ivmelenince dizler bükülür, sonra yaylanır; hızla kar titreşimi
-      const chatter = rnd() * speed * 0.05 * (s.drift ? 2.2 : 1);
+      // kar titreşimi: rastgele kare-kare değil, yumuşak gürültü (ekranda titreme yapmasın)
+      const sn = (f, p) => Math.sin(time * f + st.seed * p) ;
+      const chatter = (sn(23, 1) * 0.6 + sn(37, 3) * 0.4) * speed * 0.035 * (s.drift ? 2.2 : 1);
       const comp = stepSpring(ph.comp, 0, aUp * 0.9 + chatter * 9, 110, 0.42, dt);
       dyn.comp = Math.max(-0.12, Math.min(0.55, comp * 0.02));
       if (st.air > 0.02) dyn.comp += st.air * 0.18; // havada toplanmış duruş
@@ -482,9 +484,10 @@ export function createRealSkier(asset, color, look = null) {
         const side = i === 0 ? 1 : -1;               // 0 sol (+X), 1 sağ
         const outside = Math.max(0, side * lean);    // sağa yatınca sol kol dışta
         const A = ph.arms[i];
-        dyn.armOut[i] = stepSpring(A.out, outside * 0.55, aLeft * side * 0.25 + rnd() * speed * 0.15, 35, 0.35, dt);
-        dyn.armUp[i] = stepSpring(A.up, outside * 0.35, -aUp * 0.15 + rnd() * speed * 0.15, 40, 0.35, dt);
-        dyn.armFw[i] = stepSpring(A.fw, 0, -aFwd * 0.25 + rnd() * speed * 0.1, 30, 0.4, dt);
+        const ph2 = i * 1.7;
+        dyn.armOut[i] = stepSpring(A.out, outside * 0.55, aLeft * side * 0.25 + Math.sin(time * 9 + ph2 + st.seed) * speed * 0.08, 35, 0.35, dt);
+        dyn.armUp[i] = stepSpring(A.up, outside * 0.35, -aUp * 0.15 + Math.sin(time * 11 + ph2 * 2 + st.seed) * speed * 0.08, 40, 0.35, dt);
+        dyn.armFw[i] = stepSpring(A.fw, 0, -aFwd * 0.25 + Math.sin(time * 7 + ph2 * 3 + st.seed) * speed * 0.05, 30, 0.4, dt);
         dyn.armOut[i] = Math.max(-0.3, Math.min(0.9, dyn.armOut[i]));
         dyn.armUp[i] = Math.max(-0.4, Math.min(0.8, dyn.armUp[i]));
         dyn.armFw[i] = Math.max(-0.5, Math.min(0.5, dyn.armFw[i]));
