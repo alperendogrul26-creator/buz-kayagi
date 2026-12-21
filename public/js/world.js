@@ -182,7 +182,9 @@ export class World {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.quality = gfxQuality();
-    this.renderer.setPixelRatio(location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2));
+    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2);
+    this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
+    this.renderer.setPixelRatio(this.maxPR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -263,25 +265,26 @@ export class World {
       this.blur = new ShaderPass(RadialBlurShader);
       this.blur.enabled = false;
       this.composer.addPass(this.blur);
-      this.composer.addPass(new OutputPass());
-      // renk ayarı: hafif S-eğrisi, kar beyazı korunarak doygunluk, gölgelerde soğuk mavi,
-      // ışıkta sıcak ton, kenarlarda yumuşak karartma (sinematik görünüm)
-      this.grade = new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, uVig: { value: 0.36 }, uSat: { value: 1.16 } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig; uniform float uSat; varying vec2 vUv;
-          void main(){
-            vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // renk ayarı son geçişin (ton eşleme) içinde: ek tam ekran geçişi yok.
+      // Hafif S-eğrisi, doygunluk, gölgede soğuk / ışıkta sıcak ton, kenarlarda yumuşak karartma.
+      const out = new OutputPass();
+      out.uniforms.uVig = { value: 0.36 }; out.uniforms.uSat = { value: 1.16 };
+      out.material.fragmentShader = out.material.fragmentShader
+        .replace('varying vec2 vUv;', 'varying vec2 vUv;\nuniform float uVig;\nuniform float uSat;')
+        .replace(/gl_FragColor = sRGBTransferOETF\( gl_FragColor \);\s*#endif/, `gl_FragColor = sRGBTransferOETF( gl_FragColor );
+          #endif
+          {
+            vec3 c = gl_FragColor.rgb;
             float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
             c = mix(vec3(l), c, uSat);
             c += (1.0 - l) * (1.0 - l) * vec3(-0.012, 0.0, 0.03) + l * l * vec3(0.02, 0.008, -0.015);
+            c = clamp(c, 0.0, 1.0);
             c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
             vec2 d = vUv - 0.5; d.x *= 1.25;
             c *= 1.0 - uVig * smoothstep(0.32, 0.95, length(d) * 1.35);
-            gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-          }`,
-      });
-      this.composer.addPass(this.grade);
+            gl_FragColor.rgb = c;
+          }`);
+      this.composer.addPass(out);
     }
 
     this._initParticles();
@@ -1092,14 +1095,15 @@ export class World {
     flame.visible = false;
     root.add(flame);
     root.traverse((o) => { if (o.isMesh && o !== flame) o.castShadow = true; });
-    // kayak izi: iki paralel oluk (her kayak için), uzun ömürlü, kuyrukta solar
-    const TP = this.quality === 'low' ? 220 : 420;
+    // kayak izi: iki paralel oluk (her kayak için), uzun ömürlü, kuyrukta solar.
+    // Halka tampon (iki kopya): her yeni noktada yalnızca o nokta GPU'ya yazılır, eski iz
+    // hiç yeniden hesaplanmaz; solma gölgelendiricide mesafeden hesaplanır.
+    const TP = this.quality === 'low' ? 200 : 380;
     const tgeo = new THREE.BufferGeometry();
-    tgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TP * 4 * 3), 3));
-    tgeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(TP * 4 * 2), 2));
-    tgeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TP * 4 * 4), 4));
+    tgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TP * 2 * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    tgeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(TP * 2 * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage));
     const tidx = [];
-    for (let k = 0; k < TP - 1; k++) for (const o of [0, 2]) { const a = k * 4 + o, b = a + 4; tidx.push(a, b, a + 1, a + 1, b, b + 1); }
+    for (let k = 0; k < TP * 2 - 1; k++) for (const o of [0, 2]) { const a = k * 4 + o, b = a + 4; tidx.push(a, b, a + 1, a + 1, b, b + 1); }
     tgeo.setIndex(tidx);
     tgeo.setDrawRange(0, 0);
     this.grooveTex ||= canvasTex(64, 8, (c, w2, h2) => {
@@ -1111,7 +1115,17 @@ export class World {
       c.fillStyle = g; c.fillRect(0, 0, w2, h2);
     }, false);
     this.grooveTex.wrapT = THREE.RepeatWrapping;
-    const trail = new THREE.Mesh(tgeo, new THREE.MeshBasicMaterial({ map: this.grooveTex, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const tUni = { uMap: { value: this.grooveTex }, uTail: { value: 0 }, uLen: { value: 1 } };
+    const trail = new THREE.Mesh(tgeo, new THREE.ShaderMaterial({
+      uniforms: tUni, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D uMap; uniform float uTail; uniform float uLen; varying vec2 vUv;
+        void main(){ vec4 c = texture2D(uMap, vec2(vUv.x, vUv.y * 0.5));
+          c.a *= smoothstep(uTail, uTail + uLen * 0.35, vUv.y);
+          if (c.a < 0.01) discard; gl_FragColor = c;
+          #include <colorspace_fragment>
+        }`,
+    }));
     trail.frustumCulled = false;
     trail.renderOrder = 1;
     this.scene.add(trail);
@@ -1142,7 +1156,7 @@ export class World {
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
     }
-    const sk = { root, pivot, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP, real };
+    const sk = { root, pivot, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tUni, TP, th: -1, tn: 0, tlast: null, tds: [], real };
     this.skiers.set(id, sk);
     return sk;
   }
@@ -1189,7 +1203,8 @@ export class World {
     this._trail(sk, st.x, yg, st.z, st.heading, !st.crash && !st.ghost && st.speed > 3 && airH < 0.15, st.drift ? 1 : 0);
     // kar tozu: oyuk dönüşte dış kayak kenarından savrulan kar, hızlı düz gidişte ince toz,
     // inişte yere çarpan kar bulutu
-    if (!st.ghost && this.quality !== 'low' || (!st.ghost && Math.random() < 0.5)) {
+    const camD2 = (st.x - this.camera.position.x) ** 2 + (st.z - this.camera.position.z) ** 2;
+    if (!st.ghost && camD2 < 4900 && (this.quality !== 'low' || Math.random() < 0.5)) {
       const fx2 = Math.sin(st.heading), fz2 = Math.cos(st.heading);
       const grounded = airH < 0.15;
       if (grounded && st.speed > 12 && !st.crash) {
@@ -1474,36 +1489,41 @@ export class World {
   }
 
   _trail(sk, x, y, z, dir, on, slide = 0) {
-    const P = sk.tpts;
-    const last = P[P.length - 1];
+    const last = sk.tlast;
     if (last && (x - last.x) ** 2 + (z - last.z) ** 2 < 0.5) return;
-    if (!on) { if (last && !last.gap) P.push({ x, y, z, cx: 0, cz: 0, w: 0, gap: true, d: last.d }); else return; }
-    else {
-      const d = last ? last.d + Math.hypot(x - last.x, z - last.z) : 0;
-      // driftte kayaklar yana kayar: oluklar genişleyip tek bir sürtünme izine dönüşür
-      const sp = 0.17 + slide * 0.05, wd = 0.085 + slide * 0.28;
-      P.push({ x, y: y + 0.04, z, cx: Math.cos(dir), cz: -Math.sin(dir), sp, w: wd, d });
-    }
-    if (P.length > sk.TP) P.shift();
+    if (!on && (!last || last.gap)) return;
+    const d = last ? last.d + Math.hypot(x - last.x, z - last.z) : 0;
+    const cx = Math.cos(dir), cz = -Math.sin(dir);
+    // havadan/boşluktan sonra: önce sıfır genişlikli nokta, boşluğun üstüne iz çizilmesin
+    if (on && last && last.gap) this._trailPut(sk, x, y, z, cx, cz, 0.17, 0, d);
+    // driftte kayaklar yana kayar: oluklar genişleyip tek bir sürtünme izine dönüşür
+    this._trailPut(sk, x, y, z, cx, cz, 0.17 + slide * 0.05, on ? 0.085 + slide * 0.28 : 0, d);
+    sk.tlast = { x, z, d, gap: !on };
+  }
+
+  _trailPut(sk, x, y, z, cx, cz, sp, wd, d) {
+    const TP = sk.TP;
+    sk.th = (sk.th + 1) % TP;
+    sk.tn = Math.min(TP, sk.tn + 1);
+    sk.tds[sk.th] = d;
     const g = sk.trail.geometry;
-    const a = g.attributes.position.array, uv = g.attributes.uv.array, col = g.attributes.color.array;
-    const n = P.length;
-    let k = 0, ku = 0, kc = 0;
-    for (let i = 0; i < n; i++) {
-      const p = P[i];
-      const fade = p.gap ? 0 : Math.min(1, i / (n * 0.35 + 1)); // en eski kısım yavaşça kaybolur
+    const pa = g.attributes.position, ua = g.attributes.uv;
+    const P = pa.array, U = ua.array;
+    for (const slot of [sk.th, sk.th + TP]) {
+      let k = slot * 12, ku = slot * 8;
       for (const s of [1, -1]) {
-        const ox = p.x + p.cx * p.sp * s, oz = p.z + p.cz * p.sp * s;
-        a[k++] = ox + p.cx * p.w; a[k++] = p.y; a[k++] = oz + p.cz * p.w;
-        a[k++] = ox - p.cx * p.w; a[k++] = p.y; a[k++] = oz - p.cz * p.w;
-        uv[ku++] = 0; uv[ku++] = p.d * 0.5; uv[ku++] = 1; uv[ku++] = p.d * 0.5;
-        for (let r = 0; r < 2; r++) { col[kc++] = 1; col[kc++] = 1; col[kc++] = 1; col[kc++] = fade; }
+        const ox = x + cx * sp * s, oz = z + cz * sp * s;
+        P[k++] = ox + cx * wd; P[k++] = y + 0.04; P[k++] = oz + cz * wd;
+        P[k++] = ox - cx * wd; P[k++] = y + 0.04; P[k++] = oz - cz * wd;
+        U[ku++] = 0; U[ku++] = d; U[ku++] = 1; U[ku++] = d;
       }
+      pa.addUpdateRange(slot * 12, 12); ua.addUpdateRange(slot * 8, 8);
     }
-    g.attributes.position.needsUpdate = true;
-    g.attributes.uv.needsUpdate = true;
-    g.attributes.color.needsUpdate = true;
-    g.setDrawRange(0, Math.max(0, (n - 1) * 12));
+    pa.needsUpdate = true; ua.needsUpdate = true;
+    const n = sk.tn, start = sk.th + TP - n + 1;
+    g.setDrawRange(start * 12, Math.max(0, (n - 1) * 12));
+    const tail = sk.tds[(sk.th - n + 1 + TP) % TP] || 0;
+    sk.tUni.uTail.value = tail; sk.tUni.uLen.value = Math.max(1, d - tail);
   }
 
   // Mermi gücü elindeyken nişan göstergesi: karın üstüne yapışık, ileri akan oklar ve
@@ -1698,6 +1718,33 @@ export class World {
     if (this.coinT) this.coinT.value = this.time;
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    this._adaptRes();
+  }
+
+  // Otomatik çözünürlük: kare süresi uzarsa görüntü çözünürlüğü kademeli düşer (akıcılık önce),
+  // telefon rahatladığında geri çıkar. Aynı kademede tekrar takılırsa o kademeye bir daha çıkmaz.
+  _adaptRes() {
+    const now = performance.now();
+    const A = this._ar ||= { last: now, ema: 16.7, t0: now, good: 0, ban: 0, cap: this.maxPR };
+    const ms = Math.min(40, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
+    A.ema += (ms - A.ema) * 0.05;
+    if (now - A.t0 < 1500) return;
+    A.t0 = now;
+    const pr = this.renderer.getPixelRatio();
+    if (A.ema > 19.5) A.bad = (A.bad || 0) + 1; else A.bad = 0;
+    if (A.bad >= 2 && pr > this.minPR + 0.01) {
+      A.bad = 0;
+      A.cap = Math.min(A.cap, pr - 0.01); // bu kademede takıldı: bir daha buraya çıkma
+      this._setPR(Math.max(this.minPR, pr - 0.25));
+      A.ban = now + 15000; A.good = 0;
+    } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
+      if (++A.good >= 4) { this._setPR(pr + 0.25); A.good = 0; }
+    } else A.good = 0;
+  }
+
+  _setPR(pr) {
+    this.renderer.setPixelRatio(pr);
+    this.resize();
   }
 
   resetCamera() { this.camInit = false; this.camInited2 = false; }
