@@ -134,7 +134,7 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
 button.solo { background: linear-gradient(135deg, #ff7a1a, #ff3d6e); }
 button.shopB { background: linear-gradient(135deg, #e0b63a, #c98a10); }
 #shop { touch-action: none; justify-content: flex-end; background: linear-gradient(90deg, rgba(5,20,45,0) 0%, rgba(5,20,45,0) 38%, rgba(5,20,45,.75) 60%); }
-.shopPanel { width: min(470px, 60vw); max-height: 100%; overflow-y: auto; background: rgba(10,30,60,.9); border: 1px solid rgba(160,210,255,.35); border-radius: 18px; padding: 12px 16px; touch-action: pan-y; }
+.shopPanel { width: min(440px, 50vw); max-height: 100%; overflow-y: auto; background: rgba(10,30,60,.9); border: 1px solid rgba(160,210,255,.35); border-radius: 18px; padding: 12px 16px; touch-action: pan-y; }
 .shopHead { display: flex; align-items: center; gap: 10px; }
 .shopHead h2 { margin: 0; flex: 1; }
 .wallet { color: #ffd24a; font-weight: 900; font-size: 18px; }
@@ -174,3 +174,10 @@ button.shopB { background: linear-gradient(135deg, #e0b63a, #c98a10); }
 
 .spinHint { position: absolute; left: 14px; bottom: 14px; padding: 6px 12px; border-radius: 999px; background: rgba(5,20,45,.55); color: #fff; font-weight: 700; font-size: 13px; pointer-events: none; }
 .shopPanel { touch-action: pan-y; }
+
+/* dikey ekranda mağaza paneli altta, kayakçı üstte görünür */
+@media (orientation: portrait) {
+  #shop { align-items: flex-end; justify-content: center; background: linear-gradient(180deg, rgba(5,20,45,0) 0%, rgba(5,20,45,0) 40%, rgba(5,20,45,.75) 60%); }
+  .shopPanel { width: 100%; max-height: 54%; padding: 10px 12px; }
+  .spinHint { top: max(14px, env(safe-area-inset-top)); bottom: auto; }
+}

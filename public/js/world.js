@@ -1464,13 +1464,21 @@ export class World {
         // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
         this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt;
         this.prevVel = (this.prevVel || 0) * Math.exp(-dt * 5);
-        const a = p.heading + 0.6, R = focus.zoom || 5.0;
-        // kayakçı ekranın solunda kalsın (sağda mağaza paneli var)
+        // kayakçı panelin kapatmadığı boş alanın ortasına, tamamı görünecek uzaklıkta yerleşir
+        const cw = this.renderer.domElement.clientWidth || innerWidth, ch = this.renderer.domElement.clientHeight || innerHeight;
+        const fr = focus.free || { x0: 0, x1: cw * 0.5, y0: 0, y1: ch };
+        const fw = Math.max(60, fr.x1 - fr.x0), fh = Math.max(60, fr.y1 - fr.y0);
+        const tanH = Math.tan(25 * Math.PI / 180) * 2; // dikey görüş (fov 50)
+        const R = Math.max(3.2, Math.min(16, Math.max(3.4 * ch / (tanH * 0.85 * fh), 3.3 * ch / (tanH * 0.9 * fw))));
+        const a = p.heading + 0.6;
         const sx = Math.sin(a), sz = Math.cos(a);
-        this.camera.position.set(p.x + sx * R, y + 1.9, p.z + sz * R);
-        const rx = Math.cos(a), rz = -Math.sin(a);
-        this.camera.lookAt(p.x + rx * 1.5, y + 0.95, p.z + rz * 1.5);
-        if (Math.abs(this.camera.fov - 50) > 0.1) { this.camera.fov = 50; this.camera.updateProjectionMatrix(); }
+        const cy = y + 0.85;
+        this.camera.position.set(p.x + sx * R, cy + R * 0.18, p.z + sz * R);
+        this.camera.lookAt(p.x, cy, p.z);
+        if (Math.abs(this.camera.fov - 50) > 0.1) this.camera.fov = 50;
+        this.camera.setViewOffset(cw, ch, cw / 2 - (fr.x0 + fr.x1) / 2, ch / 2 - (fr.y0 + fr.y1) / 2, cw, ch);
+        this.camera.updateProjectionMatrix();
+        this._viewOff = true;
         this.sun.target.position.set(p.x, y, p.z);
         this.sun.position.set(p.x + this.sunDir.x * 150, y + this.sunDir.y * 150, p.z + this.sunDir.z * 150);
         this.sky.position.copy(this.camera.position);
@@ -1479,7 +1487,7 @@ export class World {
         if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading + this.prevRot, vdir: p.heading + this.prevRot, speed: 0, steer: 0, drift: 0 }, dt);
       }
       focus = null;
-    }
+    } else if (this._viewOff) { this.camera.clearViewOffset(); this._viewOff = false; }
     if (focus) {
       const hAt = (x, z) => this._h(x, z);
       if (!this.camInit) { this.camYaw = focus.heading; this.camInit = true; this.camRoll = 0; this.boostS = 0; this.driftS = 0; this.landDip = 0; this.airT = 0; }

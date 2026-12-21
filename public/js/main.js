@@ -1094,7 +1094,12 @@ function frame(now) {
   if (!race) {
     // menüde arka plan olarak yavaşça dönen kamera
     if (!track) { track = buildTrack(MAPS[1]); world.loadTrack(track); }
-    if (shop.open) { world.render(dt, { preview: true }); return; }
+    if (shop.open) {
+      // panelin kapatmadığı alan: yatayda solda, dikeyde üstte
+      const r = document.querySelector('.shopPanel').getBoundingClientRect();
+      const free = r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: 0, y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight };
+      world.render(dt, { preview: true, free }); return;
+    }
     const s = track.samples[Math.floor((now / 120) % track.N)];
     world.render(dt, { x: s.x, z: s.z, heading: Math.atan2(s.tx, s.tz), vdir: Math.atan2(s.tx, s.tz), speed: 20, boost: 0 });
     return;
