@@ -48,7 +48,7 @@ export function createPlayer(id, track, grid) {
     vx: 0, vz: 0,
     steer: 0, lastSteerSign: 1,
     drifting: false, driftDir: 0, driftTime: 0, driftPending: 0, brakeHold: 0, driftCool: 0, postDrift: 0, pressT: 0, yawRate: 0,
-    trick: -1, trickT: 0, trickDir: 1, airT: 0, bank: [], onRamp: 0, jumpCd: 0, launchT: 0, wasAir: false, coins: 0, tricksDone: 0,
+    trick: -1, trickT: 0, trickDir: 1, airT: 0, bank: [], onRamp: 0, jumpCd: 0, launchT: 0, jumpBuf: 0, wasAir: false, coins: 0, tricksDone: 0,
     bar: 0,
     boostT: 0, itemBoostT: 0, turboT: 0, turboLevel: 0, driftHeat: 0, ghostT: 0, wobbleT: 0, spinT: 0, crashT: 0, draftT: 0, draftCharge: 0, bumpCd: 0, hitCd: 0,
     wobblePhase: 0, spinAngle: 0,
@@ -178,7 +178,7 @@ export function useBoost(p, ev) {
 // Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
 // Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
 export function controlPhase(p, inp, dt, ev, raceActive = true) {
-  for (const k of ['exitT', 'postDrift', 'jumpCd', 'launchT', 'driftCool', 'pressT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
+  for (const k of ['exitT', 'postDrift', 'jumpCd', 'launchT', 'jumpBuf', 'driftCool', 'pressT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {

@@ -1146,7 +1146,7 @@ export class World {
     sk.arms[0].rotation.x = 0.9 + push;
     sk.arms[1].rotation.x = 0.9 + push;
     sk.scarf.rotation.y = Math.sin(this.time * 12 + st.x) * 0.25;
-    if (sk.real) sk.real.update(st, dt, this.time, y);
+    if (sk.real) sk.real.update(st, dt, this.time, y, airH);
     sk.flame.visible = !!st.boost;
     if (st.boost) {
       // boost boyunca arkada kıvılcım izi ve parlayan alev
@@ -1494,7 +1494,9 @@ export class World {
       const dist = 4.0 + fast * 0.6 + this.boostS * 0.55 + this.driftS * 0.25;
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
-      const airY = focus.y != null ? Math.max(0, focus.y - pg) : 0;
+      const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
+      // küçük zıplamada kamera yarım izler (ekran zıplamasın), rampa uçuşunda tam takip
+      const airY = airY0 < 2.5 ? airY0 * 0.45 : airY0 - 1.375;
       this.camAir = (this.camAir || 0) + (airY - (this.camAir || 0)) * Math.min(1, dt * 10);
       const py = pg + this.camAir;
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;

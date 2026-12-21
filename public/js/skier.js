@@ -431,7 +431,7 @@ export function createRealSkier(asset, color, look = null) {
 
   return {
     group, mats,
-    update(s, dt, time, gy = 0) {
+    update(s, dt, time, gy = 0, airH = 0) {
       dt = Math.max(1 / 240, Math.min(dt, 1 / 20));
       const k = Math.min(1, dt * 7);
       // gerçek ivme: konum değişiminden (yerel ve uzak oyuncular için aynı)
@@ -447,12 +447,17 @@ export function createRealSkier(asset, color, look = null) {
       const sh = Math.sin(s.heading), ch = Math.cos(s.heading);
       const aLeft = Math.max(-120, Math.min(120, ph.ax * ch - ph.az * sh));
       const aFwd = Math.max(-80, Math.min(80, ph.ax * sh + ph.az * ch));
-      const aUp = Math.max(-150, Math.min(150, ph.ay));
+      // havadayken serbest düşüş ivmesi bacaklara yük değildir (yalnızca kalkış/iniş darbesi)
+      const flying = airH > 0.12 && !(s.trick != null && s.trick >= 0);
+      st.air = (st.air || 0) + ((airH > 0.12 ? 1 : 0) - (st.air || 0)) * Math.min(1, dt * 9);
+      const aUp = flying ? 0 : Math.max(-150, Math.min(150, ph.ay));
       const speed = s.speed || 0;
 
       const inTrick = s.trick != null && s.trick >= 0;
       const tuckT = s.crash ? 0.2 : inTrick ? 1.15 : s.boost ? 1 : s.drift ? 0.8 : Math.min(0.8, 0.3 + speed / 80);
-      st.tuck += (tuckT - st.tuck) * k;
+      // zıplama: dizler göğse çekilir (kısa toplanma), iniş yaklaşınca bacaklar uzanıp karşılar
+      const airTuck = flying ? (airH > 0.45 ? 1.05 : 0.75) : tuckT;
+      st.tuck += ((flying ? airTuck : tuckT) - st.tuck) * Math.min(1, dt * (flying ? 10 : 7));
       // viraj yatışı: merkezcil ivmeye göre (gerçek denge açısı), yay ile hafif gecikmeli
       // düz giderken de canlı: kenardan kenara hafif ağırlık aktarma (mikro dönüşler)
       const cruising = !s.drift && !s.boost && !s.crash && speed > 25;
@@ -464,7 +469,8 @@ export function createRealSkier(asset, color, look = null) {
       // tümsek emme: zemin yukarı ivmelenince dizler bükülür, sonra yaylanır; hızla kar titreşimi
       const chatter = rnd() * speed * 0.05 * (s.drift ? 2.2 : 1);
       const comp = stepSpring(ph.comp, 0, aUp * 0.9 + chatter * 9, 110, 0.42, dt);
-      dyn.comp = Math.max(-0.12, Math.min(0.5, comp * 0.02));
+      dyn.comp = Math.max(-0.12, Math.min(0.55, comp * 0.02));
+      if (st.air > 0.02) dyn.comp += st.air * 0.18; // havada toplanmış duruş
       // ileri-geri: fren/çarpmada gövde ataletle öne, hızlanınca geriye salınır
       dyn.pitch = Math.max(-0.35, Math.min(0.5, stepSpring(ph.pitch, 0, -aFwd * 0.04 + (s.crash ? 4 : 0), 45, 0.5, dt)));
       // kollar: denge için dış kol açılır, ivmeye karşı sarkaç gibi salınır, titreşimle oynar
@@ -478,10 +484,15 @@ export function createRealSkier(asset, color, look = null) {
         dyn.armOut[i] = Math.max(-0.3, Math.min(0.9, dyn.armOut[i]));
         dyn.armUp[i] = Math.max(-0.4, Math.min(0.8, dyn.armUp[i]));
         dyn.armFw[i] = Math.max(-0.5, Math.min(0.5, dyn.armFw[i]));
+        if (st.air > 0.02) { // denge için kollar öne ve hafif yana açılır
+          dyn.armOut[i] += (0.4 - dyn.armOut[i]) * st.air;
+          dyn.armUp[i] += (0.25 - dyn.armUp[i]) * st.air;
+          dyn.armFw[i] += (0.35 - dyn.armFw[i]) * st.air;
+        }
       }
       // paten adımı: yavaşken ve hızlanırken V şeklinde iterek hız alır, batonlarla birlikte
-      const skateT = !s.drift && !s.crash && !s.boost && speed > 0.5 && speed < 34 ? Math.min(1, 1.25 - speed / 34) : 0;
-      st.skate += (skateT - st.skate) * Math.min(1, dt * 4);
+      const skateT = !s.drift && !s.crash && !s.boost && airH < 0.12 && speed > 0.5 && speed < 34 ? Math.min(1, 1.25 - speed / 34) : 0;
+      st.skate += (skateT - st.skate) * Math.min(1, dt * (airH > 0.12 ? 14 : 4));
       st.sph += dt * Math.PI * 2 * (1.3 + speed / 40);
       dyn.skate = st.skate; dyn.sph = st.sph;
       dyn.sway = cruising ? Math.sin(time * 1.7 + st.seed) * 0.09 : 0;

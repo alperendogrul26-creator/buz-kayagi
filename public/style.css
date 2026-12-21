@@ -148,6 +148,12 @@ button.shopB { background: linear-gradient(135deg, #e0b63a, #c98a10); }
 .shopItem button { padding: 6px 10px; border-radius: 9px; border: 0; background: #ffb020; color: #2a1800; font-weight: 900; }
 .shopItem.st button { background: rgba(255,255,255,.14); color: #fff; font-weight: 700; font-size: 12px; }
 .shopItem.st button.on { background: #2bb673; }
+.shopItem[data-try] { cursor: pointer; }
+.shopItem.try { background: rgba(80,160,255,.25); outline: 2px solid #4aa3ff; }
+.shopItem .nm small { font-weight: 600; color: #9fd0ff; font-size: 11px; }
+.tryBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 10px; margin: 4px 0 6px; border-radius: 10px; background: rgba(80,160,255,.22); font-weight: 700; font-size: 13px; }
+.tryBar button { padding: 5px 10px; border-radius: 9px; border: 0; font-weight: 900; background: #ffb020; color: #2a1800; }
+.tryBar button[data-cancel] { background: rgba(255,255,255,.16); color: #fff; }
 .shopItem .tag { color: #7dffb5; font-weight: 800; font-size: 13px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); position: relative; }

@@ -26,7 +26,7 @@ export const FX = {
   R: 1.0,           // kayakçı çarpışma yarıçapı
   mass: 80,
   yawResp: 30,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
-  jumpV: 11,        // zıplama: zemine dik hız (m/s) → ~1.7 m yükseklik, ~0.6 sn havada
+  jumpV: 9,         // zıplama: zemine dik hız (m/s) → ~1.1 m yükseklik, ~0.5 sn havada (insan ölçüsünde)
   hiTurnCut: 0.08,  // çok yüksek hızda en dar dönüş bu oranda genişler
   boostGrip: 1.9,   // nitroda kenar tutuşu artar: çok yüksek hızda da direksiyon çalışır
   driftWMin: 0.75,  // driftte en geniş yay (az eğim): hız yönünün dönüş hızı (rad/sn)
@@ -63,8 +63,10 @@ export const FX = {
 
 const G_TERRAIN = 1, G_WALL = 2, G_OBST = 4, G_SKIER = 8, G_GHOST = 16;
 const grp = (member, filter) => ((member << 16) | filter) >>> 0;
-const GROUP_SKIER = grp(G_SKIER, G_TERRAIN | G_WALL | G_OBST | G_SKIER);
-const GROUP_GHOST = grp(G_GHOST, G_TERRAIN | G_WALL);
+// Kar zemini (arazi + rampalar) kayakçıyla fizik motorunda çarpışmaz: yüzey analitik izlenir
+// (yükseklik alanı üçgenlerinin eğim farkı yüksek hızda sekme yapıyor ve zıplamayı yiyordu).
+const GROUP_SKIER = grp(G_SKIER, G_WALL | G_OBST | G_SKIER);
+const GROUP_GHOST = grp(G_GHOST, G_WALL);
 
 export class PhysWorld {
   constructor(track) {
@@ -103,7 +105,7 @@ export class PhysWorld {
         idx.push(a, c, b, b, c, d);
       }
       this.world.createCollider(R.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx))
-        .setFriction(0).setRestitution(FX.wallBounce).setCollisionGroups(grp(G_WALL, 0xffff)), wb);
+        .setFriction(0).setRestitution(FX.wallBounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setCollisionGroups(grp(G_WALL, 0xffff)), wb);
     }
 
     // --- Engeller: ağaç gövdeleri ve kayalar ---
@@ -111,7 +113,7 @@ export class PhysWorld {
       const h = track.heightAt(o.x, o.z);
       const top = o.h ?? 5; // alçak yassı kayanın üstünden zıplayarak geçilebilir
       this.world.createCollider(R.ColliderDesc.cylinder((top + 1) / 2, o.r).setTranslation(o.x, h + (top - 1) / 2, o.z)
-        .setFriction(0).setRestitution(0.3).setCollisionGroups(grp(G_OBST, G_SKIER)), wb);
+        .setFriction(0).setRestitution(0.3).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setCollisionGroups(grp(G_OBST, G_SKIER)), wb);
     }
 
     // --- Karlı rampalar: üst yüzey + arka ve yan yüzler ---
@@ -157,7 +159,7 @@ export class PhysWorld {
       : R.RigidBodyDesc.kinematicPositionBased();
     const body = this.world.createRigidBody(desc.setTranslation(x, y, z));
     const col = this.world.createCollider(R.ColliderDesc.ball(FX.R).setMass(FX.mass)
-      .setFriction(0).setRestitution(0.15).setCollisionGroups(GROUP_SKIER), body);
+      .setFriction(0).setRestitution(0).setCollisionGroups(GROUP_SKIER), body);
     const b = { body, col, local, ghost: false };
     this.bodies.set(id, b);
     return b;
@@ -235,23 +237,36 @@ export class PhysWorld {
     const v = body.linvel();
     L.pre = { x: t.x, z: t.z, vx: v.x, vz: v.z };
     const [nX, nY, nZ] = this._normal(t.x, t.z);
-    const gap = t.y - FX.R - this.track.heightAt(t.x, t.z);
+    let gap = t.y - FX.R - this.track.heightAt(t.x, t.z);
+    // Kar yüzeyine yapışık kayma: yolda kendi kendine sekme olmasın. Kayak kara değdikten sonra
+    // yalnızca zıplama, rampa veya kaza onu yerden koparır; tümsek ve üçgen kenarları emilir.
+    const launching = p.launchT > 0 || p.onRamp > 0 || p.crashT > 0;
+    if (launching) p.glued = false;
+    else if (gap < 0.15) p.glued = true;
+    else if (gap > FX.absorb) p.glued = false;
+    const sink = gap < 0; // yüzeyin altına girdi: kar yüzeyine çıkar (iniş / rampa yüzeyi)
+    if (p.glued || sink) { body.setTranslation({ x: t.x, y: t.y - gap, z: t.z }, true); gap = 0; }
     const grounded = gap < FX.absorb;
     p.air = !grounded;
     this._airTricks(p, inp, ev, dt, t, v, gap, spinning);
 
     // yere teğet hız
-    let vn = v.x * nX + v.y * nY + v.z * nZ;
+    const vn0 = v.x * nX + v.y * nY + v.z * nZ; // zemine dik hız (teğet bundan ayrılır)
+    let vn = vn0;
+    if (p.glued) vn = 0;
+    else if (sink && vn < 0) vn = 0; // karın içine doğru hız söner (iniş)
     // bacaklar tümsekleri emer: küçük tümseklerde kayak kardan kopmaz,
     // ancak büyük bir sırttan atlayınca gerçekten havalanır
     // ----- Zıplama: zemine dik itiş; havadayken tuş = hareket (takla) -----
-    if (inp.jump && grounded && !spinning && p.jumpCd <= 0) {
+    // tuş arabelleği: yere değmeden hemen önce basılan zıplama kaybolmaz, değer değmez çalışır
+    if (inp.jump && !(p.airT > 0.12 && p.wasAir)) p.jumpBuf = 0.22;
+    if (p.jumpBuf > 0 && grounded && !spinning && p.jumpCd <= 0) {
+      p.jumpBuf = 0;
       vn = Math.max(vn, 0) + FX.jumpV;
-      p.jumpCd = 0.45; p.launchT = 0.18;
+      p.jumpCd = 0.3; p.launchT = 0.15;
       ev.push({ t: 'jump' });
     }
-    if (grounded && !p.crashT && !(p.launchT > 0)) vn = Math.min(vn, 0) - Math.max(0, gap) * 8;
-    let tx = v.x - vn * nX, ty = v.y - vn * nY, tz = v.z - vn * nZ;
+    let tx = v.x - vn0 * nX, ty = v.y - vn0 * nY, tz = v.z - vn0 * nZ;
     let sp = Math.hypot(tx, ty, tz);
 
     // ----- Yön: kayak kenarıyla oyuk dönüş; yavaşken ayakla çevirme -----
@@ -501,6 +516,8 @@ export class PhysWorld {
     const t = body.translation();
     let v = body.linvel();
     p.x = t.x; p.z = t.z; p.y = t.y;
+    // yere yapışıkken görüntü yüksekliği tam zeminde (adım içi küçük titreşim görünmesin)
+    if (p.glued && L.active) { const g = this.track.heightAt(t.x, t.z) + FX.R; if (t.y - g < FX.absorb) p.y = g; }
     if (!L.active) { p.vx = p.vz = p.speed = 0; this._track(p); return; }
     const pre = L.pre;
     const crashed = p.crashT > 0;
