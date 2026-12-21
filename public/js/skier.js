@@ -305,7 +305,7 @@ export function createRealSkier(asset, color, look = null) {
   }
 
   // yarış göğüslüğü: önde ve arkada numara (yarış kayakçısı görünümü)
-  if (bones.Spine2) {
+  if (bones.Spine2 && !baked) {
     const num = 10 + Math.floor(Math.random() * 89);
     const bc = document.createElement('canvas'); bc.width = 256; bc.height = 192;
     const x = bc.getContext('2d');
