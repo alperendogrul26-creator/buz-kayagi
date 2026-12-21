@@ -26,7 +26,8 @@ export const FX = {
   R: 1.0,           // kayakçı çarpışma yarıçapı
   mass: 80,
   yawResp: 30,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
-  jumpV: 9,         // zıplama: zemine dik hız (m/s) → ~1.1 m yükseklik, ~0.5 sn havada (insan ölçüsünde)
+  jumpV: 9.6,       // zıplama: zemine dik hız (m/s); zıplarken yerçekimi x0.8 → ~1.6 m, ~0.67 sn yumuşak yay
+  jumpGrav: 0.8,
   hiTurnCut: 0.08,  // çok yüksek hızda en dar dönüş bu oranda genişler
   boostGrip: 1.9,   // nitroda kenar tutuşu artar: çok yüksek hızda da direksiyon çalışır
   driftWMin: 0.75,  // driftte en geniş yay (az eğim): hız yönünün dönüş hızı (rad/sn)
@@ -246,6 +247,8 @@ export class PhysWorld {
     else if (gap > FX.absorb) p.glued = false;
     const sink = gap < 0; // yüzeyin altına girdi: kar yüzeyine çıkar (iniş / rampa yüzeyi)
     if (p.glued || sink) { body.setTranslation({ x: t.x, y: t.y - gap, z: t.z }, true); gap = 0; }
+    // zıplama uçuşu biraz daha süzülür; yere değince normal yerçekimi
+    if (p.jumpAir && (p.glued || sink || p.onRamp > 0 || p.crashT > 0)) { p.jumpAir = false; body.setGravityScale(1, true); }
     const grounded = gap < FX.absorb;
     p.air = !grounded;
     this._airTricks(p, inp, ev, dt, t, v, gap, spinning);
@@ -264,6 +267,7 @@ export class PhysWorld {
       p.jumpBuf = 0;
       vn = Math.max(vn, 0) + FX.jumpV;
       p.jumpCd = 0.3; p.launchT = 0.15;
+      p.jumpAir = true; body.setGravityScale(FX.jumpGrav, true);
       ev.push({ t: 'jump' });
     }
     let tx = v.x - vn0 * nX, ty = v.y - vn0 * nY, tz = v.z - vn0 * nZ;

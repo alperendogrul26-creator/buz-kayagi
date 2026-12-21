@@ -359,11 +359,15 @@ export class World {
         const im = new THREE.InstancedMesh(geo, this.rockKindMats[kind], list.length);
         list.forEach((o, k) => {
           q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.1));
-          if (kind === 'spire') sc.set(o.r * 1.0, (o.h || 4) * 1.05, o.r * 1.0);
-          else if (kind === 'slab') sc.set(o.r * 1.15, (o.h || 0.75) * 1.0, o.r * 1.15);
-          else if (kind === 'ice') sc.set(o.r * 1.05, o.r * 1.25, o.r * 1.05);
-          else sc.set(o.r * 1.15, o.r * (0.95 + (k % 4) * 0.1), o.r * 1.15);
-          m4.compose(_v.set(o.x, hAt(o.x, o.z) - (kind === 'slab' ? 0.05 : o.r * 0.2), o.z), q, sc);
+          // görünen yükseklik çarpışma yüksekliğiyle (o.h) aynı: üstünden atlayınca değmiş gibi görünmesin
+          if (!geo.boundingBox) geo.computeBoundingBox();
+          const top = geo.boundingBox.max.y, sink = kind === 'slab' ? 0.05 : 0.15;
+          const sy = ((o.h || 1) + sink) / top;
+          if (kind === 'spire') sc.set(o.r * 1.0, sy, o.r * 1.0);
+          else if (kind === 'slab') sc.set(o.r * 1.15, sy, o.r * 1.15);
+          else if (kind === 'ice') sc.set(o.r * 1.05, sy, o.r * 1.05);
+          else sc.set(o.r * 1.15, sy, o.r * 1.15);
+          m4.compose(_v.set(o.x, hAt(o.x, o.z) - sink, o.z), q, sc);
           im.setMatrixAt(k, m4);
         });
         im.castShadow = true; im.receiveShadow = true;

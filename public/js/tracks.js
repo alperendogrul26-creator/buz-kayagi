@@ -290,12 +290,12 @@ export function buildTrack(map) {
 
   // ----- engeller: ağaçlar ve çeşitli kayalar -----
   // kaya türleri: iri granit (kaza), sivri bazalt kule (kaza), buz bloğu (kaza),
-  // alçak yassı kaya (zıplayarak üstünden geçilebilir)
+  // alçak yassı kaya. Ağaçlar hariç tüm kayaların üstünden zıplayarak geçilebilir.
   const ROCKS = [
-    { kind: 'boulder', p: 0.32, r: [1.5, 2.2], h: 3 },
-    { kind: 'slab', p: 0.34, r: [1.6, 2.1], h: 0.75 },
-    { kind: 'spire', p: 0.17, r: [0.9, 1.2], h: 4 },
-    { kind: 'ice', p: 0.17, r: [1.2, 1.6], h: 2.4 },
+    { kind: 'boulder', p: 0.32, r: [1.4, 1.9], h: 1.2 },
+    { kind: 'slab', p: 0.34, r: [1.6, 2.1], h: 0.6 },
+    { kind: 'spire', p: 0.17, r: [0.8, 1.0], h: 1.45 },
+    { kind: 'ice', p: 0.17, r: [1.1, 1.4], h: 1.05 },
   ];
   const r = rand(seedC(map, 0) * 131 + N);
   const obstacles = [];
@@ -315,7 +315,7 @@ export function buildTrack(map) {
     if (rock) {
       let q = r(), T = ROCKS[0];
       for (const t of ROCKS) { if (q < t.p) { T = t; break; } q -= t.p; }
-      obstacles.push({ x, z, r: T.r[0] + r() * (T.r[1] - T.r[0]), rock: true, kind: T.kind, h: T.h, jumpable: T.kind === 'slab', s: 0.8 + r() * 0.5, rot: r() * 6.28 });
+      obstacles.push({ x, z, r: T.r[0] + r() * (T.r[1] - T.r[0]), rock: true, kind: T.kind, h: T.h, jumpable: true, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
     } else obstacles.push({ x, z, r: 1.1, rock: false, kind: 'tree', h: 7, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
   }
   track.obstacles = obstacles;

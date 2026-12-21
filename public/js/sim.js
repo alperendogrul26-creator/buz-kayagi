@@ -409,7 +409,7 @@ export function botInput(p, track, dt, bot) {
   // önündeki engelden kaç
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
   let avoid = 0, jump = false;
-  const jumpAt = Math.max(6, p.speed * 0.2); // yassı kayaya bu mesafede zıpla
+  const jumpAt = Math.max(5, p.speed * 0.28); // kayaya bu mesafede zıpla (tepe noktası kayanın üstüne gelsin)
   for (let k = 6; k <= 36; k += 10) {
     const qx = p.x + fx * k, qz = p.z + fz * k;
     for (const o of track.obstaclesNear(qx, qz)) {
@@ -418,7 +418,7 @@ export function botInput(p, track, dt, bot) {
       if (fwd < 2 || fwd > 40) continue;
       const side = rx * fz - rz * fx; // + : engel solda (n tarafı)
       if (Math.abs(side) < o.r + 2.4) {
-        if (o.jumpable && (bot.jumper ??= Math.random() < 0.7)) { if (fwd < jumpAt + o.r && fwd > o.r) jump = true; continue; }
+        if (o.jumpable && (bot.jumper ??= Math.random() < 0.75)) { if (fwd < jumpAt + o.r && fwd > o.r) jump = true; continue; }
         avoid = side > 0 ? 1 : -1; // sağa (+) ya da sola kır
       }
     }
