@@ -1292,14 +1292,15 @@ export class World {
       if (grounded) for (let k = 0; k < n; k++) {
         const sd = k % 2 ? 1 : -1, r = Math.random();
         this.emit(st.x - fx3 * 0.95 + sx3 * sd * 0.17, 0.06, st.z - fz3 * 0.95 + sz3 * sd * 0.17, 1, {
-          color: 0xf7fbff, speed: 1.4, up: 1.8 + r * 3.0 + carry * slope, life: 0.5 + r * 0.3, size: 0.32 + r * 0.4, drag: 0.7, spread: 0.12,
-          vx: fx3 * carry + sx3 * sd * (1.2 + r * 3), vz: fz3 * carry + sz3 * sd * (1.2 + r * 3),
+          // yukarı değil, kayak kenarlarından yana ve alçaktan savrulur (egzoz gibi dikine fışkırmasın)
+          color: 0xf7fbff, speed: 0.8, up: 0.35 + r * 0.8 + carry * slope, life: 0.45 + r * 0.3, size: 0.28 + r * 0.32, drag: 0.7, spread: 0.12,
+          vx: fx3 * carry + sx3 * sd * (3 + r * 5), vz: fz3 * carry + sz3 * sd * (3 + r * 5),
         });
       }
       if (grounded && Math.random() < dt * (low ? 4 : 8)) {
         const sd = Math.random() < 0.5 ? 1 : -1;
-        this.emit(st.x - fx3 * 1.6 + sx3 * sd * 0.5, 0.3, st.z - fz3 * 1.6 + sz3 * sd * 0.5, 1, { color: 0xeef4fb, speed: 1, up: 0.9 + st.speed * 0.72 * slope, life: 0.8, size: 0.95, drag: 0.55, spread: 0.5,
-          vx: fx3 * st.speed * 0.72 + sx3 * sd * 2, vz: fz3 * st.speed * 0.72 + sz3 * sd * 2 });
+        this.emit(st.x - fx3 * 1.4 + sx3 * sd * 0.6, 0.12, st.z - fz3 * 1.4 + sz3 * sd * 0.6, 1, { color: 0xeef4fb, speed: 0.6, up: 0.15 + st.speed * 0.72 * slope, life: 0.7, size: 0.8, drag: 0.55, spread: 0.5,
+          vx: fx3 * st.speed * 0.72 + sx3 * sd * 3, vz: fz3 * st.speed * 0.72 + sz3 * sd * 3 });
       }
       this._windSpawn(st, this._h(st.x, st.z), (low ? 18 : 36) * dt);
     }
@@ -1476,13 +1477,13 @@ export class World {
     const ringN = Math.round((low ? 10 : 18) * (0.6 + P * 0.3));
     for (let k = 0; k < ringN; k++) {
       const a = (k / ringN) * Math.PI * 2, sp = 6 + P * 2.5 + Math.random() * 3;
-      this.emit(x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, 1, { color: 0xdde7f3, speed: 1, up: 1 + Math.random() * 1.5 + sl, life: 0.8, size: 0.7 + P * 0.15, drag: 0.35, spread: 0.2, vx: Math.cos(a) * sp + fx * speed * 0.7, vz: Math.sin(a) * sp + fz * speed * 0.7 });
+      this.emit(x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, 1, { color: 0xdde7f3, speed: 1, up: 0.3 + Math.random() * 0.6 + sl, life: 0.8, size: 0.7 + P * 0.15, drag: 0.35, spread: 0.2, vx: Math.cos(a) * sp + fx * speed * 0.7, vz: Math.sin(a) * sp + fz * speed * 0.7 });
     }
     const backN = Math.round((low ? 10 : 20) * (0.5 + P * 0.35));
     for (let k = 0; k < backN; k++) {
       const r = Math.random(), sd = Math.random() - 0.5;
-      this.emit(x - fx * 0.8, 0.15, z - fz * 0.8, 1, { color: 0xe4ecf6, speed: 2.5, up: 2 + r * (3 + P * 1.5) + sl, life: 0.6 + r * 0.4, size: 0.6 + r * 0.6, drag: 0.4, spread: 0.4,
-        vx: fx * (speed * 0.8 - (4 + P * 3) * (0.5 + r)) + fz * sd * 9, vz: fz * (speed * 0.8 - (4 + P * 3) * (0.5 + r)) - fx * sd * 9 });
+      this.emit(x - fx * 0.8, 0.1, z - fz * 0.8, 1, { color: 0xe4ecf6, speed: 1.5, up: 0.4 + r * (0.6 + P * 0.25) + sl, life: 0.6 + r * 0.4, size: 0.6 + r * 0.6, drag: 0.4, spread: 0.4,
+        vx: fx * (speed * 0.8 - (2 + P * 1.5) * (0.5 + r)) + fz * sd * (10 + P * 3), vz: fz * (speed * 0.8 - (2 + P * 1.5) * (0.5 + r)) - fx * sd * (10 + P * 3) });
     }
     // hava şok dalgası: beyaz, saydam, hareket yönüne dik genişleyen halka (renkli parlama değil)
     for (let n = 0; n < (P >= 3 ? 2 : 1); n++) {
