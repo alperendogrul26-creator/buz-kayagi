@@ -57,6 +57,10 @@ function skiWear(kind, color, style = 'puffer', accent = '#ebebeb') {
   const m = new THREE.MeshStandardMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? (st === 2 ? 0.35 : 0.62) : 0.78, metalness: 0 });
   const team = new THREE.Color(color);
   m.onBeforeCompile = (sh) => {
+    // kumaş kenar ışığı: arkadan/yandan gelen gök ışığı siluette yumuşak parlar (kadife/naylon hissi)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+        totalEmissiveRadiance += vec3(0.62, 0.74, 0.95) * pow(fr, 3.0) * ${jacket ? '0.22' : '0.12'}; }`);
     sh.uniforms.uTeam = { value: team };
     sh.uniforms.uAccent = { value: new THREE.Color(accent) };
     sh.uniforms.uStyle = { value: st };
