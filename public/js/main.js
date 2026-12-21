@@ -1106,9 +1106,24 @@ function frame(now) {
   }
   race.acc += dt;
   let steps = 0;
-  while (race.acc >= FIXED && steps < 5) { simStep(FIXED, now); race.acc -= FIXED; steps++; }
+  while (race.acc >= FIXED && steps < 5) {
+    // bir önceki fizik adımının durumu: ekran yenileme hızı (120 Hz ProMotion) fizikten (60 Hz)
+    // farklı olunca konumu iki adım arasında yumuşatmak için
+    for (const e of race.entries.values()) if (e.local) { const s = e.st; (e.prev ||= {}); e.prev.x = s.x; e.prev.z = s.z; e.prev.y = s.y; e.prev.heading = s.heading; e.prev.vdir = s.vdir; }
+    simStep(FIXED, now); race.acc -= FIXED; steps++;
+    if (!race) return;
+  }
   if (steps === 5) race.acc = 0;
   if (!race) return;
+  const alpha = Math.max(0, Math.min(1, race.acc / FIXED));
+  // fizik adımları arasında ara konum (titremesiz kamera ve kayakçı)
+  const lerpA = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * alpha; };
+  const ipos = (e) => {
+    const s = e.st, p = e.prev;
+    if (!p || (p.x - s.x) ** 2 + (p.z - s.z) ** 2 > 100) return { x: s.x, z: s.z, y: s.y, heading: s.heading, vdir: s.vdir };
+    return { x: p.x + (s.x - p.x) * alpha, z: p.z + (s.z - p.z) * alpha, y: s.y != null && p.y != null ? p.y + (s.y - p.y) * alpha : s.y,
+      heading: lerpA(p.heading, s.heading), vdir: lerpA(p.vdir ?? s.vdir, s.vdir) };
+  };
   updateRemotes(dt, now);
   sendStates(now);
 
@@ -1116,10 +1131,10 @@ function frame(now) {
   for (const e of race.entries.values()) {
     let v;
     if (e.local) {
-      const s = e.st;
-      v = { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
+      const s = e.st, ip = ipos(e);
+      v = { x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
         spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0, dl: s.drifting ? driftLevel(s) : 0,
-        y: s.y != null ? s.y - 1 : null, trick: s.trick, trickP: s.trick >= 0 ? s.trickT / TRICKS[s.trick].dur : 0, trickDir: s.trickDir };
+        y: ip.y != null ? ip.y - 1 : null, trick: s.trick, trickP: s.trick >= 0 ? s.trickT / TRICKS[s.trick].dur : 0, trickDir: s.trickDir };
     } else v = e.view;
     world.updateSkier(e.ro.id, v, dt);
     // drift sırasında buz tozu
@@ -1154,8 +1169,8 @@ function frame(now) {
   for (const [id, b] of race.bullets) world.updateBullet(id, b);
   const me = race.entries.get(myId);
   if (me) {
-    const s = me.st;
-    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: s.y != null ? s.y - 1 : null });
+    const s = me.st, ip = me.local ? ipos(me) : s;
+    world.render(dt, { x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;
