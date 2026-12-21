@@ -7,6 +7,7 @@ const E = new THREE.Euler();
 const Q = new THREE.Quaternion();
 const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
+const V3 = new THREE.Vector3();
 
 // Duruş, kemiklerin karakter uzayında hangi yöne bakacağıyla tanımlanır
 // (+Z ileri, +Y yukarı, +X karakterin solu). Böylece farklı modellerde aynı çalışır.
@@ -566,9 +567,9 @@ export function createRealSkier(asset, color, look = null) {
   function setPose(t, lean, twist, push, plant, egg, dyn) {
     for (const k in base) { B[k].quaternion.copy(base[k].q); B[k].position.copy(base[k].p); }
     model.updateMatrixWorld(true);
-    const sp = lerp(0.25, 0.62, t) + egg * 0.45 + dyn.pitch;  // gövde öne eğimi
-    const th = lerp(0.45, 1.05, t) + egg * 0.25 + dyn.comp;  // uyluk öne
-    const sh = lerp(0.3, 0.55, t) + egg * 0.1 + dyn.comp * 0.8; // kaval geriye
+    const sp = lerp(0.42, 0.72, t) + egg * 0.4 + dyn.pitch;  // gövde öne eğimi
+    const th = lerp(0.5, 0.98, t) + egg * 0.25 + dyn.comp;  // uyluk öne
+    const sh = lerp(0.44, 0.74, t) + egg * 0.12 + dyn.comp * 0.8; // bilekler önde: diz ayak ucunun üstünde // kaval geriye
     // virajda iç bacak daha çok bükülür, dizler viraja doğru (açılanma); duruş omuz genişliğinde
     const inL = Math.max(0, -lean), inR = Math.max(0, lean);
     const kx = -lean * 0.32;
@@ -579,8 +580,8 @@ export function createRealSkier(asset, color, look = null) {
     const pL = sk * Math.max(0, sph), pR = sk * Math.max(0, -sph);
     const tL = thL - pL * 0.4 + pR * 0.3, tR = thR - pR * 0.4 + pL * 0.3;
     const hL = shL - pL * 0.35 + pR * 0.3, hR = shR - pR * 0.35 + pL * 0.3;
-    aim(B.LeftUpLeg, B.LeftLeg, D(0.13 + kx + pL * 1.25, -Math.cos(tL), Math.sin(tL)));
-    aim(B.RightUpLeg, B.RightLeg, D(-0.13 + kx - pR * 1.25, -Math.cos(tR), Math.sin(tR)));
+    aim(B.LeftUpLeg, B.LeftLeg, D(0.07 + kx + pL * 1.25, -Math.cos(tL), Math.sin(tL)));
+    aim(B.RightUpLeg, B.RightLeg, D(-0.07 + kx - pR * 1.25, -Math.cos(tR), Math.sin(tR)));
     aim(B.LeftLeg, B.LeftFoot, D(0.02 - kx * 0.6 + pL * 1.1, -Math.cos(hL), -Math.sin(hL)));
     aim(B.RightLeg, B.RightFoot, D(-0.02 - kx * 0.6 - pR * 1.1, -Math.cos(hR), -Math.sin(hR)));
     aim(B.LeftFoot, B.LeftToeBase, D(0, -0.15, 1));
@@ -589,7 +590,7 @@ export function createRealSkier(asset, color, look = null) {
     aim(B.Spine, B.Neck, D(0, Math.cos(sp), Math.sin(sp)));
     turn(B.Spine1, AY, twist);
     turn(B.Spine1, AZ, -lean * 0.55 + (pL - pR) * 0.38 + dyn.sway); // açılanma + ağırlığı taşıyan bacağa aktarma
-    turn(B.Spine1, AY, (pR - pL) * 0.2);
+    turn(B.Spine1, AY, (pR - pL) * 0.2 + lean * 0.28); // karşı dönüş: üst gövde virajın dışına, vadiye bakar
     aim(B.Neck, B.Head, D(0, Math.cos(sp * 0.6), Math.sin(sp * 0.6)));
     aim(B.Head, B.HeadTop_End, D(0, 1, 0.35 - egg * 0.2));
     // kollar: öne ve biraz yana; yumurta duruşunda eller çene önünde
@@ -597,12 +598,12 @@ export function createRealSkier(asset, color, look = null) {
       const L = side > 0 ? 'Left' : 'Right';
       const isPlant = plant * side < 0 ? Math.abs(plant) : 0;  // virajın iç tarafındaki kol öne uzanır (+X sol)
       const ai = side > 0 ? 0 : 1;
-      let up = lerp(-0.75, -0.45, t) + dyn.armUp[ai], fw = lerp(0.55, 0.75, t) + dyn.armFw[ai], out = 0.46 + dyn.armOut[ai];
+      let up = lerp(-1.0, -0.8, t) + dyn.armUp[ai], fw = lerp(0.5, 0.62, t) + dyn.armFw[ai], out = 0.36 + dyn.armOut[ai];
       up += push * 0.95; fw -= push * 0.9;
-      if (egg) { up = lerp(up, -0.1, egg); fw = lerp(fw, 1, egg); out = lerp(out, 0.2, egg); }
+      if (egg) { up = lerp(up, -0.75, egg); fw = lerp(fw, 0.85, egg); out = lerp(out, 0.12, egg); } // yumurta: dirsekler dizlerin önünde
       fw += isPlant * 0.4; up -= isPlant * 0.25;
       aim(B[L + 'Arm'], B[L + 'ForeArm'], D(side * out, up, fw));
-      aim(B[L + 'ForeArm'], B[L + 'Hand'], D(side * lerp(0.15, 0.05, egg), lerp(-0.35, 0.1, egg) + push * 0.3, 1));
+      aim(B[L + 'ForeArm'], B[L + 'Hand'], D(-side * lerp(0.2, 0.35, egg), lerp(-0.05, 0.55, egg) + push * 0.3 + isPlant * 0.1, 1));
     }
     // ayaklar yere bassın: kalçayı indir
     model.updateMatrixWorld(true);
@@ -628,7 +629,12 @@ export function createRealSkier(asset, color, look = null) {
     // batonlar: elden geriye ve yere doğru
     ['LeftHand', 'RightHand'].forEach((k, i) => {
       const h = toLocal(bones[k], V1);
+      const side = i === 0 ? 1 : -1;
+      const pl = st.plant * side < 0 ? Math.abs(st.plant) : 0;
       const tip = inv.set(h.x * 1.25 + (i ? -0.05 : 0.05), 0.02, h.z - 0.75);
+      // yumurtada batonlar koltuk altında geriye yatay; baton dikişte uç öne ve kara
+      tip.lerp(V3.set(h.x * 1.35, h.y + 0.08, h.z - 1.05), Math.min(1, st.egg * 1.15));
+      if (pl > 0) { tip.x = lerp(tip.x, h.x * 1.15, pl); tip.y = lerp(tip.y, 0.02, pl); tip.z = lerp(tip.z, h.z + 0.32, pl); }
       const pole = poles[i];
       pole.position.copy(h);
       const dir = tip.clone().sub(h);
@@ -687,7 +693,7 @@ export function createRealSkier(asset, color, look = null) {
       // viraj yatışı: merkezcil ivmeye göre (gerçek denge açısı), yay ile hafif gecikmeli
       // düz giderken de canlı: kenardan kenara hafif ağırlık aktarma (mikro dönüşler)
       const cruising = !s.drift && !s.boost && !s.crash && speed > 25;
-      const rock = cruising ? Math.sin(time * 3.1 + st.seed) * 0.12 + Math.sin(time * 1.3 + st.seed * 2) * 0.05 : 0;
+      const rock = 0; // sporcu: düz giderken gövde sakin, yalpalama yok
       const leanT = Math.max(-0.75, Math.min(0.75, Math.atan2(-aLeft, 60))) + (s.drift ? s.drift * 0.15 : 0) + rock;
       const wobF = s.wobble ? rnd() * 60 : 0;
       const lean = stepSpring(ph.lean, leanT, wobF, 60, 0.55, dt);
@@ -695,7 +701,7 @@ export function createRealSkier(asset, color, look = null) {
       // tümsek emme: zemin yukarı ivmelenince dizler bükülür, sonra yaylanır; hızla kar titreşimi
       // kar titreşimi: rastgele kare-kare değil, yumuşak gürültü (ekranda titreme yapmasın)
       const sn = (f, p) => Math.sin(time * f + st.seed * p) ;
-      const chatter = (sn(23, 1) * 0.6 + sn(37, 3) * 0.4) * speed * 0.035 * (s.drift ? 2.2 : 1);
+      const chatter = (sn(23, 1) * 0.6 + sn(37, 3) * 0.4) * speed * 0.012 * (s.drift ? 2.5 : 1);
       const comp = stepSpring(ph.comp, 0, aUp * 0.9 + chatter * 9, 110, 0.42, dt);
       dyn.comp = Math.max(-0.12, Math.min(0.55, comp * 0.02));
       if (st.air > 0.02) dyn.comp += st.air * 0.18; // havada toplanmış duruş
@@ -707,9 +713,11 @@ export function createRealSkier(asset, color, look = null) {
         const outside = Math.max(0, side * lean);    // sağa yatınca sol kol dışta
         const A = ph.arms[i];
         const ph2 = i * 1.7;
-        dyn.armOut[i] = stepSpring(A.out, outside * 0.55, aLeft * side * 0.25 + Math.sin(time * 9 + ph2 + st.seed) * speed * 0.08, 35, 0.35, dt);
-        dyn.armUp[i] = stepSpring(A.up, outside * 0.35, -aUp * 0.15 + Math.sin(time * 11 + ph2 * 2 + st.seed) * speed * 0.08, 40, 0.35, dt);
-        dyn.armFw[i] = stepSpring(A.fw, 0, -aFwd * 0.25 + Math.sin(time * 7 + ph2 * 3 + st.seed) * speed * 0.05, 30, 0.4, dt);
+        // sporcu kolları: eller önde ve sakin; yalnızca ivmeye karşı hafif atalet ve dış kolda denge açılması
+        dyn.armOut[i] = stepSpring(A.out, outside * 0.28, aLeft * side * 0.12, 40, 0.7, dt);
+        dyn.armUp[i] = stepSpring(A.up, outside * 0.18, -aUp * 0.06, 45, 0.7, dt);
+        dyn.armFw[i] = stepSpring(A.fw, 0, -aFwd * 0.12, 35, 0.7, dt);
+        void ph2;
         dyn.armOut[i] = Math.max(-0.3, Math.min(0.9, dyn.armOut[i]));
         dyn.armUp[i] = Math.max(-0.4, Math.min(0.8, dyn.armUp[i]));
         dyn.armFw[i] = Math.max(-0.5, Math.min(0.5, dyn.armFw[i]));
@@ -720,22 +728,30 @@ export function createRealSkier(asset, color, look = null) {
         }
       }
       // paten adımı: yavaşken ve hızlanırken V şeklinde iterek hız alır, batonlarla birlikte
-      const skateT = !s.drift && !s.crash && !s.boost && airH < 0.12 && speed > 0.5 && speed < 34 ? Math.min(1, 1.25 - speed / 34) : 0;
+      const skateT = !s.drift && !s.crash && !s.boost && airH < 0.12 && speed > 0.5 && speed < 15 ? Math.min(1, 1.3 - speed / 15) : 0; // paten adımı yalnız kalkışta ve çok yavaşken
       st.skate += (skateT - st.skate) * Math.min(1, dt * (airH > 0.12 ? 14 : 4));
       st.sph += dt * Math.PI * 2 * (1.3 + speed / 40);
       dyn.skate = st.skate; dyn.sph = st.sph;
-      dyn.sway = cruising ? Math.sin(time * 1.7 + st.seed) * 0.09 : 0;
-      // kenar değiştirirken yükü boşaltma: dizler ritimle esner
-      if (cruising) dyn.comp += Math.abs(Math.cos(time * 3.1 + st.seed)) * 0.12 - 0.05;
-      dyn.pitch += cruising ? Math.sin(time * 2.4 + st.seed) * 0.03 : 0;
+      dyn.sway = 0;
+      // kenar değişimi: yatış yön değiştirirken dizler esneyip yükü boşaltır (gerçek ritim, sahte salınım değil)
+      const lv = (lean - (st.leanPrev ?? lean)) / dt; st.leanPrev = lean;
+      st.xfer = (st.xfer || 0) + (Math.min(0.2, Math.abs(lv) * 0.07) - (st.xfer || 0)) * Math.min(1, dt * 8);
+      dyn.comp += st.xfer;
       const pushT = st.skate > 0.05 ? Math.sin(st.sph * 2 + Math.PI / 2) * 0.65 * st.skate : 0;
       st.push += (pushT - st.push) * Math.min(1, dt * 12);
-      const eggT = s.boost || inTrick ? 1 : 0;
-      st.egg += (eggT - st.egg) * k;
+      // düzlükte hızlıyken yarışçı gibi yarım yumurta duruşu; nitroda ve taklada tam
+      const straight = 1 - Math.min(1, Math.max(0, (Math.abs(lean) - 0.12) / 0.25));
+      const fastF = Math.min(1, Math.max(0, (speed - 30) / 18));
+      const eggT = s.boost || inTrick ? 1 : (!s.drift && !s.crash && airH < 0.12 && st.skate < 0.1 ? straight * fastF * 0.7 : 0);
+      st.egg += (eggT - st.egg) * Math.min(1, dt * (eggT > st.egg ? 3.5 : 5));
       // baton: virajda iç batonu dik; düz giderken ritimle sırayla hafifçe kara vur
-      const tap = cruising && Math.abs(lean) < 0.18 ? Math.max(0, Math.sin(time * 2.4 + st.seed) - 0.6) * 2.2 * (Math.sin(time * 1.2 + st.seed) > 0 ? 1 : -1) : 0;
-      const plantT = !s.drift && !s.boost && Math.abs(lean) > 0.18 && speed > 12 ? Math.sign(lean) : tap;
-      st.plant += (plantT - st.plant) * Math.min(1, dt * 5);
+      // baton dikme: yeni virajın başında iç baton kısa bir vuruşla öne dikilir, sonra bırakılır
+      const turnSide = Math.abs(lean) > 0.2 ? Math.sign(lean) : 0;
+      if (turnSide && turnSide !== st.lastTurn && !s.drift && !s.boost && speed > 10 && st.egg < 0.4) { st.plantImp = 1; st.plantSide = turnSide; }
+      if (turnSide) st.lastTurn = turnSide;
+      st.plantImp = (st.plantImp || 0) * Math.exp(-dt * 4.5);
+      const plantT = (st.plantSide || 0) * Math.min(1, st.plantImp * 1.6);
+      st.plant += (plantT - st.plant) * Math.min(1, dt * 14);
       st.lean = lean;
       setPose(st.tuck, lean, st.twist, st.push, st.plant, st.egg, dyn);
       // düşme: tüm vücut yana yatar

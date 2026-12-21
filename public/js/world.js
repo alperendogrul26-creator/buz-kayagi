@@ -1676,7 +1676,7 @@ export class World {
         this.sky.position.copy(this.camera.position);
         if (this.blur) this.blur.enabled = false;
         const sk = this.skiers.get('__preview');
-        if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading + this.prevRot, vdir: p.heading + this.prevRot, speed: 0, steer: 0, drift: 0 }, dt);
+        if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading + this.prevRot, vdir: p.heading + this.prevRot, speed: 0, steer: 0, drift: 0, ...(this.previewState || {}) }, dt);
       }
       focus = null;
     } else if (this._viewOff) { this.camera.clearViewOffset(); this._viewOff = false; }
