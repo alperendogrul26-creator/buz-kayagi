@@ -1124,14 +1124,7 @@ export class World {
       // baton: elden geriye ve aşağı doğru
       add(body, poleGeo, poleMat, sx * 0.5, 0.55, -0.25, 0.86, 0, 0);
     }
-    // boost alevi
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 2.2, 10, 1, true), flameMat);
-    flame.rotation.x = -Math.PI / 2;
-    flame.position.set(0, 0.35, -1.7);
-    flame.visible = false;
-    root.add(flame);
-    root.traverse((o) => { if (o.isMesh && o !== flame) o.castShadow = true; });
+    root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     // kayak izi: iki paralel oluk (her kayak için), uzun ömürlü, kuyrukta solar.
     // Halka tampon (iki kopya): her yeni noktada yalnızca o nokta GPU'ya yazılır, eski iz
     // hiç yeniden hesaplanmaz; solma gölgelendiricide mesafeden hesaplanır.
@@ -1193,7 +1186,7 @@ export class World {
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
     }
-    const sk = { root, pivot, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tUni, TP, th: -1, tn: 0, tlast: null, tds: [], real };
+    const sk = { root, pivot, body, skis, torso, arms, scarf, mats, label, ghost: false, lean: 0, isMe, trail, tUni, TP, th: -1, tn: 0, tlast: null, tds: [], real };
     this.skiers.set(id, sk);
     return sk;
   }
@@ -1286,14 +1279,29 @@ export class World {
     sk.arms[1].rotation.x = 0.9 + push;
     sk.scarf.rotation.y = Math.sin(this.time * 12 + st.x) * 0.25;
     if (sk.real) sk.real.update(st, dt, this.time, y, airH);
-    sk.flame.visible = !!st.boost;
-    if (st.boost) {
-      // boost boyunca arkada kıvılcım izi ve parlayan alev
-      const bc = st.boost === 2 ? 0xffa53a : 0x66d9ff;
-      const bx = Math.sin(st.heading), bz = Math.cos(st.heading);
-      this.emit(st.x - bx * 1.4, 0.7, st.z - bz * 1.4, 2, { color: bc, speed: 2, up: 1.2, life: 0.5, vx: -bx * 10, vz: -bz * 10, spread: 0.6 });
-      sk.flame.scale.set(1.3, 1.1 + Math.random() * 0.7, 1.3);
-      sk.flameMat.color.set(st.boost === 2 ? 0xffa53a : 0x66d9ff);
+    if (st.boost && !st.ghost && camD2 < 3600) {
+      // nitro: araba alevi yerine kayak kuyruklarından yükselen kar püskürmesi (horoz kuyruğu),
+      // arkada asılı kalan toz bulutu ve gövdenin etrafından geriye akan rüzgar çizgileri
+      const fx3 = Math.sin(st.heading), fz3 = Math.cos(st.heading);
+      const sx3 = fz3, sz3 = -fx3;
+      const grounded = airH < 0.15, low = this.quality === 'low';
+      const n = Math.min(5, Math.floor((low ? 30 : 60) * dt + Math.random()));
+      // parçacıklar kayakçının hava akımıyla birlikte sürüklenir (yere göre durağan olsalar kameranın yanından anında geçip görünmezlerdi)
+      const carry = st.speed * 0.82;
+      const slope = this._h(st.x + fx3, st.z + fz3) - this._h(st.x, st.z); // eğim: parçacıklar yamaç boyunca insin
+      if (grounded) for (let k = 0; k < n; k++) {
+        const sd = k % 2 ? 1 : -1, r = Math.random();
+        this.emit(st.x - fx3 * 0.95 + sx3 * sd * 0.17, 0.06, st.z - fz3 * 0.95 + sz3 * sd * 0.17, 1, {
+          color: 0xf7fbff, speed: 1.4, up: 1.8 + r * 3.0 + carry * slope, life: 0.5 + r * 0.3, size: 0.32 + r * 0.4, drag: 0.7, spread: 0.12,
+          vx: fx3 * carry + sx3 * sd * (1.2 + r * 3), vz: fz3 * carry + sz3 * sd * (1.2 + r * 3),
+        });
+      }
+      if (grounded && Math.random() < dt * (low ? 4 : 8)) {
+        const sd = Math.random() < 0.5 ? 1 : -1;
+        this.emit(st.x - fx3 * 1.6 + sx3 * sd * 0.5, 0.3, st.z - fz3 * 1.6 + sz3 * sd * 0.5, 1, { color: 0xeef4fb, speed: 1, up: 0.9 + st.speed * 0.72 * slope, life: 0.8, size: 0.95, drag: 0.55, spread: 0.5,
+          vx: fx3 * st.speed * 0.72 + sx3 * sd * 2, vz: fz3 * st.speed * 0.72 + sz3 * sd * 2 });
+      }
+      this._windSpawn(st, this._h(st.x, st.z), (low ? 18 : 36) * dt);
     }
     if (!!st.ghost !== sk.ghost) {
       sk.ghost = !!st.ghost;
@@ -1455,26 +1463,105 @@ export class World {
     this.emit(x, 1.0, z, 50, { color, speed: 10, up: 7, life: 0.9, spread: 1.2 });
     this.emit(x, 0.4, z, 30, { color: 0xffffff, speed: 6, up: 3, life: 0.6, spread: 1 });
   }
-  // boost başlarken: şok dalgası, geriye fışkıran kıvılcım ve parlama
-  fxBoost(x, z, heading, color) {
+  // nitro / turbo başlarken: kar patlaması (yerde halka halinde savrulan kar), geriye fışkıran kar bulutu,
+  // ince hava şok dalgası ve rüzgar çizgisi patlaması. Güç (1–3) turbo kademesine göre büyür; renk yok, hep kar.
+  fxBoost(x, z, heading, color, power = 2, speed = 35) {
     this._fxInit();
+    void color;
+    const P = Math.max(1, Math.min(3, power || 2));
     const y = this._h(x, z);
-    const col = new THREE.Color(color);
-    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col, side: THREE.DoubleSide };
-    for (let n = 0; n < 2; n++) {
-      const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.ringTex, ...add }));
-      ring.position.set(x, y + 1.0, z);
-      ring.rotation.set(0, heading, 0);
-      const delay = n * 0.12;
-      this._fxAdd(ring, 0.55 + delay, (o, k, dt) => {
-        const kk = Math.max(0, (k * (0.55 + delay) - delay) / 0.55);
-        const s = 0.5 + kk * 7; o.scale.set(s, s, 1); o.material.opacity = kk > 0 ? (1 - kk) * 1.3 : 0;
-        o.position.x -= Math.sin(heading) * dt * 8; o.position.z -= Math.cos(heading) * dt * 8;
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    const low = this.quality === 'low';
+    const sl = (this._h(x + fx, z + fz) - y) * speed * 0.75;
+    const ringN = Math.round((low ? 10 : 18) * (0.6 + P * 0.3));
+    for (let k = 0; k < ringN; k++) {
+      const a = (k / ringN) * Math.PI * 2, sp = 6 + P * 2.5 + Math.random() * 3;
+      this.emit(x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, 1, { color: 0xdde7f3, speed: 1, up: 1 + Math.random() * 1.5 + sl, life: 0.8, size: 0.7 + P * 0.15, drag: 0.35, spread: 0.2, vx: Math.cos(a) * sp + fx * speed * 0.7, vz: Math.sin(a) * sp + fz * speed * 0.7 });
+    }
+    const backN = Math.round((low ? 10 : 20) * (0.5 + P * 0.35));
+    for (let k = 0; k < backN; k++) {
+      const r = Math.random(), sd = Math.random() - 0.5;
+      this.emit(x - fx * 0.8, 0.15, z - fz * 0.8, 1, { color: 0xe4ecf6, speed: 2.5, up: 2 + r * (3 + P * 1.5) + sl, life: 0.6 + r * 0.4, size: 0.6 + r * 0.6, drag: 0.4, spread: 0.4,
+        vx: fx * (speed * 0.8 - (4 + P * 3) * (0.5 + r)) + fz * sd * 9, vz: fz * (speed * 0.8 - (4 + P * 3) * (0.5 + r)) - fx * sd * 9 });
+    }
+    // hava şok dalgası: beyaz, saydam, hareket yönüne dik genişleyen halka (renkli parlama değil)
+    for (let n = 0; n < (P >= 3 ? 2 : 1); n++) {
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.ringTex, transparent: true, depthWrite: false, color: 0xffffff, side: THREE.DoubleSide, opacity: 0 }));
+      ring.position.set(x, y + 1.0, z); ring.rotation.set(0, heading, 0);
+      const delay = n * 0.1;
+      this._fxAdd(ring, 0.5 + delay, (o, k, dt) => {
+        const kk = Math.max(0, (k * (0.5 + delay) - delay) / 0.5);
+        const sc = 1 + kk * (4 + P * 1.5); o.scale.set(sc, sc * 0.8, 1); o.material.opacity = kk > 0 ? (1 - kk) * (0.22 + P * 0.06) : 0;
+        o.position.x += fx * dt * speed * 0.75; o.position.z += fz * dt * speed * 0.75;
       });
     }
-    const fx = Math.sin(heading), fz = Math.cos(heading);
-    this.emit(x - fx, 0.8, z - fz, 60, { color, speed: 6, up: 2.5, life: 0.8, vx: -fx * 16, vz: -fz * 16, spread: 0.8 });
-    this.emit(x, 0.5, z, 25, { color: 0xffffff, speed: 8, up: 2, life: 0.5 });
+    this._windSpawn({ x, z, heading, speed }, y, 10 + P * 6, 1.4);
+  }
+
+  // ---- rüzgar çizgileri: hareket yönünde uzayan ince, saydam beyaz şeritler (kameraya dönük) ----
+  _initWind() {
+    const N = 96;
+    const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0.5, 0, 0);
+    const aA = new THREE.InstancedBufferAttribute(new Float32Array(N), 1);
+    geo.setAttribute('aA', aA);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      vertexShader: `attribute float aA; varying float vA; varying vec2 vUv;
+        void main(){ vA = aA; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying float vA; varying vec2 vUv;
+        void main(){ float along = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.75, vUv.x);
+          float across = pow(1.0 - abs(vUv.y - 0.5) * 2.0, 1.6);
+          float a = along * across * vA; if (a < 0.004) discard;
+          // karın üstünde de seçilsin: ortası serin mavi-gri, kenarları beyaz (havanın sıkışması gibi)
+          gl_FragColor = vec4(mix(vec3(1.0), vec3(0.62, 0.72, 0.86), across * 0.8), a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, N);
+    mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < N; i++) mesh.setMatrixAt(i, zero);
+    this.scene.add(mesh);
+    this.wind = { mesh, aA, N, next: 0, items: Array.from({ length: N }, () => ({ t: 1, life: 1, p: new THREE.Vector3(), d: new THREE.Vector3(), vel: new THREE.Vector3(), len: 1, w: 0.04, a: 0.5 })) };
+  }
+  _windSpawn(st, gy, count, spreadK = 1) {
+    if (!this.wind) this._initWind();
+    const W = this.wind;
+    let n = Math.floor(count + Math.random());
+    const fx = Math.sin(st.heading), fz = Math.cos(st.heading), spd = st.speed || 30;
+    const slope = this._h(st.x + fx, st.z + fz) - this._h(st.x, st.z);
+    while (n-- > 0) {
+      const it = W.items[W.next]; W.next = (W.next + 1) % W.N;
+      const ang = (Math.random() - 0.5) * Math.PI * 1.3, r = (0.55 + Math.random() * 1.2) * spreadK;
+      const sx = fz * Math.sin(ang) * r, sz = -fx * Math.sin(ang) * r;
+      const ahead = -0.5 + Math.random() * 3.5;
+      it.p.set(st.x + sx + fx * ahead, gy + 0.35 + (Math.cos(ang) * 0.5 + 0.5) * 1.7 * r, st.z + sz + fz * ahead);
+      it.d.set(-fx + (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.05, -fz + (Math.random() - 0.5) * 0.08).normalize();
+      it.vel.set(fx, slope, fz).multiplyScalar(spd * (0.72 + Math.random() * 0.12)); // rüzgar kayakçıyla akar, yavaşça geride kalır
+      it.len = 1.0 + spd * 0.035 + Math.random() * 0.8; it.w = 0.03 + Math.random() * 0.035;
+      it.life = 0.3 + Math.random() * 0.25; it.t = 0; it.a = 0.5 + Math.random() * 0.35;
+    }
+  }
+  _stepWind(dt) {
+    const W = this.wind; if (!W) return;
+    const m = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
+    const cp = this.camera.position;
+    let any = false;
+    for (let i = 0; i < W.N; i++) {
+      const it = W.items[i];
+      if (it.t >= it.life) { if (W.aA.array[i] !== 0) { W.aA.array[i] = 0; m.makeScale(0, 0, 0); W.mesh.setMatrixAt(i, m); any = true; } continue; }
+      it.t += dt; any = true;
+      const k = Math.min(1, it.t / it.life);
+      it.p.addScaledVector(it.vel, dt);
+      Z.subVectors(cp, it.p).normalize();
+      Y.crossVectors(it.d, Z).normalize();
+      Z.crossVectors(it.d, Y);
+      X.copy(it.d).multiplyScalar(it.len * (0.6 + 0.4 * k));
+      m.makeBasis(X, Y.multiplyScalar(it.w), Z); m.setPosition(it.p);
+      W.mesh.setMatrixAt(i, m);
+      W.aA.array[i] = Math.sin(Math.PI * k) * it.a;
+    }
+    if (any) { W.mesh.instanceMatrix.needsUpdate = true; W.aA.needsUpdate = true; }
   }
 
   burst(x, z, color = 0xffffff, n = 30) {
@@ -1766,6 +1853,7 @@ export class World {
       if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 2));
     }
     this._stepParticles(dt);
+    this._stepWind(dt);
     this._stepSnow(dt);
     this._stepFx(dt);
     if (this.coinT) this.coinT.value = this.time;

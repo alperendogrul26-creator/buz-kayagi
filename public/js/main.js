@@ -528,7 +528,7 @@ socket.on('hit', (h) => {
 socket.on('fx', (f) => {
   if (!race) return;
   if (f.k === 'pickup') world.fxPickup(f.x, f.z, f.c);
-  else if (f.k === 'boost') world.fxBoost(f.x, f.z, f.h || 0, f.c);
+  else if (f.k === 'boost') world.fxBoost(f.x, f.z, f.h || 0, f.c, f.p || 2, f.s || 35);
   else world.burst(f.x, f.z, f.c || 0xffffff, f.n || 20);
 });
 socket.on('finishList', (l) => { if (race) race.finishList = l; });
@@ -720,8 +720,8 @@ function handleEvents(e, ev) {
         break;
       case 'turbo': {
         const c = TURBO_COLORS[v.level];
-        world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
-        socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
+        world.fxBoost(e.st.x, e.st.z, e.st.heading, c, v.level, e.st.speed);
+        socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c, p: v.level, s: e.st.speed });
         if (me) {
           race.turbos++;
           toast((race.perfect ? 'MÜKEMMEL DRİFT · ' : '') + ['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
@@ -754,8 +754,9 @@ function handleEvents(e, ev) {
       default:
         if (v.t === 'boost' || v.t === 'itemBoost' || v.t === 'ghost') {
           const c = v.t === 'boost' ? 0x5fd8ff : v.t === 'itemBoost' ? 0xffa53a : 0xb9f0ff;
-          world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
-          socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
+          const pw = v.t === 'itemBoost' ? 3 : v.t === 'boost' ? 2.5 : 1;
+          world.fxBoost(e.st.x, e.st.z, e.st.heading, c, pw, e.st.speed);
+          socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c, p: pw, s: e.st.speed });
           if (me) world.shake(0.35);
         }
         if (!me) break;
@@ -942,7 +943,8 @@ function updateHud(dt, now) {
   const sl = $('speedLines');
   const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
   sl.style.opacity = lines.toFixed(2);
-  if (lines > 0.01) sl.style.transform = `rotate(${(Math.random() * 6).toFixed(1)}deg) scale(${(1 + Math.random() * 0.04).toFixed(3)})`;
+  // rüzgar çizgileri yavaşça akar (kare-kare rastgele titreme yerine)
+  if (lines > 0.01) { const tt = performance.now() / 1000; sl.style.transform = `rotate(${(Math.sin(tt * 1.7) * 2.5).toFixed(2)}deg) scale(${(1.02 + Math.sin(tt * 9) * 0.015).toFixed(3)})`; }
   // geri sayım
   const left = race.startAt - now;
   const cd = $('countdown');

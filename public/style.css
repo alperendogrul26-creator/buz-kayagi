@@ -111,7 +111,7 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
 #speedo { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 124px); right: max(14px, env(safe-area-inset-right)); width: 112px; text-align: center; font-style: italic; font-weight: 900; text-shadow: 0 2px 8px rgba(0,0,0,.7); pointer-events: none; }
 #speedo #spdNum { font-size: 34px; line-height: 1; display: block; }
 #speedo small { font-size: 12px; letter-spacing: 1px; opacity: .85; }
-#speedo.boost #spdNum { color: #7fe3ff; }
+#speedo.boost #spdNum { color: #ffffff; text-shadow: 0 0 12px rgba(220,240,255,.9), 0 2px 8px rgba(0,0,0,.7); }
 #speedLines { position: absolute; inset: -20%; pointer-events: none; opacity: 0;
   background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255,255,255,0) 0deg 3.1deg, rgba(255,255,255,.55) 3.3deg 3.6deg, rgba(255,255,255,0) 3.8deg 6.9deg);
   -webkit-mask-image: radial-gradient(circle at 50% 45%, transparent 28%, #000 62%);
