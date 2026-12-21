@@ -90,7 +90,60 @@ export const MAPS = [
   },
 ];
 
-export function getMap(id) { return MAPS.find((m) => m.id === id) || MAPS[0]; }
+// Kurgusal haritalar: (uzunluk m, dönüş derece) parçalarından rota
+function pathFrom(segs, step = 30) {
+  const pts = [[0, 0]];
+  let a = 0, x = 0, z = 0;
+  for (const [len, turn] of segs) {
+    const n = Math.max(1, Math.round(len / step));
+    for (let i = 0; i < n; i++) {
+      a += (turn * Math.PI / 180) / n;
+      x += Math.sin(a) * (len / n); z += Math.cos(a) * (len / n);
+      pts.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+    }
+  }
+  return pts;
+}
+MAPS.push(
+  {
+    id: 'park',
+    name: 'Kar Parkı · Freestyle',
+    resort: 'Kar Parkı', difficulty: 'blue', pisteNo: 'FP', liftSide: 1, liftColor: 0xff3d6e,
+    desc: 'Geniş ve rampalarla dolu serbest stil parkı: takla ve altın cenneti.',
+    half: 26, slope: 0.22, obstacles: 0.2, ramps: 5, bigRamps: 0.6, coinGap: 40, rampCurv: 0.03,
+    pts: chaikin(pathFrom([[260, 0], [300, 25], [280, -40], [320, 30], [300, -20], [340, 35], [300, -30], [280, 10]]), 3),
+    theme: { skyTop: 0x2a86ff, sky: 0xbfe2ff, fog: 0xe2f1ff, mountains: 0x8aa8c6, forest: 0.6 },
+  },
+  {
+    id: 'kanyon',
+    name: 'Gün Batımı Kanyonu',
+    resort: 'Kanyon', difficulty: 'black', pisteNo: 'GK', liftSide: -1, liftColor: 0xff7a1a,
+    desc: 'Dar ve dik kanyon: zikzak virajlar, sivri kayalar, gün batımı.',
+    half: 15, slope: 0.31, obstacles: 0.7, ramps: 1.5, rockShare: 0.7,
+    pts: chaikin(pathFrom([[180, 0], [70, 95], [120, 0], [70, -100], [110, 0], [65, 105], [120, 0], [70, -95], [150, 0], [60, 80], [100, 0], [70, -90], [160, 0], [65, 85], [130, 0], [70, -90], [140, 0], [60, 70], [220, 0]], 15), 3),
+    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d5f6a, forest: 0.5 },
+  },
+  {
+    id: 'firtina',
+    name: 'Tipi Vadisi',
+    resort: 'Tipi Vadisi', difficulty: 'red', pisteNo: 'TV', liftSide: 1, liftColor: 0x00b8c4,
+    desc: 'Uzun kavisli vadi: buz blokları, rampalar ve bol altın.',
+    half: 20, slope: 0.27, obstacles: 0.55, ramps: 2.5, coinGap: 45,
+    pts: chaikin(pathFrom([[250, 0], [140, -60], [200, 0], [140, 65], [220, 0], [150, -70], [180, 0], [150, 60], [240, 0], [130, -75], [200, 0], [140, 70], [260, 0]], 20), 3),
+    theme: { skyTop: 0x1d4f7a, sky: 0x9fc4dc, fog: 0xd0e2ee, mountains: 0x5a7590, forest: 1.4 },
+  },
+);
+
+// Tek oyunculu bölümler için harita türevleri ("kartal@L3" gibi): aynı rota, farklı ayarlar
+const VARIANTS = new Map();
+export function registerVariant(key, baseId, over) {
+  const base = MAPS.find((m) => m.id === baseId) || MAPS[0];
+  VARIANTS.set(key, { ...base, ...over, seed: key });
+  return key;
+}
+export function getMap(id) { return VARIANTS.get(id) || MAPS.find((m) => m.id === id) || MAPS[0]; }
+function hashStr(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }
+function seedC(map, k) { return map.seed ? (hashStr(map.seed + k) % 997) + 1 : map.id.charCodeAt(k); }
 
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -162,20 +215,21 @@ export function buildTrack(map) {
   };
 
   // ----- güçler: rotanın rastgele yerlerinde tek tek; her birinin türü belli -----
-  const ri = rand(map.id.charCodeAt(1) * 977 + N);
-  const TYPES = ['speed', 'ghost', 'bullet'];
+  const ri = rand(seedC(map, 1) * 977 + N);
+  const TYPES = map.items || ['speed', 'ghost', 'bullet'];
   const boxes = [];
-  for (let dd = 140; dd < d - 140; dd += 70 + ri() * 60) {
+  const bg = map.boxGap || 70;
+  for (let dd = 140; dd < d - 140; dd += bg + ri() * bg * 0.85) {
     const s = samples[Math.min(N - 1, Math.round(dd / STEP))];
     const lat = (ri() * 2 - 1) * (map.half - 5);
-    boxes.push({ i: boxes.length, x: s.x + s.nx * lat, z: s.z + s.nz * lat, d: s.d, type: TYPES[boxes.length % 3], active: true });
+    boxes.push({ i: boxes.length, x: s.x + s.nx * lat, z: s.z + s.nz * lat, d: s.d, type: TYPES[boxes.length % TYPES.length], active: true });
   }
   // türleri karıştır
   for (let k = boxes.length - 1; k > 0; k--) { const j = Math.floor(ri() * (k + 1)); const t = boxes[k].type; boxes[k].type = boxes[j].type; boxes[j].type = t; }
   track.boxes = boxes;
 
   // ----- karlı rampalar: düz ve iniş alanı açık yerlerde -----
-  const rr = rand(map.id.charCodeAt(2) * 613 + N * 7);
+  const rr = rand(seedC(map, 2) * 613 + N * 7);
   const ramps = [];
   const perKm = map.ramps ?? 1.8;
   if (perKm > 0) {
@@ -243,7 +297,7 @@ export function buildTrack(map) {
     { kind: 'spire', p: 0.17, r: [0.9, 1.2], h: 4 },
     { kind: 'ice', p: 0.17, r: [1.2, 1.6], h: 2.4 },
   ];
-  const r = rand(map.id.charCodeAt(0) * 131 + N);
+  const r = rand(seedC(map, 0) * 131 + N);
   const obstacles = [];
   const want = Math.round((track.finishD - 120) / 26 * map.obstacles);
   const nearRampZone = (dd, lat) => ramps.some((rp) => dd > rp.d - rp.len - 25 && dd < rp.d + 120 && Math.abs(lat - rp.lat) < rp.w / 2 + 9);
@@ -292,7 +346,7 @@ export function buildTrack(map) {
   // ----- altınlar: yolda sıra sıra, rampalardan sonra havada yay şeklinde -----
   const coins = [];
   if (map.coins !== false) {
-    const rc = rand(map.id.charCodeAt(1) * 389 + N * 3);
+    const rc = rand(seedC(map, 1) * 389 + N * 3);
     const clear = (x, z) => !obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 2.2) ** 2) && !track.rampNear(x, z, 1.5);
     const every = map.coinGap ?? 55;
     for (let dd = 90; dd < track.finishD - 40; dd += every * (0.7 + rc() * 0.6)) {

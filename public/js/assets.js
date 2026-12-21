@@ -22,6 +22,9 @@ export const SKIES = {
   zirve: 'kiara_8_sunset',
   yilan: 'snow_field_puresky',
   buzul: 'snowy_field',
+  park: 'snow_field_puresky',
+  kanyon: 'kiara_8_sunset',
+  firtina: 'snowy_hillside',
 };
 
 // ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)

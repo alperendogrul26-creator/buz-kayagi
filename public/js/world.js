@@ -961,7 +961,7 @@ export class World {
   }
 
   // ---------------- Kayakçılar ----------------
-  addSkier(id, color, name, isMe) {
+  addSkier(id, color, name, isMe, look = null) {
     this.removeSkier(id);
     const root = new THREE.Group();
     // hareket (takla) ekseni: gövdenin ağırlık merkezi civarı
@@ -1078,7 +1078,7 @@ export class World {
     // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
     let real = null;
     if (this.assets.skier) {
-      real = createRealSkier(this.assets.skier, color);
+      real = createRealSkier(this.assets.skier, color, look);
       real.group.scale.setScalar(1.3); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
@@ -1087,6 +1087,15 @@ export class World {
     const sk = { root, pivot, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP, real };
     this.skiers.set(id, sk);
     return sk;
+  }
+
+  // mağaza için kayakçı önizlemesi (görünüm değişince yeniden kurulur)
+  setPreview(look, color) {
+    if (!this.track) return;
+    if (!look) { this.removeSkier('__preview'); this.previewAt = null; return; }
+    const s = this.track.samples[Math.min(this.track.N - 1, 30)];
+    this.previewAt = { x: s.x + s.nx * 3, z: s.z + s.nz * 3, heading: Math.atan2(s.tx, s.tz) };
+    this.addSkier('__preview', color, '', true, look);
   }
 
   removeSkier(id) {
@@ -1446,6 +1455,28 @@ export class World {
     this.time += dt;
     if (this.resort) this.resort.update(dt, this.time, this.camera.position);
     this._snowGuns(dt);
+    if (focus && focus.preview) {
+      // mağaza önizlemesi: kayakçının etrafında yavaşça dönen yakın kamera
+      const p = this.previewAt;
+      if (p) {
+        const y = this._h(p.x, p.z);
+        this.prevAng = (this.prevAng ?? 0.6) + dt * 0.35;
+        const a = p.heading + this.prevAng, R = focus.zoom || 5.0;
+        // kayakçı ekranın solunda kalsın (sağda mağaza paneli var)
+        const sx = Math.sin(a), sz = Math.cos(a);
+        this.camera.position.set(p.x + sx * R, y + 1.9, p.z + sz * R);
+        const rx = Math.cos(a), rz = -Math.sin(a);
+        this.camera.lookAt(p.x + rx * 1.5, y + 0.95, p.z + rz * 1.5);
+        if (Math.abs(this.camera.fov - 50) > 0.1) { this.camera.fov = 50; this.camera.updateProjectionMatrix(); }
+        this.sun.target.position.set(p.x, y, p.z);
+        this.sun.position.set(p.x + this.sunDir.x * 150, y + this.sunDir.y * 150, p.z + this.sunDir.z * 150);
+        this.sky.position.copy(this.camera.position);
+        if (this.blur) this.blur.enabled = false;
+        const sk = this.skiers.get('__preview');
+        if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading, vdir: p.heading, speed: 0, steer: 0, drift: 0 }, dt);
+      }
+      focus = null;
+    }
     if (focus) {
       const hAt = (x, z) => this._h(x, z);
       if (!this.camInit) { this.camYaw = focus.heading; this.camInit = true; this.camRoll = 0; this.boostS = 0; this.driftS = 0; this.landDip = 0; this.airT = 0; }

@@ -50,20 +50,25 @@ export function prepareSkierAsset(gltf, opts = {}) {
 // Kayak montu / pantolonu: kıyafeti normali boyunca şişirir (kalın, dolgulu görünüm)
 // ve bağlama pozundaki konuma göre desen çizer: koyu omuz ve kol panelleri,
 // göğüste beyaz şerit, dikişli dolgu çizgileri, fermuar; pantolonda diz takviyesi ve yan şerit.
-function skiWear(kind, color) {
+const JACKET_STYLE = { puffer: 0, shell: 1, race: 2, retro: 3, camo: 4 };
+function skiWear(kind, color, style = 'puffer', accent = '#ebebeb') {
   const jacket = kind === 'jacket';
-  const m = new THREE.MeshStandardMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? 0.62 : 0.78, metalness: 0 });
+  const st = JACKET_STYLE[style] ?? 0;
+  const m = new THREE.MeshStandardMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? (st === 2 ? 0.35 : 0.62) : 0.78, metalness: 0 });
   const team = new THREE.Color(color);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTeam = { value: team };
+    sh.uniforms.uAccent = { value: new THREE.Color(accent) };
+    sh.uniforms.uStyle = { value: st };
+    sh.uniforms.uPuff = { value: jacket ? [1, 0.45, 0.3, 0.9, 0.8][st] : 1 };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform float uPuff;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vBind = position;
         float puff = ${jacket ? '0.042 + 0.012 * smoothstep(0.9, 1.3, position.y) * (1.0 - smoothstep(0.22, 0.4, abs(position.x)))' : '0.034'};
-        transformed += normalize(objectNormal) * puff;`);
+        transformed += normalize(objectNormal) * puff * uPuff;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uTeam;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uTeam;\nuniform vec3 uAccent;\nuniform float uStyle;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec3 b = vBind; float ax = abs(b.x);
@@ -76,10 +81,27 @@ function skiWear(kind, color) {
           // göğüs ve kol şeridi
           float stripe = (smoothstep(1.215, 1.225, b.y) - smoothstep(1.265, 1.275, b.y)) * (1.0 - sleeve);
           float armStripe = (smoothstep(0.33, 0.34, ax) - smoothstep(0.36, 0.37, ax));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), max(stripe, armStripe));
-          // dolgu dikişleri
+          diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, max(stripe, armStripe));
+          if (uStyle > 1.5 && uStyle < 2.5) {
+            // yarış tulumu: çapraz geniş renk bandı
+            float d = b.y + b.x * 0.9;
+            float band = smoothstep(1.28, 1.3, d) - smoothstep(1.38, 1.4, d);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, band);
+          } else if (uStyle > 2.5 && uStyle < 3.5) {
+            // retro: alt yarı renk bloğu, ince çizgiler
+            float lo = 1.0 - smoothstep(1.17, 1.18, b.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, lo * (1.0 - sleeve * 0.6));
+            float ln = step(abs(b.y - 1.19), 0.006);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), ln);
+          } else if (uStyle > 3.5) {
+            // kar kamuflajı: lekeler
+            float n = sin(b.x * 41.0 + sin(b.y * 23.0) * 2.0) * sin(b.y * 37.0 + b.z * 29.0) + sin((b.x + b.z) * 17.0 - b.y * 11.0) * 0.6;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, smoothstep(0.1, 0.25, n) * 0.85);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.97), smoothstep(0.55, 0.7, n));
+          }
+          // dolgu dikişleri (ince montta yok)
           float q = abs(fract(b.y * 13.0) - 0.5);
-          diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.02, 0.12, q);
+          if (uStyle < 0.5 || uStyle > 2.5) diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(0.02, 0.12, q);
           // fermuar
           float zip = (1.0 - smoothstep(0.006, 0.011, ax)) * step(0.05, b.z) * step(b.y, 1.58);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), zip);
@@ -99,7 +121,27 @@ function skiWear(kind, color) {
   return m;
 }
 
-export function createRealSkier(asset, color) {
+// Sticker dokusu: zemin rengi üstüne emoji çıkartmalar
+function stickerTex(base, emojis, w, h, spots) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  emojis.slice(0, spots.length).forEach((e, i) => {
+    const [x, y, sz, rot] = spots[i];
+    g.save(); g.translate(x * w, y * h); g.rotate(rot || 0);
+    g.font = `${Math.round(sz * h)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    g.fillText(e, 0, 0); g.restore();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function createRealSkier(asset, color, look = null) {
+  const L = look || {};
+  const pick = (cat) => (L[cat] && L[cat].id) || null;
+  const col = (cat, def) => (L[cat] && L[cat].color) || def;
   const model = skClone(asset.src);
   const bones = {};
   const base = {};
@@ -120,8 +162,8 @@ export function createRealSkier(asset, color) {
     if (human) {
       let m = o.material.clone();
       // kayak kıyafeti: şişme mont ve kalın pantolon (gövde şişirilir, desen gölgelendiricide)
-      if (/Outfit_Top/.test(o.name)) m = skiWear('jacket', color);
-      else if (/Outfit_Bottom/.test(o.name)) m = skiWear('pants', color);
+      if (/Outfit_Top/.test(o.name)) m = skiWear('jacket', col('jacket', color), pick('jacket') || 'puffer', L.jacketAccent || '#ebebeb');
+      else if (/Outfit_Bottom/.test(o.name)) m = skiWear('pants', col('jacket', color));
       o.material = m; mats.push(m);
       if (/Headwear|Hair|Footwear/.test(o.name)) o.visible = false; // kask altında saç yok; botlar ayrı
     } else {
@@ -135,8 +177,14 @@ export function createRealSkier(asset, color) {
   
 
   // kask ve gözlük: kafa kemiğine bağlı (kemik ölçeği 0.01 -> 100 ile metreye çevir)
-  const helmetMat = new THREE.MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.15 });
-  const goggleMat = new THREE.MeshStandardMaterial({ color: 0xffa21f, roughness: 0.05, metalness: 1, emissive: 0x220c00 });
+  const hId = pick('helmet') || 'classic';
+  const hCol = col('helmet', hId === 'carbon' ? '#20242b' : hId === 'gold' ? '#e0b63a' : color);
+  const hSt = (L.stickers && L.stickers.helmet) || [];
+  const helmetMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: hId === 'carbon' ? 0.3 : 0.15, metalness: hId === 'gold' ? 0.85 : 0.15,
+    map: stickerTex(hCol, hSt, 256, 128, [[0.25, 0.42, 0.34, 0], [0.75, 0.42, 0.34, 0], [0.5, 0.3, 0.3, 0]]) });
+  const gId = pick('goggles') || 'std';
+  const LENS = { std: 0xffa21f, blue: 0x2a8cff, purple: 0xa64dff, green: 0x27d07a, big: 0xd9e3ee };
+  const goggleMat = new THREE.MeshStandardMaterial({ color: LENS[gId] ?? 0xffa21f, roughness: 0.05, metalness: 1, emissive: 0x111111 });
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
   const bootMatShared = new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.1 });
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.3, metalness: 0.9 });
@@ -158,11 +206,27 @@ export function createRealSkier(asset, color) {
   goggle.position.set(0, 0.1, 0.012);
   const strap = new THREE.Mesh(new THREE.TorusGeometry(0.127, 0.012, 6, 28), strapMat);
   strap.rotation.x = Math.PI / 2; strap.position.set(0, 0.1, 0); strap.scale.set(1, 1.12, 1);
-  for (const m of [helmet, goggle, strap]) { m.castShadow = true; headGear.add(m); }
+  if (gId === 'big') { goggle.scale.set(1.12, 1.35, 1.14); goggle.position.y = 0.098; }
+  const extra = [];
+  if (hId === 'pro') {
+    // vizör: yüzün önünde renkli yarım kalkan
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 8, Math.PI * 0.5 - 1.15, 2.3, Math.PI * 0.3, Math.PI * 0.3),
+      new THREE.MeshStandardMaterial({ color: LENS[gId] ?? 0xffa21f, roughness: 0.02, metalness: 0.9, transparent: true, opacity: 0.85 }));
+    visor.position.set(0, 0.095, 0.0); visor.scale.set(1.02, 1.05, 1.12); extra.push(visor); mats.push(visor.material);
+  }
+  if (hId === 'ear') {
+    for (const sx of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16), helmetMat);
+      pad.rotation.z = Math.PI / 2; pad.position.set(sx * 0.13, 0.03, -0.01); extra.push(pad);
+    }
+  }
+  for (const m of [helmet, goggle, strap, ...extra]) { m.castShadow = true; headGear.add(m); }
   if (bones.Head) bones.Head.add(headGear);
 
   // eldivenler, yaka ve bot konçları: kemiklere bağlı
-  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.7 });
+  const glId = pick('gloves') || 'basic';
+  const GLOVE = { basic: '#15171c', mitten: '#c23a3a', race: '#f2f2f2', heated: '#ff7a1a' };
+  const gloveMat = new THREE.MeshStandardMaterial({ color: col('gloves', GLOVE[glId] || '#15171c'), roughness: glId === 'race' ? 0.4 : 0.7, emissive: glId === 'heated' ? 0x331000 : 0x000000 });
   const collarMat = new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.8 });
   mats.push(gloveMat, collarMat);
   const boneLen = (a, b) => { const p1 = new THREE.Vector3(), p2 = new THREE.Vector3(); a.getWorldPosition(p1); b.getWorldPosition(p2); return p1.distanceTo(p2); };
@@ -181,7 +245,7 @@ export function createRealSkier(asset, color) {
     cuff.position.y = -0.01;
     const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.04, 3, 6), gloveMat);
     thumb.position.set(L === 'Left' ? 0.045 : -0.045, 0.06, 0.02); thumb.rotation.z = L === 'Left' ? -0.6 : 0.6;
-    glove.add(palm, cuff, thumb);
+    if (glId === 'mitten') { palm.scale.set(1.3, 1.15, 0.9); glove.add(palm, cuff); } else glove.add(palm, cuff, thumb);
     attach(bones[L + 'Hand'], glove);
     // bot konçu: kaval kemiğinin alt kısmını saran sert kayak botu
     if (bones[L + 'Leg'] && bones[L + 'Foot']) {
@@ -203,12 +267,17 @@ export function createRealSkier(asset, color) {
   }
 
   // kayaklar ve batonlar (her karede ayak ve el konumuna göre yerleştirilir)
-  const skiMat = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.22, metalness: 0.3 });
-  const skiTopMat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.2 });
+  const sId = pick('skis') || 'allm';
+  const SKI = { allm: '#101318', race: '#e63946', twin: '#1fd1b2', powder: '#f4a100', neon: '#b6ff3b' };
+  const skiCol = col('skis', SKI[sId] || '#101318');
+  const sSt = (L.stickers && L.stickers.skis) || [];
+  const skiMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.3, emissive: sId === 'neon' ? 0x2a4a00 : 0x000000,
+    map: stickerTex(skiCol, sSt, 64, 512, [[0.5, 0.3, 0.1, Math.PI / 2], [0.5, 0.55, 0.1, Math.PI / 2], [0.5, 0.78, 0.1, Math.PI / 2]]) });
+  const skiTopMat = new THREE.MeshStandardMaterial({ color: sId === 'allm' ? color : skiCol, roughness: 0.3, metalness: 0.2 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.25, metalness: 0.85 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.3, metalness: 0.1 });
   mats.push(skiMat, skiTopMat, poleMat, bootMat);
-  const skiGeo = new THREE.BoxGeometry(0.1, 0.03, 1.9);
+  const skiGeo = new THREE.BoxGeometry(sId === 'powder' ? 0.14 : sId === 'race' ? 0.085 : 0.1, 0.03, sId === 'race' ? 2.0 : 1.9);
   const tipGeo = new THREE.BoxGeometry(0.1, 0.03, 0.26); tipGeo.translate(0, 0, 0.13);
   const bootGeo = new THREE.CapsuleGeometry(0.062, 0.2, 4, 10); bootGeo.rotateX(Math.PI / 2); bootGeo.scale(1, 1.25, 1); bootGeo.translate(0, 0.085, 0.03);
   const skis = [];

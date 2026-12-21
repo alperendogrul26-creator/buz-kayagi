@@ -58,7 +58,9 @@ export class Room {
         const name = String((d && d.name) || 'Kayakçı').slice(0, 14);
         let color = String((d && d.color) || '');
         if (!/^#[0-9a-f]{6}$/i.test(color)) color = COLORS[s.players.size % COLORS.length];
-        s.players.set(id, { id, name, color });
+        let look = d && d.look && typeof d.look === 'object' ? d.look : null;
+        try { if (look && JSON.stringify(look).length > 1500) look = null; } catch (e) { look = null; }
+        s.players.set(id, { id, name, color, look });
         this.sendRoom();
         break;
       }

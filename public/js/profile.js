@@ -101,6 +101,7 @@ export function lookOf(p) {
     const id = p.equip[c];
     L[c] = { id, color: p.colors[c + ':' + id] || null };
   }
+  L.jacketAccent = itemOf('jacket', p.equip.jacket).accent || '#ebebeb';
   L.stickers = { helmet: (p.applied.helmet || []).map((s) => STICKERS.find((x) => x.id === s)?.e).filter(Boolean), skis: (p.applied.skis || []).map((s) => STICKERS.find((x) => x.id === s)?.e).filter(Boolean) };
   return L;
 }
@@ -109,4 +110,19 @@ export function lookOf(p) {
 export function placeReward(place, total) {
   if (total <= 1) return 20;
   return [0, 120, 70, 40][place] ?? 15;
+}
+
+// Botlar için rastgele (ama her bot için sabit) görünüm
+export function randomLook(seed) {
+  let h = 0; for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const r = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
+  const L = {};
+  for (const c of Object.keys(SHOP)) {
+    const it = SHOP[c].items[Math.floor(r() * SHOP[c].items.length)];
+    L[c] = { id: it.id, color: r() < 0.4 ? PALETTE[Math.floor(r() * PALETTE.length)] : null };
+  }
+  L.jacketAccent = itemOf('jacket', L.jacket.id).accent || '#ebebeb';
+  const st = () => (r() < 0.5 ? [STICKERS[Math.floor(r() * STICKERS.length)].e] : []);
+  L.stickers = { helmet: st(), skis: st() };
+  return L;
 }

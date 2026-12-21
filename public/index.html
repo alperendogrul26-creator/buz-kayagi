@@ -27,7 +27,12 @@
       <input id="name" maxlength="14" placeholder="Kayakçı" autocomplete="off">
       <label>Rengin</label>
       <div id="colors" class="colors"></div>
-      <button id="hostBtn" class="big">Oda Kur</button>
+      <div class="walletRow">🪙 <b id="menuGold">0</b> altın</div>
+      <div class="row2">
+        <button id="soloBtn" class="big solo">🎯 Tek Oyuncu</button>
+        <button id="shopBtn" class="big shopB">🛒 Mağaza</button>
+      </div>
+      <button id="hostBtn" class="big">Oda Kur (arkadaşlarla)</button>
       <div class="joinRow">
         <input id="code" maxlength="4" placeholder="KOD" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button id="joinBtn" class="big alt">Odaya Katıl</button>
@@ -42,6 +47,9 @@
           <li><b>Telefonu viraja eğip ekrana bas</b> = drift başlar; eğimle sürersin (az eğim geniş, çok eğim dar yay). <b>Telefonu düzleyince</b> drift yumuşakça biter. Drift seni virajın çizgisinde tutar, çitten ve ağaçlardan uzaklaştırır; sert virajları drift ile dönmek en kolayı. Basılı tutup düz gidersen fren. Kontrollü (iyi açılı, hızlı) drift boost'u daha çok doldurur. Drift sürdükçe kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost barını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
           <li style="opacity:.7;font-size:12px">Pist rotaları gerçek pistlerden: © OpenStreetMap katkıcıları (ODbL).</li>
           <li>Ağaçlara ve kayalara hızla çarparsan <b>hızın kesilir</b>. Yol <b>turuncu çitle</b> sınırlı, dışına çıkamazsın. Yerdeki <b>mavi oklar</b> yönü gösterir.</li>
+          <li><b>ZIPLA</b> tuşu: zıplarsın. Sarı oklu <b>yassı kahverengi kayaların</b> üstünden zıplayarak geçebilirsin; gri, sivri ve buz kayalar ise yüksektir, onlardan kaç.</li>
+          <li><b>Karlı rampalardan</b> uçunca kayakçı uçuş süresine göre gerçek bir hareket yapar: telefonu eğik tutarsan dönüş (360, 720, Cork 720, 1080, Double Cork), düz tutarsan takla (Backflip, Frontflip, Misty, Rodeo, Double Backflip). Havadayken <b>TAKLA</b> tuşuna basarak ek hareket yapabilirsin. Hareket bitmeden yere inersen düşersin!</li>
+          <li>Yoldaki <b>altınları</b> topla. Taklalar ve yarış derecesi (1. en çok) de altın kazandırır. Altınlarla <b>Mağaza</b>dan kask, gözlük, eldiven, mont, kayak, renk ve sticker alırsın.</li>
           <li>Bar dolunca sağ alttaki <b>BOOST</b> tuşuna bas.</li>
           <li>Rotadaki güç simgelerinden birini al, sol alttaki tuşla kullan: ⚡ hız, 👻 hayalet (engellerden de geçersin), 🎯 tek mermi: tuşa basılı tut, sağa sola kaydırarak nişan al, bırakınca ateş et.</li>
           <li>Birinin tam arkasında kal: <b>rüzgar koridoru</b> seni hızlandırır.</li>
@@ -94,6 +102,7 @@
       <div id="goldHud">🪙 <span id="goldNum">0</span> <small id="goldRace"></small></div>
     </div>
     <div id="timer">0:00.00</div>
+    <div id="missionHud" class="hidden"></div>
     <button id="menuBtn" class="iconBtn">⚙</button>
     <canvas id="minimap"></canvas>
     <div id="speedo"><span id="spdNum">0</span><small>km/sa</small></div>
@@ -132,11 +141,31 @@
   </div>
 
   <!-- Sonuçlar -->
+  <!-- Mağaza -->
+  <div id="shop" class="screen hidden">
+    <div class="shopPanel">
+      <div class="shopHead"><h2>🛒 Mağaza</h2><div class="wallet">🪙 <b id="shopGold">0</b></div><button id="shopClose" class="ghostBtn">Kapat ✕</button></div>
+      <div id="shopTabs"></div>
+      <div id="shopList"></div>
+      <div id="shopColors"></div>
+    </div>
+  </div>
+
+  <!-- Tek oyuncu: bölümler -->
+  <div id="solo" class="screen hidden">
+    <div class="panel wide">
+      <div class="shopHead"><h2>🎯 Tek Oyuncu</h2><div class="wallet">🪙 <b id="soloGold">0</b></div><button id="soloClose" class="ghostBtn">Geri ✕</button></div>
+      <p class="small">Her bölümün bir görevi var. Görevi tamamlayınca altın kazanırsın ve sonraki bölüm açılır.</p>
+      <div id="levelList"></div>
+    </div>
+  </div>
+
   <div id="results" class="screen hidden">
     <div class="panel">
       <h2>🏁 Sonuçlar</h2>
       <ol id="resultList" class="results"></ol>
       <div id="rewardBox"></div>
+      <div class="row2"><button id="nextLevel" class="big solo hidden">Sonraki bölüm ▶</button><button id="retryLevel" class="big alt hidden">Tekrar dene ↻</button><button id="resShop" class="big shopB">🛒 Mağaza</button></div>
       <button id="backLobby" class="big">Lobiye dön</button>
     </div>
   </div>

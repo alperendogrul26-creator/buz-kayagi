@@ -6,7 +6,9 @@ import { World } from './world.js';
 import { Sfx } from './audio.js';
 import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
-import { loadProfile, saveProfile, placeReward } from './profile.js';
+import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
+import { createShop } from './shop.js';
+import { LEVELS, levelMapId, missionText, missionProgress, evalMission } from './levels.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -23,6 +25,18 @@ const profile = loadProfile();
 const world = new World($('game'));
 loadPhysics(); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
+const shop = createShop({
+  profile, world, getColor: () => settings.color,
+  onChange: () => { updateWallet(); if (joined && socket.id) socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) }); },
+  toast: (m) => { const el = $('connInfo'); flashMsg(m); },
+});
+function updateWallet() { for (const id of ['menuGold', 'shopGold', 'soloGold']) { const el = $(id); if (el) el.textContent = profile.gold; } }
+let flashT = 0;
+function flashMsg(m) {
+  const el = $('tiltWarn');
+  el.textContent = m; el.classList.remove('hidden'); el.style.background = 'rgba(20,60,120,.92)';
+  clearTimeout(flashT); flashT = setTimeout(() => { el.classList.add('hidden'); el.style.background = ''; }, 2200);
+}
 sfx.enabled = settings.sound;
 
 // ---------------- Ağ (telefonlar arası, sunucusuz) ----------------
@@ -65,7 +79,7 @@ renderColors();
 
 function join() {
   joined = true;
-  socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color });
+  socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) });
 }
 
 async function prepare() {
@@ -118,8 +132,13 @@ $('shareBtn').onclick = async () => {
   } catch (e) { /* vazgeçildi */ }
 };
 
+let curScreen = 'menu', shopReturn = 'menu';
 function show(screen) {
-  for (const s of ['menu', 'lobby', 'results', 'settings']) $(s).classList.toggle('hidden', s !== screen);
+  if (screen === 'shop' && curScreen !== 'shop') { shopReturn = curScreen; shop.show(); }
+  if (screen !== 'shop' && shop.open) shop.hide();
+  curScreen = screen;
+  updateWallet();
+  for (const s of ['menu', 'lobby', 'results', 'settings', 'shop', 'solo']) $(s).classList.toggle('hidden', s !== screen);
   $('hud').classList.toggle('hidden', screen !== 'hud' && screen !== 'settings');
 }
 
@@ -397,7 +416,11 @@ $('calibBtn').onclick = async () => {
 bindBtn($('menuBtn'), () => { $('abortBtn').classList.toggle('hidden', !isHost()); show('settings'); });
 $('closeSettings').onclick = () => show(race ? 'hud' : 'lobby');
 $('abortBtn').onclick = () => { socket.emit('abort'); };
-$('backLobby').onclick = () => { show('lobby'); renderLobby(); };
+$('backLobby').onclick = () => { if (soloMode) { leaveSolo(); show('solo'); renderLevels(); } else { show('lobby'); renderLobby(); } };
+$('shopBtn').onclick = () => show('shop');
+$('resShop').onclick = () => show('shop');
+$('shopClose').onclick = () => show(shopReturn === 'shop' ? 'menu' : shopReturn);
+updateWallet();
 
 function checkRotate() {
   const portrait = window.innerHeight > window.innerWidth && 'ontouchstart' in window;
@@ -444,11 +467,15 @@ function startRace(r) {
     if (ro.bot) st.skill = 0.9 + Math.random() * 0.08;
     const e = { ro, local, bot: ro.bot ? {} : null, st, view: null, net: null };
     race.entries.set(ro.id, e);
-    world.addSkier(ro.id, ro.color, ro.name, ro.id === myId);
+    world.addSkier(ro.id, ro.color, ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
   }
   for (const b of track.boxes) world.setBoxActive(b.i, true);
   race.coinTaken = new Uint8Array((track.coins || []).length);
+  race.mission = soloMode ? { ...soloMode.mission, id: soloMode.id, reward: soloMode.reward } : null;
+  race.turbos = 0; race.missionDone = false;
+  $('missionHud').classList.toggle('hidden', !race.mission);
+  if (race.mission) $('missionHud').textContent = '🎯 ' + missionText(race.mission);
   updateGoldHud();
   $('lap').textContent = `BİTİŞE ${Math.round(track.finishD)} m`;
   $('finishNote').innerHTML = '';
@@ -535,6 +562,10 @@ socket.on('results', (r) => {
     `🪙 Toplanan altın: <b>${race.coinGold}</b><br>🤸 Takla ödülü: <b>${race.trickGold}</b> (${race.tricks} hareket)<br>🏅 Derece ödülü: <b>${pr}</b>` +
     (missionGold ? `<br>🎯 Görev ödülü: <b>${missionGold}</b>` : '') + `<br><span style="font-size:18px">Toplam: <b>+${total}</b> · Kasan: <b>${profile.gold}</b></span>`;
   lastMission = mission;
+  const li = soloMode ? LEVELS.indexOf(soloMode) : -1;
+  $('nextLevel').classList.toggle('hidden', !(soloMode && mission && mission.ok && LEVELS[li + 1]));
+  $('retryLevel').classList.toggle('hidden', !soloMode);
+  $('backLobby').textContent = soloMode ? 'Bölümlere dön' : 'Lobiye dön';
   freePhys();
   race = null;
   world.updateAim(false);
@@ -590,7 +621,55 @@ function fmtTime(ms) {
 
 let toastT = 0;
 let lastMission = null;
-function checkMission() { return null; }
+function checkMission(r, place, finished) {
+  const m = r.mission;
+  const me = r.entries.get(myId);
+  const ok = evalMission(m, r, place, finished, me ? me.st.finishTime : null);
+  const first = !(profile.levels[m.id] && profile.levels[m.id].done);
+  return { ok, text: missionText(m), reward: ok ? (first ? m.reward : Math.round(m.reward * 0.25)) : 0, first };
+}
+
+// ---------------- Tek oyuncu ----------------
+let soloMode = null;
+function levelUnlocked(i) { return i === 0 || !!(profile.levels[LEVELS[i - 1].id] && profile.levels[LEVELS[i - 1].id].done); }
+function renderLevels() {
+  updateWallet();
+  const box = $('levelList');
+  box.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const done = profile.levels[lv.id] && profile.levels[lv.id].done;
+    const open = levelUnlocked(i);
+    const b = document.createElement('button');
+    b.className = 'lvl' + (done ? ' done' : '') + (open ? '' : ' locked');
+    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div>`;
+    b.onclick = () => { if (open) startSolo(lv); else flashMsg('Önce önceki bölümü tamamla'); };
+    box.appendChild(b);
+  });
+}
+async function startSolo(lv) {
+  soloMode = lv;
+  await prepare();
+  socket.offline();
+  await new Promise((r) => setTimeout(r, 60));
+  const mapId = levelMapId(lv);
+  socket.emit('config', { mapId, bots: lv.bots });
+  await new Promise((r) => setTimeout(r, 40));
+  const tr = buildTrack(getMap(mapId));
+  socket.emit('start', { boxTypes: tr.boxes.map((b) => b.type) });
+}
+function leaveSolo() {
+  socket.close();
+  soloMode = null; room = null; myId = null; joined = false;
+}
+$('soloBtn').onclick = () => { show('solo'); renderLevels(); };
+$('soloClose').onclick = () => show('menu');
+$('nextLevel').onclick = () => {
+  const i = LEVELS.indexOf(soloMode);
+  const nx = LEVELS[i + 1];
+  leaveSolo();
+  if (nx) startSolo(nx); else { show('solo'); renderLevels(); }
+};
+$('retryLevel').onclick = () => { const lv = soloMode; leaveSolo(); startSolo(lv); };
 function toast(msg, color = '#fff') {
   const el = $('toast');
   el.textContent = msg;
@@ -644,6 +723,7 @@ function handleEvents(e, ev) {
         world.fxBoost(e.st.x, e.st.z, e.st.heading, c);
         socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c });
         if (me) {
+          race.turbos++;
           toast((race.perfect ? 'MÜKEMMEL DRİFT · ' : '') + ['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
           race.perfect = false;
           sfx.play('boost'); world.shake(0.15 + v.level * 0.1);
@@ -850,6 +930,12 @@ function updateHud(dt, now) {
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
   $('spdNum').textContent = kmh;
+  if (race.mission) {
+    const pg = missionProgress(race.mission, race, st);
+    const txt = '🎯 ' + missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : race.mission.type === 'clean' ? (race.crashes ? ' ❌' : ' ✓') : '');
+    if (txt !== race.mhTxt) { race.mhTxt = txt; $('missionHud').textContent = txt; }
+    if (pg && race.mission.type !== 'clean' && pg[0] >= pg[1] && !race.missionDone) { race.missionDone = true; toast('GÖREV TAMAM! Bitişe ulaş', '#7dffb5'); sfx.play('finish'); }
+  }
   const inAir = st.wasAir && st.trick < 0;
   if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpBtn').textContent = inAir ? 'TAKLA' : 'ZIPLA'; }
   $('speedo').classList.toggle('boost', boosting);
@@ -1008,6 +1094,7 @@ function frame(now) {
   if (!race) {
     // menüde arka plan olarak yavaşça dönen kamera
     if (!track) { track = buildTrack(MAPS[1]); world.loadTrack(track); }
+    if (shop.open) { world.render(dt, { preview: true }); return; }
     const s = track.samples[Math.floor((now / 120) % track.N)];
     world.render(dt, { x: s.x, z: s.z, heading: Math.atan2(s.tx, s.tz), vdir: Math.atan2(s.tx, s.tz), speed: 20, boost: 0 });
     return;

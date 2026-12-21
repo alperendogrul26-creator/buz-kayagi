@@ -94,6 +94,14 @@ export class Net {
     if (except !== this.id) queueMicrotask(() => this.fire(e, d));
   }
 
+  // ---------- Tek oyuncu: internetsiz, oda bu telefonda ----------
+  offline() {
+    this.close();
+    this.id = 'solo'; this.isHost = true; this.code = null;
+    this.room = new Room(this.id, (to, e, d) => this.sendTo(to, e, d), (e, d, except) => this.broadcast(e, d, except));
+    this.room.connect(this.id);
+  }
+
   // ---------- Odaya katıl ----------
   join(code) {
     code = String(code || '').trim().toUpperCase();
