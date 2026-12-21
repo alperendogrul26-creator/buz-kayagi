@@ -1095,6 +1095,7 @@ export class World {
     if (!look) { this.removeSkier('__preview'); this.previewAt = null; return; }
     const s = this.track.samples[Math.min(this.track.N - 1, 30)];
     this.previewAt = { x: s.x + s.nx * 3, z: s.z + s.nz * 3, heading: Math.atan2(s.tx, s.tz) };
+    if (!this.skiers.has('__preview')) { this.prevRot = 0; this.prevVel = 0; }
     this.addSkier('__preview', color, '', true, look);
   }
 
@@ -1460,8 +1461,10 @@ export class World {
       const p = this.previewAt;
       if (p) {
         const y = this._h(p.x, p.z);
-        this.prevAng = (this.prevAng ?? 0.6) + dt * 0.35;
-        const a = p.heading + this.prevAng, R = focus.zoom || 5.0;
+        // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
+        this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt;
+        this.prevVel = (this.prevVel || 0) * Math.exp(-dt * 5);
+        const a = p.heading + 0.6, R = focus.zoom || 5.0;
         // kayakçı ekranın solunda kalsın (sağda mağaza paneli var)
         const sx = Math.sin(a), sz = Math.cos(a);
         this.camera.position.set(p.x + sx * R, y + 1.9, p.z + sz * R);
@@ -1473,7 +1476,7 @@ export class World {
         this.sky.position.copy(this.camera.position);
         if (this.blur) this.blur.enabled = false;
         const sk = this.skiers.get('__preview');
-        if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading, vdir: p.heading, speed: 0, steer: 0, drift: 0 }, dt);
+        if (sk) this.updateSkier('__preview', { x: p.x, z: p.z, heading: p.heading + this.prevRot, vdir: p.heading + this.prevRot, speed: 0, steer: 0, drift: 0 }, dt);
       }
       focus = null;
     }

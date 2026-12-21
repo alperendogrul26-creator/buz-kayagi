@@ -117,6 +117,27 @@ export function createShop({ profile, world, getColor, onChange, toast }) {
     colors.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => tryOn({ item: trial.item }); });
   }
 
+  // önizlemedeki kayakçıyı parmakla/fareyle döndür (panelin dışında sürükle)
+  const scr = $('shop');
+  let drag = null;
+  scr.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.shopPanel')) return;
+    drag = { x: e.clientX, t: performance.now() };
+    world.prevVel = 0;
+    scr.setPointerCapture?.(e.pointerId);
+  });
+  scr.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, now = performance.now();
+    const dtm = Math.max(1, now - drag.t);
+    world.prevRot = (world.prevRot || 0) + dx * 0.012;
+    world.prevVel = (dx * 0.012) / (dtm / 1000) * 0.6;
+    drag.x = e.clientX; drag.t = now;
+  });
+  const endDrag = () => { if (drag && performance.now() - drag.t > 80) world.prevVel = 0; drag = null; };
+  scr.addEventListener('pointerup', endDrag);
+  scr.addEventListener('pointercancel', endDrag);
+
   return {
     get open() { return open; },
     show() { open = true; trial = {}; render(); refreshPreview(); },
