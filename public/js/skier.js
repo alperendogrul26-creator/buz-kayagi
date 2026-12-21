@@ -54,7 +54,9 @@ const JACKET_STYLE = { puffer: 0, shell: 1, race: 2, retro: 3, camo: 4 };
 function skiWear(kind, color, style = 'puffer', accent = '#ebebeb') {
   const jacket = kind === 'jacket';
   const st = JACKET_STYLE[style] ?? 0;
-  const m = new THREE.MeshStandardMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? (st === 2 ? 0.35 : 0.62) : 0.78, metalness: 0 });
+  // kumaş: naylon/softshell parlaklığı için 'sheen' (yan bakışta yumuşak ışık)
+  const m = new THREE.MeshPhysicalMaterial({ color: jacket ? color : 0x23272f, roughness: jacket ? (st === 2 ? 0.35 : 0.62) : 0.78, metalness: 0,
+    sheen: jacket ? 0.6 : 0.45, sheenRoughness: 0.55, sheenColor: new THREE.Color(jacket ? 0xffffff : 0x8090a8) });
   const team = new THREE.Color(color);
   m.onBeforeCompile = (sh) => {
     // kumaş kenar ışığı: arkadan/yandan gelen gök ışığı siluette yumuşak parlar (kadife/naylon hissi)
@@ -184,11 +186,13 @@ export function createRealSkier(asset, color, look = null) {
   const hId = pick('helmet') || 'classic';
   const hCol = col('helmet', hId === 'carbon' ? '#20242b' : hId === 'gold' ? '#e0b63a' : color);
   const hSt = (L.stickers && L.stickers.helmet) || [];
-  const helmetMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: hId === 'carbon' ? 0.3 : 0.15, metalness: hId === 'gold' ? 0.85 : 0.15,
+  const helmetMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: hId === 'carbon' ? 0.35 : 0.3, metalness: hId === 'gold' ? 0.85 : 0.05, clearcoat: 1, clearcoatRoughness: 0.08,
     map: stickerTex(hCol, hSt, 256, 128, [[0.25, 0.42, 0.34, 0], [0.75, 0.42, 0.34, 0], [0.5, 0.3, 0.3, 0]]) });
   const gId = pick('goggles') || 'std';
   const LENS = { std: 0xffa21f, blue: 0x2a8cff, purple: 0xa64dff, green: 0x27d07a, big: 0xd9e3ee };
-  const goggleMat = new THREE.MeshStandardMaterial({ color: LENS[gId] ?? 0xffa21f, roughness: 0.05, metalness: 1, emissive: 0x111111 });
+  // aynalı gözlük camı: gökyüzünü yansıtır, açıya göre renk değiştirir (yanardöner kaplama)
+  const goggleMat = new THREE.MeshPhysicalMaterial({ color: LENS[gId] ?? 0xffa21f, roughness: 0.04, metalness: 1, envMapIntensity: 1.6,
+    iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [180, 520], clearcoat: 1, clearcoatRoughness: 0.02 });
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
   const bootMatShared = new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.1 });
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.3, metalness: 0.9 });
@@ -270,37 +274,108 @@ export function createRealSkier(asset, color, look = null) {
     attach(bones.Neck, collar);
   }
 
+  // yarış göğüslüğü: önde ve arkada numara (yarış kayakçısı görünümü)
+  if (bones.Spine2) {
+    const num = 10 + Math.floor(Math.random() * 89);
+    const bc = document.createElement('canvas'); bc.width = 256; bc.height = 192;
+    const x = bc.getContext('2d');
+    x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, 256, 192);
+    x.fillStyle = new THREE.Color(color).getStyle(); x.fillRect(0, 0, 256, 34); x.fillRect(0, 168, 256, 24);
+    x.fillStyle = '#fff'; x.font = 'bold 22px sans-serif'; x.textAlign = 'center'; x.fillText('BUZ KAYAĞI', 128, 25);
+    x.fillStyle = '#14171c'; x.font = 'bold 104px sans-serif'; x.fillText(String(num), 128, 140);
+    const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 4;
+    const bibMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
+    mats.push(bibMat);
+    const bib = new THREE.Group();
+    for (const back of [0, 1]) {
+      // gövdeyi saran kavisli yama (ön ve arka)
+      const geo = new THREE.CylinderGeometry(0.205, 0.195, 0.27, 18, 1, true, -0.66 + (back ? Math.PI : 0), 1.32);
+      const mesh = new THREE.Mesh(geo, bibMat);
+      mesh.scale.set(1.05, 1, back ? 0.95 : 1.18); // önde şişme mont daha kalın
+      mesh.position.y = -0.03;
+      bib.add(mesh);
+    }
+    attach(bones.Spine2, bib);
+  }
+
   // kayaklar ve batonlar (her karede ayak ve el konumuna göre yerleştirilir)
   const sId = pick('skis') || 'allm';
   const SKI = { allm: '#101318', race: '#e63946', twin: '#1fd1b2', powder: '#f4a100', neon: '#b6ff3b' };
   const skiCol = col('skis', SKI[sId] || '#101318');
   const sSt = (L.stickers && L.stickers.skis) || [];
-  const skiMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.3, emissive: sId === 'neon' ? 0x2a4a00 : 0x000000,
-    map: stickerTex(skiCol, sSt, 64, 512, [[0.5, 0.3, 0.1, Math.PI / 2], [0.5, 0.55, 0.1, Math.PI / 2], [0.5, 0.78, 0.1, Math.PI / 2]]) });
+  const skiTex = stickerTex('rgba(0,0,0,0)', sSt, 64, 512, [[0.5, 0.3, 0.1, Math.PI / 2], [0.5, 0.55, 0.1, Math.PI / 2], [0.5, 0.78, 0.1, Math.PI / 2]]);
+  {
+    // üst kaplama grafiği: kenar çizgileri, çapraz şeritler ve uçta renkli bant (etiketlerin altında)
+    const c = skiTex.image, x = c.getContext('2d');
+    const img = x.getImageData(0, 0, c.width, c.height);
+    const tmp = document.createElement('canvas'); tmp.width = c.width; tmp.height = c.height; tmp.getContext('2d').putImageData(img, 0, 0);
+    x.fillStyle = skiCol; x.fillRect(0, 0, c.width, c.height);
+    const acc = new THREE.Color(skiCol).getHSL({}).l > 0.5 ? '#14171c' : '#f2f4f7';
+    x.globalAlpha = 0.85; x.fillStyle = acc;
+    for (let k = 0; k < 5; k++) { x.save(); x.translate(32, 150 + k * 22); x.rotate(-0.5); x.fillRect(-60, -3, 120, 6); x.restore(); }
+    x.fillRect(0, 0, 4, c.height); x.fillRect(c.width - 4, 0, 4, c.height);
+    x.fillStyle = new THREE.Color(color).getStyle(); x.fillRect(0, c.height * 0.9, c.width, c.height * 0.1);
+    x.globalAlpha = 1;
+    x.drawImage(tmp, 0, 0); // yalnızca çıkartma katmanı (saydam zemin) grafiklerin üstüne
+    skiTex.needsUpdate = true;
+  }
+  const skiMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.1, emissive: sId === 'neon' ? 0x2a4a00 : 0x000000,
+    map: skiTex });
   const skiTopMat = new THREE.MeshStandardMaterial({ color: sId === 'allm' ? color : skiCol, roughness: 0.3, metalness: 0.2 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.25, metalness: 0.85 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.3, metalness: 0.1 });
   mats.push(skiMat, skiTopMat, poleMat, bootMat);
-  const skiGeo = new THREE.BoxGeometry(sId === 'powder' ? 0.14 : sId === 'race' ? 0.085 : 0.1, 0.03, sId === 'race' ? 2.0 : 1.9);
-  const tipGeo = new THREE.BoxGeometry(0.1, 0.03, 0.26); tipGeo.translate(0, 0, 0.13);
+  // gerçek kayak biçimi: belde dar, uçta ve kuyrukta geniş (sidecut), ucu yukarı kıvrık, kenarları yuvarlatılmış
+  const skiW = sId === 'powder' ? 0.14 : sId === 'race' ? 0.085 : 0.1, skiLen = sId === 'race' ? 2.0 : 1.9;
+  const skiGeo = (() => {
+    const sh = new THREE.Shape(), N = 24, half = skiLen / 2;
+    const wAt = (t) => skiW / 2 * (1 + 0.28 * Math.pow(Math.abs(t), 2.2)) * (t > 0.93 ? Math.sqrt(Math.max(0, 1 - ((t - 0.93) / 0.07) ** 2)) * 0.6 + 0.4 : 1);
+    for (let i = 0; i <= N; i++) { const t = -1 + 2 * i / N; sh.lineTo(wAt(t), t * half); }
+    for (let i = N; i >= 0; i--) { const t = -1 + 2 * i / N; sh.lineTo(-wAt(t), t * half); }
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, curveSegments: 4 });
+    g.rotateX(Math.PI / 2); // şekil xy -> xz düzlemi (uzunluk +z = uç, kalınlık y)
+    g.translate(0, 0.011, 0);
+    // uç kıvrımı
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const z = p.getZ(i); const t = (z - half * 0.78) / (half * 0.22); if (t > 0) p.setY(i, p.getY(i) + 0.1 * t * t); }
+    // üst yüzey UV'si: boyuna 0..1 (grafik dokusu için)
+    const uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / skiW + 0.5, p.getZ(i) / skiLen + 0.5);
+    g.computeVertexNormals();
+    return g;
+  })();
+  const tipGeo = new THREE.BoxGeometry(0.001, 0.001, 0.001); // eski uç parçası: kıvrım artık gövdede
   const bootGeo = new THREE.CapsuleGeometry(0.062, 0.2, 4, 10); bootGeo.rotateX(Math.PI / 2); bootGeo.scale(1, 1.25, 1); bootGeo.translate(0, 0.085, 0.03);
+  const bindGeo = new THREE.BoxGeometry(0.085, 0.045, 0.08);
+  const plateGeo = new THREE.BoxGeometry(0.075, 0.012, 0.5);
+  const bindMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.4, metalness: 0.3 });
+  const bindMetal = new THREE.MeshStandardMaterial({ color: 0xb9c0c9, roughness: 0.25, metalness: 0.9 });
+  mats.push(bindMat, bindMetal);
   const skis = [];
   for (let k = 0; k < 2; k++) {
     const s = new THREE.Group();
     const board = new THREE.Mesh(skiGeo, skiMat); board.position.y = 0.015;
     const tip = new THREE.Mesh(tipGeo, skiTopMat); tip.position.set(0, 0.04, 0.95); tip.rotation.x = -0.45;
     const boot = new THREE.Mesh(bootGeo, bootMat); boot.position.y = 0.03;
-    for (const m of [board, tip, boot]) { m.castShadow = true; s.add(m); }
+    // bağlama: ön ve arka çene (metal ve siyah)
+    const toe = new THREE.Mesh(bindGeo, bindMat); toe.position.set(0, 0.035, 0.2);
+    const heel = new THREE.Mesh(bindGeo, bindMat); heel.position.set(0, 0.04, -0.16); heel.scale.set(1, 1.3, 1.2);
+    const plate = new THREE.Mesh(plateGeo, bindMetal); plate.position.set(0, 0.012, 0.02);
+    for (const m of [board, tip, boot, toe, heel, plate]) { m.castShadow = true; s.add(m); }
     group.add(s); skis.push(s);
   }
   const poleGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6); poleGeo.translate(0, -0.5, 0);
   const basketGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10);
+  const gripGeo = new THREE.CylinderGeometry(0.02, 0.017, 0.13, 8);
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.8 });
+  mats.push(gripMat);
   const poles = [];
   for (let k = 0; k < 2; k++) {
     const p = new THREE.Group();
     const shaft = new THREE.Mesh(poleGeo, poleMat); shaft.castShadow = true;
     const basket = new THREE.Mesh(basketGeo, poleMat); basket.position.y = -0.92;
-    p.add(shaft, basket);
+    const grip = new THREE.Mesh(gripGeo, gripMat); grip.position.y = -0.06;
+    p.add(shaft, basket, grip);
     group.add(p); poles.push(p);
   }
 

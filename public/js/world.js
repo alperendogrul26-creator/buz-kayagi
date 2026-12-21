@@ -1188,7 +1188,7 @@ export class World {
     let real = null;
     if (this.assets.skier) {
       real = createRealSkier(this.assets.skier, color, look);
-      real.group.scale.setScalar(1.3); // oyunda net görünsün
+      real.group.scale.setScalar(1.4); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
@@ -1694,7 +1694,7 @@ export class World {
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       const fast = Math.min(1, focus.speed / 60);
       // hızlandıkça ve nitroda biraz geri çekilir (yakın takip korunur)
-      const dist = 4.0 + fast * 0.6 + this.boostS * 0.55 + this.driftS * 0.25;
+      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -1708,7 +1708,7 @@ export class World {
       else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
       this.landDip *= Math.exp(-dt * 6);
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 3.7 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.4);
+      const ty = Math.max(py + 3.1 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.2);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
       // hızla geride kalmasın: kamera oyuncuya sıkı bağlı (yön zaten yumuşatılıyor)
@@ -1727,7 +1727,7 @@ export class World {
       this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
       this.camera.rotateZ(this.camRoll);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
-      const fov = 64 + Math.min(1, focus.speed / 70) * 14 + this.boostS * 11;
+      const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10;
       // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
       cp.x -= this.rumX || 0; cp.y -= this.rumY || 0;
       const j = this.boostS * 0.03, tt = this.time;
