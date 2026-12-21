@@ -209,7 +209,7 @@ export class World {
     const SM = this.quality === 'low' ? 1024 : 2048;
     sun.shadow.mapSize.set(SM, SM);
     const sc = sun.shadow.camera;
-    const SE = this.quality === 'low' ? 45 : 32; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
+    const SE = this.quality === 'low' ? 45 : 32; this.shadowTexel = 2 * SE / SM; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.4;
     this.scene.add(sun, sun.target);
@@ -447,7 +447,10 @@ export class World {
     const A = this.assets;
     const base = track.groundAt || track.heightAt;
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xf6f9ff, roughness: 0.85, metalness: 0, map: A.snowDiff || null, normalMap: A.snowNor || null });
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f6, roughness: 0.95, metalness: 0, map: A.snowDiff || null });
+    // yan duvarlar gölgede kalmış sıkışık kar tonunda (mavimsi): rampa beyaz pistten ayrışır
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x8fb0d6, roughness: 0.95, metalness: 0, map: A.snowDiff || null });
+    // park rampası işaretleri: üst kenarlarda mavi boya şeridi, yüzeyde turuncu oklar
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x1f6fff, roughness: 0.6, emissive: 0x05205a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const lipMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.5, emissive: 0x401000 });
     const flagMat = new THREE.MeshStandardMaterial({ color: 0x1d7bf2, roughness: 0.6, side: THREE.DoubleSide });
     // dokular henüz yüklenmediyse yüklenince kar dokusunu giydir
@@ -500,6 +503,35 @@ export class World {
       const side = new THREE.Mesh(sg, sideMat);
       side.material.side = THREE.DoubleSide;
       g.add(side);
+      // üst kenarlarda boya şeridi + ortada iki kalın ok (kalkış yönü)
+      {
+        const ep = [], ei = [];
+        const strip = (w0, w1, u0, u1, n) => {
+          const o = ep.length / 3;
+          for (let i = 0; i <= n; i++) {
+            const u = u0 + (u1 - u0) * i / n;
+            const a = P(u, w0, true), b = P(u, w1, true);
+            ep.push(a[0], a[1] + 0.03, a[2], b[0], b[1] + 0.03, b[2]);
+          }
+          for (let i = 0; i < n; i++) { const a = o + i * 2; ei.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        };
+        const hw = rp.w / 2;
+        strip(-hw, -hw + 0.35, 0, rp.len, NU); strip(hw - 0.35, hw, 0, rp.len, NU);
+        for (const uc of [rp.len * 0.35, rp.len * 0.65]) { // ok: iki kol
+          for (const s of [-1, 1]) {
+            const o = ep.length / 3;
+            const tip = P(uc + 1.1, 0, true), base1 = P(uc - 0.4, s * 1.5, true), base2 = P(uc + 0.1, s * 1.5, true), tip2 = P(uc + 1.6, 0, true);
+            ep.push(tip[0], tip[1] + 0.03, tip[2], base1[0], base1[1] + 0.03, base1[2], tip2[0], tip2[1] + 0.03, tip2[2], base2[0], base2[1] + 0.03, base2[2]);
+            ei.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+          }
+        }
+        const eg = new THREE.BufferGeometry();
+        eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+        eg.setIndex(ei); eg.computeVertexNormals();
+        const em = new THREE.Mesh(eg, edgeMat);
+        em.material.side = THREE.DoubleSide;
+        g.add(em);
+      }
       // dudakta turuncu şerit, iki yanda mavi bayraklı direk
       const lip = new THREE.Mesh(new THREE.BoxGeometry(rp.w, 0.08, 0.35), lipMat);
       const L = P(rp.len - 0.15, 0, true);
@@ -1696,10 +1728,12 @@ export class World {
       this.camera.rotateZ(this.camRoll);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
       const fov = 64 + Math.min(1, focus.speed / 70) * 14 + this.boostS * 11;
-      if (focus.speed > 40) {
-        const j = Math.min(1, (focus.speed - 40) / 40) * 0.05 + this.boostS * 0.045;
-        cp.x += (Math.random() - 0.5) * j; cp.y += (Math.random() - 0.5) * j;
-      }
+      // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
+      cp.x -= this.rumX || 0; cp.y -= this.rumY || 0;
+      const j = this.boostS * 0.03, tt = this.time;
+      this.rumX = j * (Math.sin(tt * 21.0) * 0.6 + Math.sin(tt * 33.7) * 0.4);
+      this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4);
+      cp.x += this.rumX; cp.y += this.rumY;
       if (this.blur) {
         const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
         this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
@@ -1711,7 +1745,16 @@ export class World {
         this.camera.updateProjectionMatrix();
       }
       // güneş ve gölge kamerası oyuncuyu izler
-      const ax = focus.x + fx * 12, az = focus.z + fz * 12, ay = hAt(ax, az);
+      let ax = focus.x + fx * 12, az = focus.z + fz * 12, ay = hAt(ax, az);
+      // gölge haritası doku pikseline hizalanır: kayarken gölge kenarları titreşmez (yüzmez)
+      {
+        const d = this.sunDir, T = this.shadowTexel || 0.03;
+        let rx = d.z, rz = -d.x; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl; // sağ = yukarı × d
+        const ux = d.y * rz, uy = d.z * rx - d.x * rz, uz = -d.y * rx;                   // yukarı = d × sağ
+        const pr = ax * rx + az * rz, pu = ax * ux + ay * uy + az * uz, pd = ax * d.x + ay * d.y + az * d.z;
+        const sr = Math.round(pr / T) * T, su = Math.round(pu / T) * T;
+        ax = rx * sr + ux * su + d.x * pd; ay = uy * su + d.y * pd; az = rz * sr + uz * su + d.z * pd;
+      }
       this.sun.target.position.set(ax, ay, az);
       this.sun.position.set(ax + this.sunDir.x * 150, ay + this.sunDir.y * 150, az + this.sunDir.z * 150);
       this.sky.position.copy(this.camera.position);
