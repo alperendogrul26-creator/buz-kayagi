@@ -1150,19 +1150,15 @@ function frame(now) {
       let sl = Math.abs(v.heading - v.vdir); if (sl > Math.PI) sl = Math.PI * 2 - sl;
       sl = Math.min(1, sl / 0.5);
       world.emit(px, 0.15, pz, 1 + Math.round(sl * 3), { color: 0xeef8ff, speed: 3 + sl * 2, up: 2 + sl * 1.5, life: 0.45 + sl * 0.2, vx: -fx * 4 + fz * v.drift * (3 + sl * 4), vz: -fz * 4 - fx * v.drift * (3 + sl * 4) });
-      // turbo kademesi: kayak kenarından renkli kıvılcımlar
-      if (lv) world.emit(px, 0.2, pz, lv + 1, { color: TURBO_COLORS[lv], speed: 2 + lv, up: 1.5 + lv * 0.6, life: 0.3 + lv * 0.08, vx: -fx * 6, vz: -fz * 6 });
-    }
-    if (v.boost && v.speed > 15) {
-      // nitro: kayakların arkasından iki yana açılan kar dumanı ve sıçrayan kar
-      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
-      const n = e.local ? 4 : 2;
-      for (let k = 0; k < n; k++) {
-        // iki yana açılan alçak kar yelpazesi (kameranın önünü kapatmaz)
-        const sd = (k % 2 ? 1 : -1) * (0.35 + Math.random() * 0.3);
-        const out = 7 + Math.random() * 5;
-        world.emit(v.x - fx * 1.0 + fz * sd, 0.1, v.z - fz * 1.0 - fx * sd, 1, { color: v.boost === 2 ? 0xffe2b8 : 0xeaf6ff, speed: 1.5, up: 0.8 + Math.random() * 1.2, life: 0.4, spread: 0.2, vx: fx * v.speed * 0.55 + fz * Math.sign(sd) * out, vz: fz * v.speed * 0.55 - fx * Math.sign(sd) * out });
+      // turbo kademesi: kayak kenarından kademeyle artan, yana savrulan kar taneleri (renkli kıvılcım değil)
+      const slp = lv ? (world._h(v.x + fx, v.z + fz) - world._h(v.x, v.z)) * v.speed * 0.75 : 0;
+      for (let k = 0; k < lv * 2; k++) {
+        const out = (3 + Math.random() * (3 + lv * 2)) * (v.drift || 1);
+        world.emitCrystal(px, 0.05, pz, { vx: fx * v.speed * 0.75 + fz * out, vz: fz * v.speed * 0.75 - fx * out, vy: 1.2 + Math.random() * (1.5 + lv * 0.6) + slp, life: 0.4 + Math.random() * 0.3, size: 0.1 + Math.random() * 0.1, drag: 0.6 });
       }
+    }
+    if (v.boost) {
+      // nitro karı world.updateSkier içinde: keskin kar taneleri + rüzgar çizgileri (duman yok)
     } else if (!v.drift && v.speed > 20 && Math.random() < 0.3) {
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       world.emit(v.x - fx * 1.2, 0.1, v.z - fz * 1.2, 1, { color: 0xffffff, speed: 1, up: 1, life: 0.35 });

@@ -636,6 +636,7 @@ export class World {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.pUni) this.pUni.uScale.value = h * this.renderer.getPixelRatio() / 2;
+    if (this.cr) this.cr.uni.uScale.value = h * this.renderer.getPixelRatio() / 2;
   }
 
   // ---------------- Harita ----------------
@@ -1285,22 +1286,19 @@ export class World {
       const fx3 = Math.sin(st.heading), fz3 = Math.cos(st.heading);
       const sx3 = fz3, sz3 = -fx3;
       const grounded = airH < 0.15, low = this.quality === 'low';
-      const n = Math.min(5, Math.floor((low ? 30 : 60) * dt + Math.random()));
-      // parçacıklar kayakçının hava akımıyla birlikte sürüklenir (yere göre durağan olsalar kameranın yanından anında geçip görünmezlerdi)
-      const carry = st.speed * 0.82;
-      const slope = this._h(st.x + fx3, st.z + fz3) - this._h(st.x, st.z); // eğim: parçacıklar yamaç boyunca insin
+      const n = Math.min(14, Math.floor((low ? 90 : 200) * dt + Math.random()));
+      // kristaller kayakçıyla birlikte akar (yere göre durağan olsalar kameranın yanından anında geçip görünmezlerdi)
+      const carry = st.speed * 0.8;
+      const slope = this._h(st.x + fx3, st.z + fz3) - this._h(st.x, st.z); // eğim: yamaç boyunca insin
+      const gy = this._h(st.x, st.z);
+      // kayak kenarlarından yana ve hafif yukarı savrulan kar taneleri: kısa bir yay çizip hızla düşer
       if (grounded) for (let k = 0; k < n; k++) {
-        const sd = k % 2 ? 1 : -1, r = Math.random();
-        this.emit(st.x - fx3 * 0.95 + sx3 * sd * 0.17, 0.06, st.z - fz3 * 0.95 + sz3 * sd * 0.17, 1, {
-          // yukarı değil, kayak kenarlarından yana ve alçaktan savrulur (egzoz gibi dikine fışkırmasın)
-          color: 0xf7fbff, speed: 0.8, up: 0.35 + r * 0.8 + carry * slope, life: 0.45 + r * 0.3, size: 0.28 + r * 0.32, drag: 0.7, spread: 0.12,
-          vx: fx3 * carry + sx3 * sd * (3 + r * 5), vz: fz3 * carry + sz3 * sd * (3 + r * 5),
+        const sd = k % 2 ? 1 : -1, r = Math.random(), back = 0.3 + Math.random() * 0.8;
+        const out = 2.5 + r * 5.5;
+        this.emitCrystal(st.x - fx3 * back + sx3 * sd * 0.2, 0.05, st.z - fz3 * back + sz3 * sd * 0.2, {
+          floor: gy, vx: fx3 * carry + sx3 * sd * out, vz: fz3 * carry + sz3 * sd * out,
+          vy: 1.2 + Math.random() * 2.6 + carry * slope, life: 0.45 + Math.random() * 0.35, size: 0.1 + Math.random() * 0.12, drag: 0.6,
         });
-      }
-      if (grounded && Math.random() < dt * (low ? 4 : 8)) {
-        const sd = Math.random() < 0.5 ? 1 : -1;
-        this.emit(st.x - fx3 * 1.4 + sx3 * sd * 0.6, 0.12, st.z - fz3 * 1.4 + sz3 * sd * 0.6, 1, { color: 0xeef4fb, speed: 0.6, up: 0.15 + st.speed * 0.72 * slope, life: 0.7, size: 0.8, drag: 0.55, spread: 0.5,
-          vx: fx3 * st.speed * 0.72 + sx3 * sd * 3, vz: fz3 * st.speed * 0.72 + sz3 * sd * 3 });
       }
       this._windSpawn(st, this._h(st.x, st.z), (low ? 18 : 36) * dt);
     }
@@ -1473,17 +1471,18 @@ export class World {
     const y = this._h(x, z);
     const fx = Math.sin(heading), fz = Math.cos(heading);
     const low = this.quality === 'low';
-    const sl = (this._h(x + fx, z + fz) - y) * speed * 0.75;
-    const ringN = Math.round((low ? 10 : 18) * (0.6 + P * 0.3));
-    for (let k = 0; k < ringN; k++) {
-      const a = (k / ringN) * Math.PI * 2, sp = 6 + P * 2.5 + Math.random() * 3;
-      this.emit(x + Math.cos(a) * 0.5, 0.1, z + Math.sin(a) * 0.5, 1, { color: 0xdde7f3, speed: 1, up: 0.3 + Math.random() * 0.6 + sl, life: 0.8, size: 0.7 + P * 0.15, drag: 0.35, spread: 0.2, vx: Math.cos(a) * sp + fx * speed * 0.7, vz: Math.sin(a) * sp + fz * speed * 0.7 });
-    }
-    const backN = Math.round((low ? 10 : 20) * (0.5 + P * 0.35));
-    for (let k = 0; k < backN; k++) {
-      const r = Math.random(), sd = Math.random() - 0.5;
-      this.emit(x - fx * 0.8, 0.1, z - fz * 0.8, 1, { color: 0xe4ecf6, speed: 1.5, up: 0.4 + r * (0.6 + P * 0.25) + sl, life: 0.6 + r * 0.4, size: 0.6 + r * 0.6, drag: 0.4, spread: 0.4,
-        vx: fx * (speed * 0.8 - (2 + P * 1.5) * (0.5 + r)) + fz * sd * (10 + P * 3), vz: fz * (speed * 0.8 - (2 + P * 1.5) * (0.5 + r)) - fx * sd * (10 + P * 3) });
+    const sl = (this._h(x + fx, z + fz) - y) * speed * 0.78;
+    // turbo anında kayaklardan iki yana yelpaze gibi kar taneleri savrulur (duman bulutu yok)
+    const N = Math.round((low ? 40 : 90) * (0.6 + P * 0.25));
+    const sx = fz, sz = -fx;
+    for (let k = 0; k < N; k++) {
+      const sd = k % 2 ? 1 : -1, r = Math.random(), out = 4 + r * (5 + P * 2.5);
+      const back = Math.random() * 1.2;
+      this.emitCrystal(x - fx * back + sx * sd * 0.25, 0.05, z - fz * back + sz * sd * 0.25, {
+        floor: y, vx: fx * speed * 0.78 + sx * sd * out, vz: fz * speed * 0.78 + sz * sd * out,
+        vy: 1.5 + Math.random() * (2 + P * 0.8) + sl,
+        life: 0.5 + Math.random() * 0.4, size: 0.1 + Math.random() * 0.13, drag: 0.5,
+      });
     }
     // hava şok dalgası: beyaz, saydam, hareket yönüne dik genişleyen halka (renkli parlama değil)
     for (let n = 0; n < (P >= 3 ? 2 : 1); n++) {
@@ -1587,6 +1586,71 @@ export class World {
     this.pGeo.attributes.color.needsUpdate = true;
     this.pGeo.attributes.aT.needsUpdate = true;
     this.pGeo.attributes.aSize.needsUpdate = true;
+  }
+
+  // ---- kar kristalleri: duman değil, tek tek seçilen keskin, parıldayan kar taneleri ----
+  // yumuşak toz parçacıklarından ayrı: büyümez, ağır düşer (balistik yay), güneşte yanıp söner
+  _initCrystals() {
+    const MAX = 1400;
+    const C = this.cr = { MAX, next: 0, pos: new Float32Array(MAX * 3), vel: new Float32Array(MAX * 3), life: new Float32Array(MAX), life0: new Float32Array(MAX).fill(1),
+      aT: new Float32Array(MAX).fill(1), size: new Float32Array(MAX), seed: new Float32Array(MAX), floor: new Float32Array(MAX), drag: new Float32Array(MAX) };
+    for (let i = 0; i < MAX; i++) { C.pos[i * 3 + 1] = -1000; C.seed[i] = Math.random() * 6.28; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(C.pos, 3));
+    geo.setAttribute('aT', new THREE.BufferAttribute(C.aT, 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(C.size, 1));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(C.seed, 1));
+    C.geo = geo;
+    C.uni = { uScale: { value: this.pUni ? this.pUni.uScale.value : 400 }, uTime: { value: 0 } };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: C.uni, transparent: true, depthWrite: false,
+      vertexShader: `attribute float aT; attribute float aSize; attribute float aSeed; varying float vA; varying float vS; uniform float uScale; uniform float uTime;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vS = pow(0.5 + 0.5 * sin(uTime * 23.0 + aSeed * 7.0), 6.0); // parıltı
+          vA = (1.0 - aT * aT) * smoothstep(0.0, 0.05, aT + 0.01);
+          gl_PointSize = max(1.5, aSize * (1.0 + vS * 0.6) * uScale / max(0.5, -mv.z));
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying float vA; varying float vS;
+        void main(){ vec2 pc = gl_PointCoord - 0.5; float r = length(pc);
+          float core = smoothstep(0.5, 0.18, r);                       // keskin kenarlı tane
+          float star = max(smoothstep(0.08, 0.0, abs(pc.x)), smoothstep(0.08, 0.0, abs(pc.y))) * smoothstep(0.5, 0.0, r) * vS; // parıltı haçı
+          float a = max(core, star) * vA; if (a < 0.02) discard;
+          // karın üstünde seçilsin: kenar hafif gölgeli mavi, merkez beyaz
+          vec3 col = mix(vec3(0.58, 0.68, 0.84), vec3(1.0), smoothstep(0.45, 0.1, r)) + vS * 0.4;
+          gl_FragColor = vec4(col, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    this.scene.add(pts);
+  }
+  emitCrystal(x, y, z, o) {
+    if (!this.cr) this._initCrystals();
+    const C = this.cr, i = C.next; C.next = (C.next + 1) % C.MAX;
+    const fl = o.floor ?? this._h(x, z);
+    C.pos[i * 3] = x; C.pos[i * 3 + 1] = fl + y; C.pos[i * 3 + 2] = z;
+    C.floor[i] = -1e9; // yamaçta kayakçıyla aşağı akar; zemin altına girince derinlik testi gizler, ömür bitince söner
+    C.vel[i * 3] = o.vx; C.vel[i * 3 + 1] = o.vy; C.vel[i * 3 + 2] = o.vz;
+    C.life[i] = C.life0[i] = o.life; C.aT[i] = 0;
+    C.size[i] = o.size; C.drag[i] = o.drag ?? 0.25;
+  }
+  _stepCrystals(dt) {
+    const C = this.cr; if (!C) return;
+    C.uni.uTime.value = this.time || 0;
+    const P = C.pos, V = C.vel;
+    for (let i = 0; i < C.MAX; i++) {
+      if (C.life[i] <= 0) continue;
+      C.life[i] -= dt;
+      if (C.life[i] <= 0 || P[i * 3 + 1] < C.floor[i]) { C.life[i] = 0; P[i * 3 + 1] = -1000; C.aT[i] = 1; continue; }
+      C.aT[i] = 1 - C.life[i] / C.life0[i];
+      const dr = Math.exp(-C.drag[i] * dt);
+      V[i * 3] *= dr; V[i * 3 + 2] *= dr; V[i * 3 + 1] -= 15 * dt; // ağır: hızla düşer, yay çizer
+      P[i * 3] += V[i * 3] * dt; P[i * 3 + 1] += V[i * 3 + 1] * dt; P[i * 3 + 2] += V[i * 3 + 2] * dt;
+    }
+    C.geo.attributes.position.needsUpdate = true;
+    C.geo.attributes.aT.needsUpdate = true;
+    C.geo.attributes.aSize.needsUpdate = true;
   }
 
   _initSnowfall() {
@@ -1854,6 +1918,7 @@ export class World {
       if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 2));
     }
     this._stepParticles(dt);
+    this._stepCrystals(dt);
     this._stepWind(dt);
     this._stepSnow(dt);
     this._stepFx(dt);
