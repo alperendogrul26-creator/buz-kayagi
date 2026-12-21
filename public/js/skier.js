@@ -44,6 +44,12 @@ export function prepareSkierAsset(gltf, opts = {}) {
       const ng = g.clone(); ng.setIndex(keep); o.geometry = ng;
     });
   }
+  if (opts.baked) {
+    // bölge maskesi köşe rengi olarak gelir; renk olarak değil maske olarak kullanılsın
+    src.traverse((o) => {
+      if (o.isMesh && o.geometry.attributes.color) { o.geometry.setAttribute('region', o.geometry.attributes.color); o.geometry.deleteAttribute('color'); }
+    });
+  }
   if (opts.curl) {
     // parmakları baton sapını kavrayacak şekilde bük (eldivenli yumruk)
     src.traverse((o) => {
@@ -154,6 +160,86 @@ function skinMat() {
     sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xffb8a0), specularIntensity: 0.5 });
 }
 
+// Hazır (dokusu çizili) model için mağaza uyumu: kıyafet, kask, gözlük camı ve eldiven bölgeleri
+// modelde köşe rengi olarak işaretli (R kask, G cam, B eldiven, A kıyafet). Doku pikselleri
+// sınıflandırılıp (lacivert kumaş, kırmızı şerit, koyu kask/eldiven, parlak cam) seçilen renge
+// boyanır; kumaşın kırışık ve gölge ayrıntısı parlaklıktan korunur.
+const lin = (h) => new THREE.Color(h);
+function bakedMat(src, o) {
+  const m = new THREE.MeshPhysicalMaterial({ map: src.map, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, normalMap: src.normalMap,
+    roughness: src.roughness ?? 1, metalness: src.metalness ?? 1,
+    clearcoat: 0, envMapIntensity: 1 });
+  const U = {
+    uMain: { value: lin(o.main || '#1b2236') }, uMainOn: { value: o.main ? 1 : 0 },
+    uAcc: { value: lin(o.accent || '#d42a2a') }, uAccOn: { value: o.accent ? 1 : 0 },
+    uHelm: { value: lin(o.helmet || '#111') }, uHelmOn: { value: o.helmet ? 1 : 0 }, uHelmMetal: { value: o.helmMetal || 0 }, uCarbon: { value: o.carbon ? 1 : 0 },
+    uLens: { value: lin(o.lens || '#ffa21f') }, uLensOn: { value: o.lens ? 1 : 0 },
+    uGlove: { value: lin(o.glove || '#15171c') }, uGloveOn: { value: o.glove ? 1 : 0 }, uHeat: { value: o.heated ? 1 : 0 },
+    uStyle: { value: o.style || 0 },
+  };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 region;\nvarying vec4 vReg;\nvarying vec3 vBind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvReg = region; vBind = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vReg; varying vec3 vBind;
+        uniform vec3 uMain, uAcc, uHelm, uLens, uGlove; uniform float uMainOn, uAccOn, uHelmOn, uHelmMetal, uCarbon, uLensOn, uGloveOn, uHeat, uStyle;
+        float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float bNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(bHash(i), bHash(i + vec2(1, 0)), f.x), mix(bHash(i + vec2(0, 1)), bHash(i + vec2(1, 1)), f.x), f.y); }
+        float gHelm = 0.0, gLens = 0.0;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          vec3 c = diffuseColor.rgb;
+          float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+          float sat = (mx - mn) / (mx + 1e-4);
+          float red = smoothstep(0.45, 0.75, sat) * step(c.g, c.r * 0.45) * step(c.b, c.r * 0.6) * smoothstep(0.02, 0.07, c.r);
+          // kıyafet: lacivert kumaş -> ana renk, kırmızı şeritler -> vurgu rengi
+          float cl = vReg.a;
+          float navy = (1.0 - smoothstep(0.004, 0.012, c.r - c.b)) * (1.0 - smoothstep(0.035, 0.09, lum)) * (1.0 - red);
+          float jk = smoothstep(0.97, 1.03, vBind.y); // mont (bel üstü)
+          vec3 mainC = uMainOn > 0.5 ? uMain * 0.9 * pow(clamp(lum / 0.011, 0.15, 3.0), 0.75) : c;
+          // desenler (mont): 1 ince kabuk, 2 yarış bandı, 3 retro blok, 4 kamuflaj; 0 dolgu dikişleri
+          vec3 accC = uAcc * clamp(lum / 0.1, 0.35, 1.7);
+          float pat = 0.0;
+          if (uStyle < 2.5 && uStyle > 1.5) { float d = vBind.y + vBind.x * 0.9; pat = (smoothstep(1.3, 1.32, d) - smoothstep(1.42, 1.44, d)) * jk; }
+          else if (uStyle > 2.5 && uStyle < 3.5) pat = (smoothstep(1.02, 1.03, vBind.y) - smoothstep(1.16, 1.17, vBind.y));
+          else if (uStyle > 3.5) { float n = bNoise(vBind.xy * 9.0 + vBind.z * 4.0) * 0.65 + bNoise(vBind.yz * 23.0) * 0.35; pat = smoothstep(0.55, 0.62, n);
+            mainC = mix(mainC, vec3(0.8, 0.83, 0.86) * clamp(lum / 0.011, 0.5, 1.6), smoothstep(0.3, 0.25, n)); }
+          c = mix(c, mainC, cl * navy);
+          c = mix(c, uAcc * clamp(lum / 0.011, 0.6, 1.8), cl * navy * pat);
+          c = mix(c, accC, cl * red * uAccOn);
+          // kask: koyu boya -> kask rengi (karbonda örgü), kırmızı şeritler -> vurgu
+          float hel = vReg.r;
+          float dk = 1.0 - smoothstep(0.02, 0.07, lum);
+          vec3 hc = uHelm * (0.75 + 0.5 * smoothstep(0.0, 0.01, lum));
+          if (uCarbon > 0.5) { vec2 q = vBind.xz * 160.0 + vBind.y * 90.0; float w = step(0.5, fract(q.x)) == step(0.5, fract(q.y)) ? 1.0 : 0.55; hc *= w; }
+          gHelm = hel * dk * uHelmOn;
+          c = mix(c, hc, gHelm);
+          c = mix(c, accC, hel * red * uAccOn);
+          // gözlük camı: parlak, doygun pikseller -> cam rengi (yansıma ayrıntısı korunur)
+          float ln = vReg.g * smoothstep(0.3, 0.6, sat) * smoothstep(0.03, 0.12, lum);
+          gLens = vReg.g * (1.0 - dk * 0.5);
+          c = mix(c, uLens * clamp(lum / 0.2, 0.4, 2.0), ln * uLensOn);
+          // eldiven: koyu kumaş -> eldiven rengi
+          float gl = vReg.b * (1.0 - smoothstep(0.015, 0.06, lum));
+          c = mix(c, uGlove * (0.7 + 0.6 * smoothstep(0.0, 0.02, lum)), gl * uGloveOn);
+          diffuseColor.rgb = c;
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.22, gHelm); roughnessFactor = mix(roughnessFactor, 0.06, gLens * uLensOn);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, uHelmMetal, gHelm); metalnessFactor = mix(metalnessFactor, 0.9, gLens * uLensOn);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(0.35, 0.08, 0.0) * uHeat * vReg.b * (0.5 + 0.5 * sin(vBind.y * 60.0));`);
+  };
+  m.customProgramCacheKey = () => 'bakedSkier';
+  return m;
+}
+
 function stickerTex(base, emojis, w, h, spots) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -163,6 +249,7 @@ function stickerTex(base, emojis, w, h, spots) {
     const [x, y, sz, rot] = spots[i];
     g.save(); g.translate(x * w, y * h); g.rotate(rot || 0);
     g.font = `${Math.round(sz * h)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    g.fillStyle = "#ffffff";
     g.fillText(e, 0, 0); g.restore();
   });
   const t = new THREE.CanvasTexture(c);
@@ -197,6 +284,20 @@ export function createRealSkier(asset, color, look = null) {
       if (/Outfit_Top/.test(o.name)) m = skiWear('jacket', col('jacket', color), pick('jacket') || 'puffer', L.jacketAccent || '#ebebeb', asset.opts.fit);
       else if (/Outfit_Bottom/.test(o.name)) m = skiWear('pants', col('jacket', color), 'puffer', '#ebebeb', asset.opts.fit);
       else if (/^Skin/.test(o.name)) m = skinMat();
+      else if (asset.opts.baked && /^Body/.test(o.name)) {
+        const jId = pick('jacket') || 'puffer', hI = pick('helmet') || 'classic', gI = pick('goggles') || 'std', glI = pick('gloves') || 'basic';
+        const LENS = { blue: '#2a8cff', purple: '#a64dff', green: '#27d07a', big: '#d9e3ee' };
+        const GL = { mitten: '#c23a3a', race: '#f2f2f2', heated: '#ff7a1a' };
+        m = bakedMat(o.material, {
+          main: (L.jacket && L.jacket.color) || null,
+          accent: jId !== 'puffer' ? (L.jacketAccent || '#ebebeb') : new THREE.Color(color).getStyle(),
+          style: JACKET_STYLE[jId] ?? 0,
+          helmet: (L.helmet && L.helmet.color) || (hI === 'carbon' ? '#20242b' : hI === 'gold' ? '#e0b63a' : null),
+          helmMetal: hI === 'gold' ? 0.85 : 0.05, carbon: hI === 'carbon',
+          lens: LENS[gI] || null,
+          glove: (L.gloves && L.gloves.color) || GL[glI] || null, heated: glI === 'heated',
+        });
+      }
       o.material = m; mats.push(m);
       if (/Headwear|Hair|Footwear/.test(o.name)) o.visible = false; // kask altında saç yok; botlar ayrı
     } else {
@@ -255,9 +356,24 @@ export function createRealSkier(asset, color, look = null) {
       pad.rotation.z = Math.PI / 2; pad.position.set(sx * 0.13, 0.03, -0.01); extra.push(pad);
     }
   }
-  for (const m of [helmet, goggle, strap, ...extra]) { m.castShadow = true; headGear.add(m); }
   const baked = !!asset.opts.baked; // kıyafeti, kaskı ve eldiveni dokusunda olan hazır model
-  if (bones.Head && !baked) bones.Head.add(headGear);
+  if (baked) {
+    // kask ve gözlük modelin kendisinde: kask kabuğu yalnızca stickerları taşır (saydam), vizör ve kulaklık üstüne eklenir
+    helmetMat.map = stickerTex('rgba(0,0,0,0)', hSt, 256, 128, [[0.25, 0.42, 0.34, 0], [0.75, 0.42, 0.34, 0], [0.5, 0.3, 0.3, 0]]);
+    helmetMat.transparent = true; helmetMat.alphaTest = 0.4; helmetMat.depthWrite = false; helmetMat.clearcoat = 0;
+    helmet.scale.set(1.0, 1.04, 1.17); helmet.position.set(0.005, 0.122, 0.02);
+    helmet.castShadow = false; helmet.visible = hSt.length > 0;
+    goggle.visible = false; strap.visible = false;
+    for (const e of extra) { e.position.y += 0.024; e.position.z += 0.02; }
+    if (hId === "ear") {
+      // kulaklık yastıkları kask rengiyle opak (kask kabuğu artık saydam sticker katmanı)
+      const padMat = new THREE.MeshPhysicalMaterial({ color: (L.helmet && L.helmet.color) || '#1a1d24', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 });
+      mats.push(padMat);
+      for (const e of extra) { e.material = padMat; e.position.x *= 0.92; e.position.y += 0.045; }
+    }
+  }
+  for (const m of [helmet, goggle, strap, ...extra]) { if (!baked || m !== helmet) m.castShadow = true; headGear.add(m); }
+  if (bones.Head) bones.Head.add(headGear);
 
   // eldivenler, yaka ve bot konçları: kemiklere bağlı
   const glId = pick('gloves') || 'basic';

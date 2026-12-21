@@ -59,7 +59,7 @@ export class Assets {
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
-      glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier_mh.glb')).then((g) => g || glb('skier.glb')),
+      glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier.glb')),
     ]);
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
