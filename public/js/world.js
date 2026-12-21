@@ -1661,10 +1661,10 @@ export class World {
         const fr = focus.free || { x0: 0, x1: cw * 0.5, y0: 0, y1: ch };
         const fw = Math.max(60, fr.x1 - fr.x0), fh = Math.max(60, fr.y1 - fr.y0);
         const tanH = Math.tan(25 * Math.PI / 180) * 2; // dikey görüş (fov 50)
-        const R = Math.max(3.2, Math.min(16, Math.max(3.4 * ch / (tanH * 0.85 * fh), 3.3 * ch / (tanH * 0.9 * fw))));
+        const R = (this.prevZoom || 1) * Math.max(3.2, Math.min(16, Math.max(3.4 * ch / (tanH * 0.85 * fh), 3.3 * ch / (tanH * 0.9 * fw))));
         const a = p.heading + 0.6;
         const sx = Math.sin(a), sz = Math.cos(a);
-        const cy = y + 0.85;
+        const cy = y + (this.prevLookY ?? 0.85);
         this.camera.position.set(p.x + sx * R, cy + R * 0.18, p.z + sz * R);
         this.camera.lookAt(p.x, cy, p.z);
         if (Math.abs(this.camera.fov - 50) > 0.1) this.camera.fov = 50;
