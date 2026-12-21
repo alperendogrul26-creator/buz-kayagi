@@ -57,7 +57,7 @@ button.danger { background: linear-gradient(135deg, #ff5a5a, #c2185b); }
 #timer { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
 #minimap { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 120px; height: 120px; border-radius: 50%; pointer-events: none; }
 #menuBtn { right: calc(max(10px, env(safe-area-inset-right)) + 128px); }
-#standings { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 100px); left: max(14px, env(safe-area-inset-left)); font-size: 12px; text-align: left; text-shadow: 0 1px 4px rgba(0,0,0,.8); line-height: 1.45; }
+#standings { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 128px); left: max(14px, env(safe-area-inset-left)); font-size: 12px; text-align: left; text-shadow: 0 1px 4px rgba(0,0,0,.8); line-height: 1.45; }
 #standings .me { font-weight: 800; color: #ffe27a; }
 .iconBtn { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(0,0,0,.35); font-size: 22px; color: #fff; }
 #toast { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: 1px; text-shadow: 0 3px 10px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; white-space: nowrap; }
@@ -118,3 +118,12 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
   mask-image: radial-gradient(circle at 50% 45%, transparent 28%, #000 62%); }
 #iosHint { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,200,80,.16); border: 1px solid rgba(255,200,80,.5); font-size: 13px; line-height: 1.4; }
 #iosHint b { color: #ffd27a; }
+
+#goldHud { margin-top: 6px; font-weight: 900; font-size: 18px; color: #ffd24a; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+#goldHud small { color: #fff3c4; font-size: 13px; }
+#jumpBtn { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 104px); width: 78px; height: 78px; background: rgba(40,120,255,.35); border-color: #9cc8ff; font-size: 14px; }
+#jumpBtn.air { background: rgba(255,90,200,.45); border-color: #ffb3ea; box-shadow: 0 0 18px rgba(255,120,220,.7); }
+#trickName { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 34px; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 0 14px rgba(255,80,200,.9), 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+#trickName.show { opacity: 1; }
+#rewardBox { margin: 10px 0; padding: 10px 14px; border-radius: 12px; background: rgba(255,200,60,.14); border: 1px solid rgba(255,200,60,.45); line-height: 1.6; }
+#rewardBox b { color: #ffd24a; }

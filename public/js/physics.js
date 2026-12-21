@@ -5,6 +5,7 @@
 // sert virajda dışa savrulma (kızaklama) ve çarpışmalar fizik motorunca çözülür.
 // Ağaç/kaya, çit ve diğer kayakçılarla temaslar momentumla (itme ve sekme) hesaplanır.
 import { PHYS, angWrap, controlPhase, endDrift, chargeDrift, driftAutoEnd, cornerAhead } from './sim.js';
+import { TRICKS, pickTrick } from './tricks.js';
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { locate } from './tracks.js';
 
@@ -25,6 +26,7 @@ export const FX = {
   R: 1.0,           // kayakçı çarpışma yarıçapı
   mass: 80,
   yawResp: 30,      // dönüş hızının hedefe yetişme hızı (1/sn): küçük eylemsizlik, akıcı dönüş
+  jumpV: 11,        // zıplama: zemine dik hız (m/s) → ~1.7 m yükseklik, ~0.6 sn havada
   hiTurnCut: 0.08,  // çok yüksek hızda en dar dönüş bu oranda genişler
   boostGrip: 1.9,   // nitroda kenar tutuşu artar: çok yüksek hızda da direksiyon çalışır
   driftWMin: 0.75,  // driftte en geniş yay (az eğim): hız yönünün dönüş hızı (rad/sn)
@@ -81,6 +83,9 @@ export class PhysWorld {
     this.world.createCollider(R.ColliderDesc.heightfield(nz - 1, nx - 1, hf, { x: (nx - 1) * C, y: 1, z: (nz - 1) * C })
       .setFriction(0).setRestitution(0).setCollisionGroups(grp(G_TERRAIN, 0xffff)), tb);
 
+    // çit, engel ve rampalar dünya koordinatında: orijindeki sabit gövdeye bağlı
+    const wb = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+
     // --- Çitler: rotanın iki yanında geçilemez duvar ---
     const { samples, N, half } = track;
     const W = half + 0.2;
@@ -98,14 +103,43 @@ export class PhysWorld {
         idx.push(a, c, b, b, c, d);
       }
       this.world.createCollider(R.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx))
-        .setFriction(0).setRestitution(FX.wallBounce).setCollisionGroups(grp(G_WALL, 0xffff)), tb);
+        .setFriction(0).setRestitution(FX.wallBounce).setCollisionGroups(grp(G_WALL, 0xffff)), wb);
     }
 
     // --- Engeller: ağaç gövdeleri ve kayalar ---
     for (const o of track.obstacles) {
       const h = track.heightAt(o.x, o.z);
-      this.world.createCollider(R.ColliderDesc.cylinder(3, o.r).setTranslation(o.x, h + 2, o.z)
-        .setFriction(0).setRestitution(0.3).setCollisionGroups(grp(G_OBST, G_SKIER)), tb);
+      const top = o.h ?? 5; // alçak yassı kayanın üstünden zıplayarak geçilebilir
+      this.world.createCollider(R.ColliderDesc.cylinder((top + 1) / 2, o.r).setTranslation(o.x, h + (top - 1) / 2, o.z)
+        .setFriction(0).setRestitution(0.3).setCollisionGroups(grp(G_OBST, G_SKIER)), wb);
+    }
+
+    // --- Karlı rampalar: üst yüzey + arka ve yan yüzler ---
+    for (const rp of track.ramps || []) {
+      const NU = 14, NV = 4, v = [], idx = [];
+      const base = track.groundAt || track.heightAt;
+      const P = (u, w, top) => {
+        const x = rp.x0 + rp.dx * u + rp.dz * w, z = rp.z0 + rp.dz * u - rp.dx * w;
+        const y = base(x, z) + (top ? rp.H * Math.pow(u / rp.len, 1.7) : -0.5);
+        v.push(x, y, z); return v.length / 3 - 1;
+      };
+      const grid = [];
+      for (let i = 0; i <= NU; i++) { grid.push([]); for (let j = 0; j <= NV; j++) grid[i].push(P(rp.len * i / NU, rp.w * (j / NV - 0.5), true)); }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const a = grid[i][j], b = grid[i + 1][j], c = grid[i][j + 1], d = grid[i + 1][j + 1];
+        idx.push(a, b, c, c, b, d);
+      }
+      // arka yüz (dudaktan aşağı) ve yanlar
+      const back = [];
+      for (let j = 0; j <= NV; j++) back.push(P(rp.len, rp.w * (j / NV - 0.5), false));
+      for (let j = 0; j < NV; j++) idx.push(grid[NU][j], back[j], grid[NU][j + 1], grid[NU][j + 1], back[j], back[j + 1]);
+      for (const j of [0, NV]) {
+        const low = [];
+        for (let i = 0; i <= NU; i++) low.push(P(rp.len * i / NU, rp.w * (j / NV - 0.5), false));
+        for (let i = 0; i < NU; i++) idx.push(grid[i][j], low[i], grid[i + 1][j], grid[i + 1][j], low[i], low[i + 1]);
+      }
+      this.world.createCollider(R.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx))
+        .setFriction(0).setRestitution(0).setCollisionGroups(grp(G_TERRAIN, 0xffff)), wb);
     }
 
     // her harita için hava direnci: düz inişte son hız FX.vTerm olsun
@@ -165,9 +199,18 @@ export class PhysWorld {
   }
 
   _normal(x, z) {
-    const h = this.track.heightAt, e = 1.5;
-    const gx = (h(x + e, z) - h(x - e, z)) / (2 * e);
-    const gz = (h(x, z + e) - h(x, z - e)) / (2 * e);
+    const h = this.track.groundAt || this.track.heightAt, e = 1.5;
+    let gx = (h(x + e, z) - h(x - e, z)) / (2 * e);
+    let gz = (h(x, z + e) - h(x, z - e)) / (2 * e);
+    // rampa üstünde: rampanın kendi eğimi (dudakta sonlu farkla atlama olmasın)
+    const rp = this.track.rampNear && this.track.rampNear(x, z);
+    if (rp) {
+      const u = (x - rp.x0) * rp.dx + (z - rp.z0) * rp.dz;
+      if (u > 0 && u < rp.len) {
+        const g = rp.H * 1.7 * Math.pow(u / rp.len, 0.7) / rp.len;
+        gx += g * rp.dx; gz += g * rp.dz;
+      }
+    }
     const l = Math.hypot(gx, 1, gz);
     return [-gx / l, 1 / l, -gz / l];
   }
@@ -195,12 +238,19 @@ export class PhysWorld {
     const gap = t.y - FX.R - this.track.heightAt(t.x, t.z);
     const grounded = gap < FX.absorb;
     p.air = !grounded;
+    this._airTricks(p, inp, ev, dt, t, v, gap, spinning);
 
     // yere teğet hız
     let vn = v.x * nX + v.y * nY + v.z * nZ;
     // bacaklar tümsekleri emer: küçük tümseklerde kayak kardan kopmaz,
     // ancak büyük bir sırttan atlayınca gerçekten havalanır
-    if (grounded && !p.crashT) vn = Math.min(vn, 0) - Math.max(0, gap) * 8;
+    // ----- Zıplama: zemine dik itiş; havadayken tuş = hareket (takla) -----
+    if (inp.jump && grounded && !spinning && p.jumpCd <= 0) {
+      vn = Math.max(vn, 0) + FX.jumpV;
+      p.jumpCd = 0.45; p.launchT = 0.18;
+      ev.push({ t: 'jump' });
+    }
+    if (grounded && !p.crashT && !(p.launchT > 0)) vn = Math.min(vn, 0) - Math.max(0, gap) * 8;
     let tx = v.x - vn * nX, ty = v.y - vn * nY, tz = v.z - vn * nZ;
     let sp = Math.hypot(tx, ty, tz);
 
@@ -374,6 +424,76 @@ export class PhysWorld {
     body.setLinvel({ x: vx + ax, y: vy + ay, z: vz + az }, true);
   }
 
+  // Uçuş ve hareketler: rampadan kalkışta uçuş süresi hesaplanır ve buna sığan gerçek bir
+  // serbest stil hareketi başlar (eğim yönü: dönüş; düz: takla). Havada tuşa basınca kalan
+  // süreye sığan bir hareket daha (kombo). Hareket bitmeden yere inersen kötü iniş.
+  _airTricks(p, inp, ev, dt, t, v, gap, spinning) {
+    const fly = gap > 0.35;
+    const base = this.track.groundAt || this.track.heightAt;
+    const airLeft = () => {
+      const [bx, by, bz] = this._normal(t.x, t.z);
+      const h0 = Math.max(0, t.y - FX.R - base(t.x, t.z)) * by;
+      const vn = v.x * bx + v.y * by + v.z * bz;
+      const g = FX.G * by;
+      return (vn + Math.sqrt(Math.max(0, vn * vn + 2 * g * h0))) / g;
+    };
+    const dirOf = () => (Math.abs(p.steer) > 0.25 ? Math.sign(p.steer) : 0);
+    const start = (left) => {
+      const tr = pickTrick(left, dirOf());
+      if (!tr) return false;
+      p.trick = TRICKS.indexOf(tr); p.trickT = 0; p.trickDir = dirOf() || (Math.random() < 0.5 ? 1 : -1);
+      ev.push({ t: 'trickStart', id: tr.id, left });
+      return true;
+    };
+    if (fly && !spinning) {
+      if (!p.wasAir) {
+        p.wasAir = true; p.airT = 0; p.bank = [];
+        if (p.drifting) endDrift(p, true, ev);
+        // rampadan kalkış: hareket kendiliğinden başlar (kalkış oturunca)
+        p.autoTrick = p.onRamp > 0;
+      }
+      p.airT += dt;
+      if (p.autoTrick && p.airT > 0.07) { p.autoTrick = false; const l = airLeft(); if (l > 0.6) start(l); }
+      if (p.trick >= 0) {
+        const tr = TRICKS[p.trick];
+        p.trickT += dt;
+        if (p.trickT >= tr.dur) { p.bank.push(p.trick); p.trick = -1; p.trickT = 0; }
+      } else if (inp.jump && p.airT > 0.12) {
+        start(airLeft());
+      }
+    } else if (!fly && p.wasAir && gap < 0.2) {
+      // iniş
+      p.wasAir = false;
+      if (p.trick >= 0) {
+        const tr = TRICKS[p.trick];
+        const pr = p.trickT / tr.dur;
+        if (pr > 0.86) p.bank.push(p.trick);
+        else if (pr < 0.4 && !tr.pitch && !tr.tilt && !tr.roll) { /* hareket yarım kaldı ama düzgün indi: kazanç yok */ }
+        else {
+          // dönüşü tamamlayamadan indi: dengesini kaybeder, kazanç gider
+          p.bank = [];
+          p.wobbleT = 1.1; p.crashT = 0.35;
+          ev.push({ t: 'badLanding', x: t.x, z: t.z, air: p.airT, tr: tr.id, prog: p.trickT / tr.dur });
+        }
+      }
+      if (p.bank.length && !(p.crashT > 0)) {
+        let gold = 0;
+        p.bank.forEach((k, i) => { gold += Math.round(TRICKS[k].gold * (1 + i * 0.5)); });
+        if (p.airT > 1.2) gold += Math.round((p.airT - 1.2) * 10);
+        p.tricksDone = (p.tricksDone || 0) + p.bank.length;
+        ev.push({ t: 'tricks', list: p.bank.map((k) => TRICKS[k].name), gold, n: p.bank.length });
+        // temiz iniş ödülü: biraz boost
+        p.bar = Math.min(1, p.bar + 0.12 * p.bank.length);
+      }
+      p.bank = []; p.trick = -1; p.trickT = 0; p.airT = 0;
+    }
+    if (!fly) {
+      const rh = this.track.rampAt ? this.track.rampAt(t.x, t.z) : 0;
+      p.onRamp = rh > 0.3 ? 0.15 : Math.max(0, (p.onRamp || 0) - dt);
+    }
+    if (spinning && p.trick >= 0) { p.trick = -1; p.bank = []; }
+  }
+
   _post(L, dt) {
     const { p, ev, others } = L;
     const b = this.bodies.get(p.id);
@@ -392,6 +512,8 @@ export class PhysWorld {
         const dx = p.x - o.x, dz = p.z - o.z;
         const d = Math.hypot(dx, dz) || 0.01;
         if (d > o.r + FX.R + 0.15) continue;
+        // üstünden aşıyorsa (zıplama/uçuş) çarpma yok
+        if (t.y - FX.R - (this.track.groundAt || this.track.heightAt)(o.x, o.z) > (o.h ?? 5) - 0.15) continue;
         const nx = dx / d, nz = dz / d;
         const vin = -(pre.vx * nx + pre.vz * nz);
         if (vin < 3 || p.hitCd > 0) continue;

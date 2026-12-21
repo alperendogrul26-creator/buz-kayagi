@@ -5,6 +5,8 @@ import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
 import { Sfx } from './audio.js';
 import { Net } from './net.js';
+import { TRICKS } from './tricks.js';
+import { loadProfile, saveProfile, placeReward } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -17,6 +19,7 @@ const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random(
   JSON.parse(localStorage.getItem('buzkayagi') || '{}'));
 const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
 
+const profile = loadProfile();
 const world = new World($('game'));
 loadPhysics(); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
@@ -290,7 +293,7 @@ $('tiltTest').onclick = async () => {
 };
 
 // ---------------- Dokunma ve klavye ----------------
-const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, keySteer: 0, aim: 0, aiming: false };
+const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, jumpQueued: false, keySteer: 0, aim: 0, aiming: false };
 const touches = new Map();
 // Basınca: yeterli hız ve eğim varsa drift başlar (ikinci basış gerekmez); basılı tutup eğim yoksa fren.
 function pressStart(id) { touches.set(id, performance.now()); input.brake = true; input.tapQueued = true; }
@@ -310,6 +313,7 @@ function bindBtn(el, fn) {
   el.addEventListener('mousedown', (e) => { e.stopPropagation(); fn(); });
 }
 bindBtn($('boostBtn'), () => { input.boostQueued = true; });
+bindBtn($('jumpBtn'), () => { input.jumpQueued = true; });
 // Güç tuşu: mermide joystick gibi basılı tut, sağa/sola kaydırarak nişan al, bırakınca ateş et.
 // Diğer güçler dokununca hemen kullanılır.
 const AIM_MAX = 0.75, AIM_PX = 70;
@@ -353,6 +357,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { pressStart('k'); e.preventDefault(); }
   if (e.code === 'ShiftLeft' || e.code === 'ArrowUp' || e.code === 'KeyW') input.boostQueued = true;
   if (e.code === 'KeyE' || e.code === 'ControlLeft' || e.code === 'KeyF') input.itemQueued = true;
+  if (e.code === 'KeyJ' || e.code === 'KeyZ' || e.code === 'ArrowDown') input.jumpQueued = true;
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
@@ -431,6 +436,7 @@ function startRace(r) {
     acc: 0,
     lastCount: 4,
     finishDeadline: 0,
+    gold: 0, coinGold: 0, trickGold: 0, coinsGot: 0, tricks: 0, hits: 0, crashes: 0,
   };
   for (const ro of r.roster) {
     const local = ro.id === myId || (ro.bot && ro.owner === myId);
@@ -442,10 +448,12 @@ function startRace(r) {
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
   }
   for (const b of track.boxes) world.setBoxActive(b.i, true);
+  race.coinTaken = new Uint8Array((track.coins || []).length);
+  updateGoldHud();
   $('lap').textContent = `BİTİŞE ${Math.round(track.finishD)} m`;
   $('finishNote').innerHTML = '';
   $('itemIcon').textContent = '';
-  input.tapQueued = input.boostQueued = input.itemQueued = false;
+  input.tapQueued = input.boostQueued = input.itemQueued = input.jumpQueued = false;
   show('hud');
   checkRotate();
   keepAwake();
@@ -512,6 +520,21 @@ socket.on('results', (r) => {
     li.querySelector('.nm').textContent = x.name + (x.pid === myId ? ' (sen)' : '');
     ol.appendChild(li);
   });
+  // ödüller: yarışta toplanan altın + takla + derece
+  const myPlace = r.results.findIndex((x) => x.pid === myId) + 1;
+  const finished = myPlace > 0 && r.results[myPlace - 1].time != null;
+  const pr = finished ? placeReward(myPlace, r.results.length) : 0;
+  const mission = race.mission ? checkMission(race, myPlace, finished) : null;
+  const missionGold = mission && mission.ok ? mission.reward : 0;
+  const total = race.gold + pr + missionGold;
+  profile.gold += total;
+  profile.stats.tricks += race.tricks; profile.stats.coins += race.coinsGot; if (myPlace === 1 && finished) profile.stats.wins++;
+  if (mission && mission.ok) profile.levels[race.mission.id] = { done: true, at: Date.now() };
+  saveProfile(profile);
+  $('rewardBox').innerHTML = (mission ? `<div style="font-size:18px;margin-bottom:6px">${mission.ok ? '✅ Görev tamam!' : '❌ Görev başarısız'} <small>(${mission.text})</small></div>` : '') +
+    `🪙 Toplanan altın: <b>${race.coinGold}</b><br>🤸 Takla ödülü: <b>${race.trickGold}</b> (${race.tricks} hareket)<br>🏅 Derece ödülü: <b>${pr}</b>` +
+    (missionGold ? `<br>🎯 Görev ödülü: <b>${missionGold}</b>` : '') + `<br><span style="font-size:18px">Toplam: <b>+${total}</b> · Kasan: <b>${profile.gold}</b></span>`;
+  lastMission = mission;
   freePhys();
   race = null;
   world.updateAim(false);
@@ -531,6 +554,34 @@ function addBullet(b) {
 }
 function removeBullet(id) { race.bullets.delete(id); world.removeBullet(id); }
 
+function collectCoins(st) {
+  const C = track.coins;
+  if (!C || !C.length) return;
+  const fy = (st.y ?? 0) - 1; // ayak yüksekliği
+  for (let i = 0; i < C.length; i++) {
+    if (race.coinTaken[i]) continue;
+    const c = C[i];
+    const dx = c.x - st.x, dz = c.z - st.z;
+    if (dx * dx + dz * dz > 2.4 * 2.4) continue;
+    if (c.air ? Math.abs(c.y - (fy + 1)) > 2.6 : false) continue;
+    race.coinTaken[i] = 1;
+    race.coinsGot++; race.coinGold++; race.gold++;
+    world.hideCoin(i);
+    sfx.play('coin');
+  }
+  updateGoldHud();
+}
+function updateGoldHud() {
+  $('goldNum').textContent = profile.gold + (race ? race.gold : 0);
+  $('goldRace').textContent = race && race.gold ? `(+${race.gold})` : '';
+}
+let trickNameT = 0;
+function showTrickName(txt) {
+  const el = $('trickName');
+  el.textContent = txt; el.classList.add('show');
+  clearTimeout(trickNameT); trickNameT = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
 function fmtTime(ms) {
   const s = ms / 1000;
   const m = Math.floor(s / 60);
@@ -538,6 +589,8 @@ function fmtTime(ms) {
 }
 
 let toastT = 0;
+let lastMission = null;
+function checkMission() { return null; }
 function toast(msg, color = '#fff') {
   const el = $('toast');
   el.textContent = msg;
@@ -578,7 +631,7 @@ function handleEvents(e, ev) {
         socket.emit('fx', { x: v.x, z: v.z, n: 16 });
         break;
       case 'crash':
-        if (me) { world.shake(0.8); sfx.play('crash'); toast('KAZA!', '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
+        if (me) { race.crashes++; world.shake(0.8); sfx.play('crash'); toast('KAZA!', '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
         world.burst(v.x, v.z, 0xffffff, 45);
         socket.emit('fx', { x: v.x, z: v.z, n: 40 });
         break;
@@ -598,6 +651,23 @@ function handleEvents(e, ev) {
         }
         break;
       }
+      case 'jump':
+        if (me) sfx.play('jump');
+        break;
+      case 'trickStart':
+        if (me) showTrickName(TRICKS.find((t) => t.id === v.id).name + '!');
+        break;
+      case 'tricks':
+        if (me) {
+          race.gold += v.gold; race.trickGold += v.gold; race.tricks += v.n;
+          showTrickName(v.list.join(' + ') + `  +${v.gold} 🪙`);
+          sfx.play('trick'); updateGoldHud();
+          if (navigator.vibrate) navigator.vibrate(25);
+        }
+        break;
+      case 'badLanding':
+        if (me) { toast('KÖTÜ İNİŞ!', '#ff8a8a'); sfx.play('crash'); world.shake(0.4); race.crashes++; }
+        break;
       case 'driftLevel':
         if (me) { sfx.play('ready'); if (navigator.vibrate) navigator.vibrate(15); }
         break;
@@ -635,6 +705,7 @@ function localInput(e) {
     tap: input.tapQueued,
     boost: input.boostQueued,
     item: input.itemQueued,
+    jump: input.jumpQueued,
     aim: input.aim,
   };
   if (input.itemQueued && st.item === 'bullet' && input.lock) {
@@ -646,7 +717,7 @@ function localInput(e) {
     inp.aim = st.heading - Math.atan2(tx - st.x, tz - st.z);
   }
   if (input.itemQueued) input.aim = 0;
-  input.tapQueued = input.boostQueued = input.itemQueued = false;
+  input.tapQueued = input.boostQueued = input.itemQueued = input.jumpQueued = false;
   return inp;
 }
 
@@ -667,6 +738,7 @@ function simStep(dt, now) {
   for (const { e, ev } of locals) {
     const st = e.st;
     handleEvents(e, ev);
+    if (e.ro.id === myId && active) collectCoins(st);
     // eşya kutusu
     if (active && !st.item && !st.pendingPickup) {
       for (const b of track.boxes) {
@@ -708,6 +780,7 @@ function simStep(dt, now) {
         st.boostT = 0; st.itemBoostT = 0; st.turboT = 0;
         world.burst(b.x, b.z, 0xffa53a, 40);
         socket.emit('hit', { id, victim: e.ro.id });
+        if (b.owner === myId && e.ro.id !== myId) { race.hits++; toast('İSABET! 🎯 ' + race.hits, '#ffd24a'); }
         removeBullet(id);
         if (e.ro.id === myId) { toast('VURULDUN!', '#ff6b6b'); sfx.play('hit'); world.shake(0.6); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
         break;
@@ -730,6 +803,7 @@ function sendStates(now) {
       dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
       w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, dl: s.drifting ? driftLevel(s) : 0,
       cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
+      y: s.y != null ? +(s.y - 1).toFixed(2) : null, tr: s.trick, tp: s.trick >= 0 ? +(s.trickT / TRICKS[s.trick].dur).toFixed(2) : 0, td: s.trickDir,
     });
   }
   // tek pakette gönder (aynı anda birden fazla "volatile" paket düşebiliyor)
@@ -747,6 +821,9 @@ function updateRemotes(dt, now) {
     v.heading = angWrap(v.heading + angWrap(n.h - v.heading) * k);
     v.vdir = n.vd; v.vx = n.vx; v.vz = n.vz; v.speed = n.s; v.steer = n.st; v.drift = n.dr;
     v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.crash = !!n.cr; v.dl = n.dl || 0;
+    if (n.y != null) v.y = v.y == null || Math.abs(n.y - v.y) > 15 ? n.y : v.y + (n.y - v.y) * k; else v.y = null;
+    v.trick = n.tr ?? -1; v.trickDir = n.td || 1;
+    if (v.trick >= 0) v.trickP = Math.min(1, (v.trickP || 0) < n.tp ? n.tp + age / TRICKS[v.trick].dur : (v.trickP || 0) + dt / TRICKS[v.trick].dur); else v.trickP = 0;
   }
 }
 
@@ -764,6 +841,7 @@ function standings() {
 }
 
 let hudT = 0;
+let hudAir = false;
 function updateHud(dt, now) {
   const me = race.entries.get(myId);
   if (!me) return;
@@ -772,6 +850,8 @@ function updateHud(dt, now) {
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
   $('spdNum').textContent = kmh;
+  const inAir = st.wasAir && st.trick < 0;
+  if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpBtn').textContent = inAir ? 'TAKLA' : 'ZIPLA'; }
   $('speedo').classList.toggle('boost', boosting);
   const sl = $('speedLines');
   const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
@@ -946,7 +1026,8 @@ function frame(now) {
     if (e.local) {
       const s = e.st;
       v = { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, steer: s.steer, drift: s.drifting ? s.driftDir : 0, ghost: s.ghostT > 0,
-        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0, dl: s.drifting ? driftLevel(s) : 0 };
+        spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0, dl: s.drifting ? driftLevel(s) : 0,
+        y: s.y != null ? s.y - 1 : null, trick: s.trick, trickP: s.trick >= 0 ? s.trickT / TRICKS[s.trick].dur : 0, trickDir: s.trickDir };
     } else v = e.view;
     world.updateSkier(e.ro.id, v, dt);
     // drift sırasında buz tozu
@@ -982,7 +1063,7 @@ function frame(now) {
   const me = race.entries.get(myId);
   if (me) {
     const s = me.st;
-    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0 });
+    world.render(dt, { x: s.x, z: s.z, heading: s.heading, vdir: s.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: s.y != null ? s.y - 1 : null });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;
@@ -994,4 +1075,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // test/hata ayıklama için
-window.__game = { get race() { return race; }, get myId() { return myId; }, input, settings, world };
+window.__game = { get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };

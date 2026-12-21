@@ -64,6 +64,9 @@ export class Sfx {
   play(name) {
     if (!this.ctx || !this.enabled) return;
     switch (name) {
+      case 'coin': this.tone(1320, 0.07, 'square', 0.1); this.tone(1760, 0.12, 'square', 0.1, 0, 0.05); break;
+      case 'jump': this.noise(0.18, 1800, 0.25, 'bandpass'); this.tone(300, 0.15, 'sine', 0.15, 250); break;
+      case 'trick': [660, 880, 1175, 1568].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.2, 0, i * 0.06)); break;
       case 'beep': this.tone(520, 0.18, 'square', 0.15); break;
       case 'go': this.tone(880, 0.45, 'square', 0.18); break;
       case 'drift': this.noise(0.25, 3000, 0.15, 'highpass'); break;

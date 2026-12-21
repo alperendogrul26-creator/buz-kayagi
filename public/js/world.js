@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality } from './assets.js';
 import { createRealSkier } from './skier.js';
+import { TRICKS, trickQuat } from './tricks.js';
+const _qI = new THREE.Quaternion();
 import { planLift, nearLift, buildResort } from './resort.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -339,16 +341,161 @@ export class World {
     place(forest, 1.45);
     place(obstTrees, 1.0);
     if (rocks.length) {
-      const im = new THREE.InstancedMesh(A.rockGeo, A.rockMat, rocks.length);
-      rocks.forEach((o, k) => {
-        q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.12));
-        sc.set(o.r * 1.15, o.r * (0.8 + (k % 4) * 0.12), o.r * 1.15);
-        m4.compose(_v.set(o.x, hAt(o.x, o.z) - o.r * 0.25, o.z), q, sc);
-        im.setMatrixAt(k, m4);
-      });
-      im.castShadow = true; im.receiveShadow = true;
-      g.add(im);
+      // kaya türleri: her biri ayrı renk ve biçim, karla örtülmez (kolay görünsün)
+      if (!this.rockKindMats) {
+        const base = A.rockMat;
+        const mk = (color, o = {}) => new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, color, roughness: 0.85, metalness: 0, ...o });
+        this.rockKindMats = {
+          boulder: mk(0x8c8f98),
+          spire: mk(0x4b4f5a, { roughness: 0.7 }),
+          slab: mk(0xb07a4f, { roughness: 0.9 }),
+          ice: new THREE.MeshPhysicalMaterial({ color: 0x7fd3ff, roughness: 0.08, metalness: 0, transmission: 0.25, thickness: 1.5, clearcoat: 1, emissive: 0x0b3550, emissiveIntensity: 0.6 }),
+        };
+      }
+      for (const kind of ['boulder', 'spire', 'slab', 'ice']) {
+        const list = rocks.filter((o) => (o.kind || 'boulder') === kind);
+        if (!list.length) continue;
+        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : A.rockGeo;
+        const im = new THREE.InstancedMesh(geo, this.rockKindMats[kind], list.length);
+        list.forEach((o, k) => {
+          q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.1));
+          if (kind === 'spire') sc.set(o.r * 1.0, (o.h || 4) * 1.05, o.r * 1.0);
+          else if (kind === 'slab') sc.set(o.r * 1.15, (o.h || 0.75) * 1.0, o.r * 1.15);
+          else if (kind === 'ice') sc.set(o.r * 1.05, o.r * 1.25, o.r * 1.05);
+          else sc.set(o.r * 1.15, o.r * (0.95 + (k % 4) * 0.1), o.r * 1.15);
+          m4.compose(_v.set(o.x, hAt(o.x, o.z) - (kind === 'slab' ? 0.05 : o.r * 0.2), o.z), q, sc);
+          im.setMatrixAt(k, m4);
+        });
+        im.castShadow = true; im.receiveShadow = true;
+        g.add(im);
+        // yassı kaya: önünde zıplama işareti (sarı ok)
+        if (kind === 'slab') {
+          const tex = this.jumpTex ||= canvasTex(128, 128, (c, w, h) => {
+            c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(255,205,40,0.95)';
+            c.beginPath(); c.moveTo(w * 0.5, h * 0.1); c.lineTo(w * 0.9, h * 0.55); c.lineTo(w * 0.65, h * 0.55); c.lineTo(w * 0.65, h * 0.9); c.lineTo(w * 0.35, h * 0.9); c.lineTo(w * 0.35, h * 0.55); c.lineTo(w * 0.1, h * 0.55); c.closePath(); c.fill();
+          });
+          const mm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+          const arr = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), mm, list.length);
+          list.forEach((o, k) => {
+            const loc = this.track ? this._trackDir(o.x, o.z) : 0;
+            q.setFromAxisAngle(_v.set(0, 1, 0), loc + Math.PI);
+            const bx = o.x - Math.sin(loc) * (o.r + 3.5), bz = o.z - Math.cos(loc) * (o.r + 3.5);
+            m4.compose(_v.set(bx, hAt(bx, bz) + 0.06, bz), q, sc.set(1, 1, 1));
+            arr.setMatrixAt(k, m4);
+          });
+          g.add(arr);
+        }
+      }
     }
+  }
+
+  _trackDir(x, z) {
+    const S = this.track.samples;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < S.length; i += 3) { const d = (S[i].x - x) ** 2 + (S[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } }
+    return Math.atan2(S[best].tx, S[best].tz);
+  }
+
+  // ---------------- Rampalar ----------------
+  _buildRamps(g, track) {
+    const A = this.assets;
+    const base = track.groundAt || track.heightAt;
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf6f9ff, roughness: 0.85, metalness: 0, map: A.snowDiff || null, normalMap: A.snowNor || null });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xdfe9f6, roughness: 0.95, metalness: 0, map: A.snowDiff || null });
+    const lipMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.5, emissive: 0x401000 });
+    const flagMat = new THREE.MeshStandardMaterial({ color: 0x1d7bf2, roughness: 0.6, side: THREE.DoubleSide });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
+    for (const rp of track.ramps || []) {
+      const NU = 20, NV = 6;
+      const P = (u, w, top) => {
+        const x = rp.x0 + rp.dx * u + rp.dz * w, z = rp.z0 + rp.dz * u - rp.dx * w;
+        return [x, base(x, z) + (top ? rp.H * Math.pow(u / rp.len, 1.7) + 0.02 : -0.3), z];
+      };
+      // üst yüzey
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
+        const u = rp.len * i / NU, w = rp.w * (j / NV - 0.5);
+        pos.push(...P(u, w, true)); uv.push(w / 6, u / 6);
+      }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const a = i * (NV + 1) + j, b = a + NV + 1, c = a + 1, d = b + 1;
+        idx.push(a, c, b, c, d, b);
+      }
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      tg.setIndex(idx); tg.computeVertexNormals();
+      const top = new THREE.Mesh(tg, snowMat);
+      top.receiveShadow = true; top.castShadow = true;
+      g.add(top);
+      // yanlar ve arka yüz
+      const sp = [], si = [];
+      const quad = (a, b, c, d) => { const o = sp.length / 3; sp.push(...a, ...b, ...c, ...d); si.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); };
+      for (const j of [0, NV]) {
+        const w = rp.w * (j / NV - 0.5);
+        for (let i = 0; i < NU; i++) {
+          const u0 = rp.len * i / NU, u1 = rp.len * (i + 1) / NU;
+          quad(P(u0, w, true), P(u0, w, false), P(u1, w, true), P(u1, w, false));
+        }
+      }
+      for (let j = 0; j < NV; j++) {
+        const w0 = rp.w * (j / NV - 0.5), w1 = rp.w * ((j + 1) / NV - 0.5);
+        quad(P(rp.len, w0, true), P(rp.len, w0, false), P(rp.len, w1, true), P(rp.len, w1, false));
+      }
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(sp.map((v, k) => (k % 3 === 1 ? 0 : v / 6)).filter((_, k) => k % 3 !== 1), 2));
+      sg.setIndex(si); sg.computeVertexNormals();
+      const side = new THREE.Mesh(sg, sideMat);
+      side.material.side = THREE.DoubleSide;
+      g.add(side);
+      // dudakta turuncu şerit, iki yanda mavi bayraklı direk
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(rp.w, 0.08, 0.35), lipMat);
+      const L = P(rp.len - 0.15, 0, true);
+      lip.position.set(L[0], L[1] + 0.02, L[2]);
+      lip.rotation.y = Math.atan2(rp.dx, rp.dz);
+      lip.rotation.x = -Math.atan(1.7 * rp.H / rp.len);
+      g.add(lip);
+      for (const sgn of [-1, 1]) {
+        const b = P(rp.len, sgn * (rp.w / 2 + 0.6), false);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, rp.H + 2.5, 6), poleMat);
+        pole.position.set(b[0], b[1] + (rp.H + 2.5) / 2 + 0.3, b[2]);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), flagMat);
+        flag.position.set(b[0] - rp.dx * 0.45, b[1] + rp.H + 2.4, b[2] - rp.dz * 0.45);
+        flag.rotation.y = Math.atan2(rp.dx, rp.dz) + Math.PI / 2;
+        g.add(pole, flag);
+      }
+    }
+  }
+
+  // ---------------- Altınlar ----------------
+  _buildCoins(g, track) {
+    const coins = track.coins || [];
+    this.coinMesh = null;
+    if (!coins.length) return;
+    const geo = new THREE.CylinderGeometry(0.6, 0.6, 0.14, 22).rotateX(Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffc228, metalness: 0.9, roughness: 0.22, emissive: 0x6a4300, emissiveIntensity: 0.9 });
+    const uT = { value: 0 };
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = uT;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uT;\nmat3 coinRot(){ float a = uT * 3.0 + float(gl_InstanceID) * 0.37; float c = cos(a), s = sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = coinRot() * objectNormal;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = coinRot() * transformed;');
+    };
+    const im = new THREE.InstancedMesh(geo, mat, coins.length);
+    const m4 = new THREE.Matrix4();
+    coins.forEach((c, i) => { m4.makeTranslation(c.x, c.y, c.z); im.setMatrixAt(i, m4); });
+    im.castShadow = false;
+    g.add(im);
+    this.coinMesh = im; this.coinT = uT; this.coinData = coins;
+  }
+  hideCoin(i) {
+    if (!this.coinMesh) return;
+    const c = this.coinData[i];
+    this.coinMesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.coinMesh.instanceMatrix.needsUpdate = true;
+    this.emit(c.x, c.y - this._h(c.x, c.z), c.z, 6, { color: 0xffd24a, speed: 4, up: 3, life: 0.4 });
   }
 
   // gökyüzü kubbesinden çevre ışığı (fotoğraf yüklenene kadar)
@@ -519,6 +666,8 @@ export class World {
       else this._placeSimpleNature(g, forest, obstTrees, rocks, hAt);
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
+    this._buildRamps(g, track);
+    this._buildCoins(g, track);
 
     // ----- pist sınırı: iki yanda turuncu file çit ve direkler -----
     const netTex = canvasTex(64, 64, (c, w, h) => {
@@ -815,8 +964,12 @@ export class World {
   addSkier(id, color, name, isMe) {
     this.removeSkier(id);
     const root = new THREE.Group();
+    // hareket (takla) ekseni: gövdenin ağırlık merkezi civarı
+    const pivot = new THREE.Group(); pivot.position.y = 1.2;
+    const inner = new THREE.Group(); inner.position.y = -1.2;
+    pivot.add(inner); root.add(pivot);
     const body = new THREE.Group();
-    root.add(body);
+    inner.add(body);
     const mats = [];
     // gerçekçi malzemeler: kumaş tulum, parlak kask, ayna gözlük, cilalı kayak
     const mk = (c, opts = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.62, metalness: 0, ...opts }); mats.push(m); return m; };
@@ -837,7 +990,7 @@ export class World {
     const skiGeo = new THREE.BoxGeometry(0.12, 0.035, 2.1, 1, 1, 6);
     const tipGeo = new THREE.BoxGeometry(0.12, 0.035, 0.3);
     const skis = new THREE.Group();
-    root.add(skis);
+    inner.add(skis);
     for (const sx of [-0.24, 0.24]) {
       add(skis, skiGeo, skiMat, sx * 0.85, 0.04, 0);
       add(skis, tipGeo, main, sx * 0.85, 0.09, 1.16, -0.45);
@@ -927,11 +1080,11 @@ export class World {
     if (this.assets.skier) {
       real = createRealSkier(this.assets.skier, color);
       real.group.scale.setScalar(1.3); // oyunda net görünsün
-      root.add(real.group);
+      inner.add(real.group);
       body.visible = false; skis.visible = false;
       for (const m of real.mats) { m.userData.baseOpacity = 1; mats.push(m); }
     }
-    const sk = { root, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP, real };
+    const sk = { root, pivot, body, skis, torso, arms, scarf, flame, flameMat, mats, label, ghost: false, lean: 0, isMe, trail, tpts: [], TP, real };
     this.skiers.set(id, sk);
     return sk;
   }
@@ -952,12 +1105,20 @@ export class World {
     const sk = this.skiers.get(id);
     if (!sk) return;
     const hAt = this.track ? this.track.heightAt : () => 0;
-    const y = hAt(st.x, st.z);
+    const yg = hAt(st.x, st.z);
+    const y = st.y != null ? Math.max(yg - 0.2, st.y) : yg;
+    const airH = y - yg;
     sk.root.position.set(st.x, y, st.z);
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
-    const pitch = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
-    sk.root.rotation.set(pitch, st.heading + (st.spin || 0), 0, 'YXZ');
-    this._trail(sk, st.x, y, st.z, st.vdir ?? st.heading, !st.crash && !st.ghost && st.speed > 3);
+    const pitchG = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
+    // havada gövde yere paralel kalmaya çalışır (iniş için)
+    sk.pitch = (sk.pitch ?? pitchG) + (pitchG - (sk.pitch ?? pitchG)) * Math.min(1, dt * (airH > 0.5 ? 3 : 14));
+    sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0), 0, 'YXZ');
+    // serbest stil hareketi: ağırlık merkezi etrafında dönüş
+    const tr = st.trick != null && st.trick >= 0 ? TRICKS[st.trick] : null;
+    if (tr) trickQuat(THREE, sk.pivot.quaternion, tr, st.trickP || 0, st.trickDir || 1);
+    else sk.pivot.quaternion.slerp(_qI, Math.min(1, dt * 12));
+    this._trail(sk, st.x, yg, st.z, st.vdir ?? st.heading, !st.crash && !st.ghost && st.speed > 3 && airH < 0.4);
     // düşme: yana yat
     const fallen = st.crash ? 1.2 : 0;
     sk.fall = (sk.fall || 0) + (fallen - (sk.fall || 0)) * Math.min(1, dt * 8);
@@ -1300,7 +1461,11 @@ export class World {
       const fast = Math.min(1, focus.speed / 60);
       // hızlandıkça ve nitroda biraz geri çekilir (yakın takip korunur)
       const dist = 4.0 + fast * 0.6 + this.boostS * 0.55 + this.driftS * 0.25;
-      const py = hAt(focus.x, focus.z);
+      const pg = hAt(focus.x, focus.z);
+      // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
+      const airY = focus.y != null ? Math.max(0, focus.y - pg) : 0;
+      this.camAir = (this.camAir || 0) + (airY - (this.camAir || 0)) * Math.min(1, dt * 10);
+      const py = pg + this.camAir;
       const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
       // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
       if (focus.air) this.airT += dt;
@@ -1319,7 +1484,7 @@ export class World {
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
-      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz)) + 1.0, lz);
+      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz) + this.camAir * 0.6) + 1.0, lz);
       // keskin dönüşte ve driftte hafif yatış (virajın içine)
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
       const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
@@ -1356,6 +1521,7 @@ export class World {
     this._stepParticles(dt);
     this._stepSnow(dt);
     this._stepFx(dt);
+    if (this.coinT) this.coinT.value = this.time;
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }

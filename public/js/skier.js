@@ -381,7 +381,8 @@ export function createRealSkier(asset, color) {
       const aUp = Math.max(-150, Math.min(150, ph.ay));
       const speed = s.speed || 0;
 
-      const tuckT = s.crash ? 0.2 : s.boost ? 1 : s.drift ? 0.8 : Math.min(0.8, 0.3 + speed / 80);
+      const inTrick = s.trick != null && s.trick >= 0;
+      const tuckT = s.crash ? 0.2 : inTrick ? 1.15 : s.boost ? 1 : s.drift ? 0.8 : Math.min(0.8, 0.3 + speed / 80);
       st.tuck += (tuckT - st.tuck) * k;
       // viraj yatışı: merkezcil ivmeye göre (gerçek denge açısı), yay ile hafif gecikmeli
       // düz giderken de canlı: kenardan kenara hafif ağırlık aktarma (mikro dönüşler)
@@ -420,7 +421,7 @@ export function createRealSkier(asset, color) {
       dyn.pitch += cruising ? Math.sin(time * 2.4 + st.seed) * 0.03 : 0;
       const pushT = st.skate > 0.05 ? Math.sin(st.sph * 2 + Math.PI / 2) * 0.65 * st.skate : 0;
       st.push += (pushT - st.push) * Math.min(1, dt * 12);
-      const eggT = s.boost ? 1 : 0;
+      const eggT = s.boost || inTrick ? 1 : 0;
       st.egg += (eggT - st.egg) * k;
       // baton: virajda iç batonu dik; düz giderken ritimle sırayla hafifçe kara vur
       const tap = cruising && Math.abs(lean) < 0.18 ? Math.max(0, Math.sin(time * 2.4 + st.seed) - 0.6) * 2.2 * (Math.sin(time * 1.2 + st.seed) > 0 ? 1 : -1) : 0;

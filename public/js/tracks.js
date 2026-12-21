@@ -174,10 +174,79 @@ export function buildTrack(map) {
   for (let k = boxes.length - 1; k > 0; k--) { const j = Math.floor(ri() * (k + 1)); const t = boxes[k].type; boxes[k].type = boxes[j].type; boxes[j].type = t; }
   track.boxes = boxes;
 
-  // ----- engeller (ağaç ve kaya) -----
+  // ----- karlı rampalar: düz ve iniş alanı açık yerlerde -----
+  const rr = rand(map.id.charCodeAt(2) * 613 + N * 7);
+  const ramps = [];
+  const perKm = map.ramps ?? 1.8;
+  if (perKm > 0) {
+    const gap = 1000 / perKm;
+    for (let dd = 220 + rr() * 80; dd < d - 220; dd += gap * (0.75 + rr() * 0.5)) {
+      // iniş alanı (ileride ~110 m) fazla kıvrılmasın
+      let ok = true, maxC = 0;
+      for (let k = -10; k <= 60; k++) {
+        const c = Math.abs(samples[Math.min(N - 1, Math.max(0, Math.round(dd / STEP) + k))].curv);
+        maxC = Math.max(maxC, c);
+      }
+      if (maxC > (map.rampCurv ?? 0.02)) {
+        // biraz ileride dene
+        let found = false;
+        for (let sh = 20; sh <= gap * 0.5 && !found; sh += 20) {
+          let m2 = 0;
+          for (let k = -10; k <= 60; k++) m2 = Math.max(m2, Math.abs(samples[Math.min(N - 1, Math.round((dd + sh) / STEP) + k)].curv));
+          if (m2 <= (map.rampCurv ?? 0.02)) { dd += sh; found = true; }
+        }
+        ok = found;
+      }
+      if (!ok || dd > d - 220) continue;
+      const big = rr() < (map.bigRamps ?? 0.35);
+      const len = big ? 14 : 11, H = big ? 3.4 : 2.5, w = big ? 10 : 8.5;
+      const lat = (rr() * 2 - 1) * Math.max(0, map.half - w / 2 - 3);
+      const iL = Math.min(N - 1, Math.round(dd / STEP));
+      const sL = samples[iL];
+      // rampanın kendi doğrultusu: dudağın biraz gerisindeki rota yönü
+      const sA = samples[Math.max(0, iL - Math.round(len / STEP))];
+      let dx = sL.x - sA.x, dz = sL.z - sA.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const lx = sL.x + sL.nx * lat, lz = sL.z + sL.nz * lat; // dudak ortası
+      if (boxes.some((b) => (b.x - lx) ** 2 + (b.z - lz) ** 2 < 16 * 16)) continue;
+      ramps.push({ i: ramps.length, d: sL.d, lat, x0: lx - dx * len, z0: lz - dz * len, dx, dz, len, H, w, big });
+    }
+  }
+  track.ramps = ramps;
+  // rampa yüksekliği (temel araziye eklenir): dudağa doğru dikleşen iç bükey profil, arkası dik
+  const RAMP_P = 1.7;
+  track.rampAt = (x, z) => {
+    for (const rp of ramps) {
+      const rx = x - rp.x0, rz = z - rp.z0;
+      const u = rx * rp.dx + rz * rp.dz;
+      if (u < 0 || u > rp.len) continue;
+      const v = rx * rp.dz - rz * rp.dx;
+      if (Math.abs(v) > rp.w / 2) continue;
+      return rp.H * Math.pow(u / rp.len, RAMP_P);
+    }
+    return 0;
+  };
+  track.rampNear = (x, z, pad = 0) => {
+    for (const rp of ramps) {
+      const rx = x - rp.x0, rz = z - rp.z0;
+      const u = rx * rp.dx + rz * rp.dz, v = rx * rp.dz - rz * rp.dx;
+      if (u > -pad && u < rp.len + pad && Math.abs(v) < rp.w / 2 + pad) return rp;
+    }
+    return null;
+  };
+
+  // ----- engeller: ağaçlar ve çeşitli kayalar -----
+  // kaya türleri: iri granit (kaza), sivri bazalt kule (kaza), buz bloğu (kaza),
+  // alçak yassı kaya (zıplayarak üstünden geçilebilir)
+  const ROCKS = [
+    { kind: 'boulder', p: 0.32, r: [1.5, 2.2], h: 3 },
+    { kind: 'slab', p: 0.34, r: [1.6, 2.1], h: 0.75 },
+    { kind: 'spire', p: 0.17, r: [0.9, 1.2], h: 4 },
+    { kind: 'ice', p: 0.17, r: [1.2, 1.6], h: 2.4 },
+  ];
   const r = rand(map.id.charCodeAt(0) * 131 + N);
   const obstacles = [];
   const want = Math.round((track.finishD - 120) / 26 * map.obstacles);
+  const nearRampZone = (dd, lat) => ramps.some((rp) => dd > rp.d - rp.len - 25 && dd < rp.d + 120 && Math.abs(lat - rp.lat) < rp.w / 2 + 9);
   let tries = 0;
   while (obstacles.length < want && tries < want * 40) {
     tries++;
@@ -187,8 +256,13 @@ export function buildTrack(map) {
     const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
     if (obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 11 * 11)) continue;
     if (boxes.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 8 * 8)) continue;
-    const rock = r() < 0.3;
-    obstacles.push({ x, z, r: rock ? 1.4 + r() * 0.9 : 1.1, rock, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
+    if (nearRampZone(dd, lat)) continue;
+    const rock = r() < (map.rockShare ?? 0.42);
+    if (rock) {
+      let q = r(), T = ROCKS[0];
+      for (const t of ROCKS) { if (q < t.p) { T = t; break; } q -= t.p; }
+      obstacles.push({ x, z, r: T.r[0] + r() * (T.r[1] - T.r[0]), rock: true, kind: T.kind, h: T.h, jumpable: T.kind === 'slab', s: 0.8 + r() * 0.5, rot: r() * 6.28 });
+    } else obstacles.push({ x, z, r: 1.1, rock: false, kind: 'tree', h: 7, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
   }
   track.obstacles = obstacles;
   // hızlı arama için ızgara
@@ -210,6 +284,45 @@ export function buildTrack(map) {
   };
 
   buildHeights(track);
+  // rampaları araziye ekle (fizik, görüntü ve uçuş hesabı aynı yüksekliği görür)
+  const baseH = track.heightAt;
+  track.groundAt = baseH;
+  if (ramps.length) track.heightAt = (x, z) => baseH(x, z) + track.rampAt(x, z);
+
+  // ----- altınlar: yolda sıra sıra, rampalardan sonra havada yay şeklinde -----
+  const coins = [];
+  if (map.coins !== false) {
+    const rc = rand(map.id.charCodeAt(1) * 389 + N * 3);
+    const clear = (x, z) => !obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 2.2) ** 2) && !track.rampNear(x, z, 1.5);
+    const every = map.coinGap ?? 55;
+    for (let dd = 90; dd < track.finishD - 40; dd += every * (0.7 + rc() * 0.6)) {
+      if (ramps.some((rp) => dd > rp.d - rp.len - 30 && dd < rp.d + 90)) continue;
+      const n = 6 + Math.floor(rc() * 6);
+      const lat0 = (rc() * 2 - 1) * (map.half - 5);
+      const lat1 = Math.max(-(map.half - 4), Math.min(map.half - 4, lat0 + (rc() < 0.5 ? 0 : (rc() * 2 - 1) * 10)));
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1);
+        const s = samples[Math.min(N - 1, Math.round((dd + k * 4) / STEP))];
+        const lat = lat0 + (lat1 - lat0) * t;
+        const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
+        if (!clear(x, z)) continue;
+        coins.push({ x, z, y: baseH(x, z) + 1.1, air: false });
+      }
+    }
+    // rampanın uçuş yayı (~50 m/s ile atlayışın tahmini yolu)
+    for (const rp of ramps) {
+      const v = 50, a = Math.atan(RAMP_P * rp.H / rp.len), gN = 36 * Math.cos(Math.atan(map.slope));
+      const lx = rp.x0 + rp.dx * rp.len, lz = rp.z0 + rp.dz * rp.len;
+      for (let t = 0.12; t < 1.3; t += 0.11) {
+        const along = v * Math.cos(a) * t;
+        const hN = rp.H + v * Math.sin(a) * t - 0.5 * gN * t * t;
+        if (hN < 1) break;
+        const x = lx + rp.dx * along, z = lz + rp.dz * along;
+        coins.push({ x, z, y: baseH(x, z) + hN + 0.9, air: true });
+      }
+    }
+  }
+  track.coins = coins;
   return track;
 }
 

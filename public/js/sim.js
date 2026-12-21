@@ -48,6 +48,7 @@ export function createPlayer(id, track, grid) {
     vx: 0, vz: 0,
     steer: 0, lastSteerSign: 1,
     drifting: false, driftDir: 0, driftTime: 0, driftPending: 0, brakeHold: 0, driftCool: 0, postDrift: 0, pressT: 0, yawRate: 0,
+    trick: -1, trickT: 0, trickDir: 1, airT: 0, bank: [], onRamp: 0, jumpCd: 0, launchT: 0, wasAir: false, coins: 0, tricksDone: 0,
     bar: 0,
     boostT: 0, itemBoostT: 0, turboT: 0, turboLevel: 0, driftHeat: 0, ghostT: 0, wobbleT: 0, spinT: 0, crashT: 0, draftT: 0, draftCharge: 0, bumpCd: 0, hitCd: 0,
     wobblePhase: 0, spinAngle: 0,
@@ -177,7 +178,7 @@ export function useBoost(p, ev) {
 // Hem fizik motorlu yol (physics.js) hem de yedek basit yol bunu kullanır.
 // Dönüş değeri: false ise yarış başlamadı (oyuncu yerinde bekler).
 export function controlPhase(p, inp, dt, ev, raceActive = true) {
-  for (const k of ['exitT', 'postDrift', 'driftCool', 'pressT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
+  for (const k of ['exitT', 'postDrift', 'jumpCd', 'launchT', 'driftCool', 'pressT', 'boostT', 'itemBoostT', 'turboT', 'ghostT', 'wobbleT', 'spinT', 'crashT', 'draftT', 'bumpCd', 'hitCd']) {
     p[k] = Math.max(0, p[k] - dt);
   }
   if (!raceActive) {
@@ -407,7 +408,8 @@ export function botInput(p, track, dt, bot) {
   let tx = ahead.x + ahead.nx * (bot.lane || 0), tz = ahead.z + ahead.nz * (bot.lane || 0);
   // önündeki engelden kaç
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-  let avoid = 0;
+  let avoid = 0, jump = false;
+  const jumpAt = Math.max(6, p.speed * 0.2); // yassı kayaya bu mesafede zıpla
   for (let k = 6; k <= 36; k += 10) {
     const qx = p.x + fx * k, qz = p.z + fz * k;
     for (const o of track.obstaclesNear(qx, qz)) {
@@ -415,7 +417,10 @@ export function botInput(p, track, dt, bot) {
       const fwd = rx * fx + rz * fz;
       if (fwd < 2 || fwd > 40) continue;
       const side = rx * fz - rz * fx; // + : engel solda (n tarafı)
-      if (Math.abs(side) < o.r + 2.4) avoid = side > 0 ? 1 : -1; // sağa (+) ya da sola kır
+      if (Math.abs(side) < o.r + 2.4) {
+        if (o.jumpable && (bot.jumper ??= Math.random() < 0.7)) { if (fwd < jumpAt + o.r && fwd > o.r) jump = true; continue; }
+        avoid = side > 0 ? 1 : -1; // sağa (+) ya da sola kır
+      }
     }
     if (avoid) break;
   }
@@ -438,7 +443,7 @@ export function botInput(p, track, dt, bot) {
   for (let k = 0; k <= nk; k += 2) near += track.samples[Math.min(N - 1, p.hint + k)].curv;
   near /= Math.floor(nk / 2) + 1;
   const turnSign = -Math.sign(near); // +: sağa dönüş (direksiyon +)
-  const out = { steer, brake: false, tap: false, boost: false, item: false };
+  const out = { steer, brake: false, tap: false, boost: false, item: false, jump };
   const wantDrift = Math.abs(near) > 0.016 && p.speed > 22 && !avoid;
   if (p.drifting) {
     // driftte direksiyonu virajın istediği açıya getir (yardım gerisini halleder)
