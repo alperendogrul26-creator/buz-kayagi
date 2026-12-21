@@ -59,11 +59,12 @@ export class Assets {
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
-      glb('rock_07.glb'), glb('skier_mh.glb').then((g) => g || glb('skier.glb')),
+      glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier_mh.glb')).then((g) => g || glb('skier.glb')),
     ]);
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
-      this.skier = prepareSkierAsset(skier, mh ? { human: true, mh: true, headGear: { y: 0.012, z: 0.035 }, curl: 1, bib: [1.15, 1, 0.1], fit: { bind: [0.78, 0.93, 1], puffTop: 1.15, puffBottom: 1.5 } } : { human: true, trimTop: 0.97 });
+      const baked = !mh && !!skier.scene.getObjectByName('Body');
+      this.skier = prepareSkierAsset(skier, baked ? { human: true, baked: true, bib: [1.05, 1, 0.06] } : mh ? { human: true, mh: true, headGear: { y: 0.012, z: 0.035 }, curl: 1, bib: [1.15, 1, 0.1], fit: { bind: [0.78, 0.93, 1], puffTop: 1.15, puffBottom: 1.5 } } : { human: true, trimTop: 0.97 });
     }
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info });
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }

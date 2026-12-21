@@ -256,7 +256,8 @@ export function createRealSkier(asset, color, look = null) {
     }
   }
   for (const m of [helmet, goggle, strap, ...extra]) { m.castShadow = true; headGear.add(m); }
-  if (bones.Head) bones.Head.add(headGear);
+  const baked = !!asset.opts.baked; // kıyafeti, kaskı ve eldiveni dokusunda olan hazır model
+  if (bones.Head && !baked) bones.Head.add(headGear);
 
   // eldivenler, yaka ve bot konçları: kemiklere bağlı
   const glId = pick('gloves') || 'basic';
@@ -283,9 +284,9 @@ export function createRealSkier(asset, color, look = null) {
     thumb.position.set(L === 'Left' ? 0.045 : -0.045, 0.06, 0.02); thumb.rotation.z = L === 'Left' ? -0.6 : 0.6;
     if (asset.opts.mh) glove.add(cuff); // gerçek parmaklı el modeli eldiven malzemesiyle giydirilir
     else if (glId === 'mitten') { palm.scale.set(1.3, 1.15, 0.9); glove.add(palm, cuff); } else glove.add(palm, cuff, thumb);
-    attach(bones[L + 'Hand'], glove);
+    if (!baked) attach(bones[L + 'Hand'], glove);
     // bot konçu: kaval kemiğinin alt kısmını saran sert kayak botu
-    if (bones[L + 'Leg'] && bones[L + 'Foot']) {
+    if (!baked && bones[L + 'Leg'] && bones[L + 'Foot']) {
       const len = boneLen(bones[L + 'Leg'], bones[L + 'Foot']);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.26, 12), bootMatShared);
       shaft.position.y = len - 0.1;
@@ -296,7 +297,7 @@ export function createRealSkier(asset, color, look = null) {
       attach(bones[L + 'Leg'], g);
     }
   }
-  if (bones.Neck) {
+  if (bones.Neck && !baked) {
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.11, 16, 1, true), collarMat);
     collar.material.side = THREE.DoubleSide;
     collar.position.y = 0.03;
@@ -391,7 +392,7 @@ export function createRealSkier(asset, color, look = null) {
     const toe = new THREE.Mesh(bindGeo, bindMat); toe.position.set(0, 0.035, 0.2);
     const heel = new THREE.Mesh(bindGeo, bindMat); heel.position.set(0, 0.04, -0.16); heel.scale.set(1, 1.3, 1.2);
     const plate = new THREE.Mesh(plateGeo, bindMetal); plate.position.set(0, 0.012, 0.02);
-    for (const m of [board, tip, boot, toe, heel, plate]) { m.castShadow = true; s.add(m); }
+    for (const m of [board, tip, boot, toe, heel, plate]) { if (baked && m === boot) continue; m.castShadow = true; s.add(m); }
     group.add(s); skis.push(s);
   }
   const poleGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6); poleGeo.translate(0, -0.5, 0);
