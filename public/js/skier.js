@@ -56,7 +56,37 @@ export function prepareSkierAsset(gltf, opts = {}) {
       o.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a));
     });
   }
+  if (opts.baked) src.traverse((o) => { if (o.isSkinnedMesh) gripHands(o); });
   return { src, opts };
+}
+
+// Tek parça modelde parmak kemiği yok: eldivenin parmakları bağlama pozunda baton sapını kavrayacak
+// biçimde bükülür. El kemiği uzayı: y parmak ucuna, x elin sırtına (sağda ters), +z serçe parmağa doğru.
+function gripHands(mesh) {
+  const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const s01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  for (const side of ['Left', 'Right']) {
+    const bi = mesh.skeleton.bones.findIndex((b) => boneKey(b.name) === side + 'Hand'), m = side === 'Left' ? 1 : -1;
+    if (bi < 0) continue;
+    const M = mesh.skeleton.boneInverses[bi].clone().multiply(mesh.bindMatrix), Mi = M.clone().invert();
+    const bend = (px, py, a) => { // (px, py) ekseninde avuca doğru
+      v.x -= px; v.y -= py; v.applyAxisAngle(Z, a); v.x += px; v.y += py; n.applyAxisAngle(Z, a);
+    };
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === bi) w += sw.getComponent(i, k);
+      if (w < 0.5) continue;
+      v.fromBufferAttribute(pos, i).applyMatrix4(M); n.fromBufferAttribute(nor, i).transformDirection(M);
+      v.x *= m; n.x *= m;
+      if (v.y > 0.19 || (v.y > 0.135 && v.x > 0.014)) { // dört parmak: önce orta boğum, sonra kök
+        const y = v.y;
+        bend(0.028, 0.205, 1.35 * s01((y - 0.185) / 0.04)); bend(0.04, 0.15, 1.25 * s01((y - 0.135) / 0.035));
+      } else if (v.x < 0.014 && v.y > 0.1) bend(-0.02, 0.1, -0.35 * s01((v.y - 0.1) / 0.05)); // başparmak parmakların üstüne kapanır
+      v.x *= m; n.x *= m;
+      v.applyMatrix4(Mi); n.transformDirection(Mi); pos.setXYZ(i, v.x, v.y, v.z); nor.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  pos.needsUpdate = nor.needsUpdate = true;
 }
 
 // Kayak montu / pantolonu: kıyafeti normali boyunca şişirir (kalın, dolgulu görünüm)
@@ -591,7 +621,7 @@ export function createRealSkier(asset, color, look = null) {
     group, mats, anim, rig,
     update(s, dt, time, gy = 0, airH = 0) {
       const P = anim.step(s, dt, time, gy, airH);
-      rig.solve(P, airH < 0.12, anim.hold);
+      rig.solve(P, airH < 0.12, anim.hold, dt);
       place(P);
     },
   };
