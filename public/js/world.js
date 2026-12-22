@@ -183,7 +183,8 @@ export class World {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.quality = gfxQuality();
     this.lowMem = lowMem();
-    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : this.lowMem ? 1.5 : 2);
+    const prCap = { low: 1, mid: this.lowMem ? 1.25 : 1.5, high: this.lowMem ? 1.5 : 2 }[this.quality];
+    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, prCap);
     this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
     this.renderer.setPixelRatio(this.maxPR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -207,7 +208,7 @@ export class World {
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
     sun.position.set(60, 100, 40);
     sun.castShadow = true;
-    const SM = this.quality === 'low' ? 1024 : 2048;
+    const SM = { low: 1024, mid: 1536, high: 2048 }[this.quality];
     sun.shadow.mapSize.set(SM, SM);
     const sc = sun.shadow.camera;
     const SE = this.quality === 'low' ? 45 : 32; this.shadowTexel = 2 * SE / SM; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
@@ -257,12 +258,14 @@ export class World {
 
     this.assets = new Assets(this.renderer);
     this.baseSunI = 2.7;
-    // parlama efekti (yüksek grafikte): güneş, buz parıltısı ve boost alevi hafifçe parlar
-    if (this.quality === 'high' && !location.search.includes('nobloom')) {
+    // son işlem: renk ayarı orta ve yüksekte; parlama (güneş, buz parıltısı) en pahalı geçiş, yalnız yüksekte
+    if (this.quality !== 'low' && !location.search.includes('nobloom')) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.75);
-      this.composer.addPass(this.bloom);
+      if (this.quality === 'high') {
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.45, 1.75);
+        this.composer.addPass(this.bloom);
+      }
       this.blur = new ShaderPass(RadialBlurShader);
       this.blur.enabled = false;
       this.composer.addPass(this.blur);
@@ -1868,7 +1871,7 @@ export class World {
   // Havada süzülen ince kar: farklı boyda tanecikler, rüzgârla yana savrulur, kendi etrafında döner gibi
   // parıldar (güneşe bakan an ışıldar). Kameranın çevresinde 80 m'lik kutuda dolaşır.
   _initSnowfall() {
-    const n = this.quality === 'low' ? 400 : 700;
+    const n = { low: 400, mid: 550, high: 700 }[this.quality];
     const pos = new Float32Array(n * 3), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 80;

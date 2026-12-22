@@ -6,13 +6,19 @@ export class Sfx {
     this.wind = null;
   }
 
+  // ses aç/kapa: çalmakta olan sesler de hemen susar
+  setEnabled(on) {
+    this.enabled = on;
+    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0.6 : 0, this.ctx.currentTime, 0.02);
+  }
+
   unlock() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.6;
+    this.master.gain.value = this.enabled ? 0.6 : 0;
     this.master.connect(this.ctx.destination);
     // sürekli rüzgar / kayma sesi
     const len = this.ctx.sampleRate * 2;

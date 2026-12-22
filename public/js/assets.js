@@ -7,11 +7,11 @@ import { prepareSkierAsset } from './skier.js';
 
 const BASE = 'assets/';
 
-// grafik kalitesi: 'high' | 'low' (ayarlardan)
+// grafik kalitesi: 'high' | 'mid' | 'low' (ayarlardan; seçilmemişse en yüksek)
 export function gfxQuality() {
   try {
     const s = JSON.parse(localStorage.getItem('buzkayagi') || '{}');
-    if (s.gfx === 'low' || s.gfx === 'high') return s.gfx;
+    if (s.gfx === 'low' || s.gfx === 'mid' || s.gfx === 'high') return s.gfx;
   } catch { /* yok say */ }
   return 'high';
 }
@@ -25,13 +25,14 @@ try {
   addEventListener('pagehide', () => localStorage.setItem(BOOT, '0'));
   document.addEventListener('visibilitychange', () => localStorage.setItem(BOOT, document.visibilityState === 'hidden' ? '0' : '1'));
 } catch { /* yok say */ }
+export function crashSafe() { try { return localStorage.getItem(SAFE) === '1'; } catch { return false; } }
 export function clearLowMem() { try { localStorage.removeItem(SAFE); } catch { /* yok */ } }
 
 // Belleği az cihazlar (iPhone 11/XR/SE gibi 3x olmayan iPhone'lar, ≤4 GB Android):
 // iOS bu cihazlarda sekme belleği dolunca sayfayı kapatıp "birçok kez sorun oluştu" der.
 export function lowMem() {
   if (location.search.includes('lowmem')) return true;
-  try { if (localStorage.getItem(SAFE) === '1') return true; } catch { /* yok */ }
+  if (crashSafe()) return true;
   if (navigator.deviceMemory && navigator.deviceMemory <= 4) return true;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   return ios && (window.devicePixelRatio || 1) < 3;
@@ -98,7 +99,7 @@ export class Assets {
       glb('rocks.glb'),
       this._t('skier_shade.jpg', false, false), this._t('skier_nor.jpg', false, false),
     ]);
-    if (skier && lowMem()) {
+    if (skier && (lowMem() || gfxQuality() !== 'high')) {
       // kayakçı dokuları 2048 -> 1024 (telefon ekranında fark edilmez, bellek 4'te 1)
       skier.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) shrinkTex(o.material[k], 1024); });
     }
@@ -178,7 +179,7 @@ export class Assets {
     const key = id + q + (lowMem() ? 'm' : '');
     if (!this.skyCache.has(key)) {
       this.skyCache.set(key, new Promise((res) => {
-        this.tex.load(`${BASE}sky_${id}${q === 'low' || lowMem() ? '_2k' : ''}.jpg`, (t) => {
+        this.tex.load(`${BASE}sky_${id}${q !== 'high' || lowMem() ? '_2k' : ''}.jpg`, (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.mapping = THREE.EquirectangularReflectionMapping;
           res(t);

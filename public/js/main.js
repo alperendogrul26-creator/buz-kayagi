@@ -9,7 +9,7 @@ import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
 import { LEVELS, levelMapId, missionText, missionProgress, evalMission } from './levels.js';
-import { clearLowMem } from './assets.js';
+import { clearLowMem, crashSafe, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -123,7 +123,7 @@ $('joinBtn').onclick = async () => {
 $('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
 if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) $('code').value = location.hash.slice(1).toUpperCase();
 
-$('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); };
+$('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); if (gfxPending()) location.reload(); };
 $('shareBtn').onclick = async () => {
   const url = location.origin + location.pathname + '#' + socket.code;
   const text = `Buz Kayağı odama gel! Oda kodu: ${socket.code}\n${url}`;
@@ -133,14 +133,15 @@ $('shareBtn').onclick = async () => {
   } catch (e) { /* vazgeçildi */ }
 };
 
-let curScreen = 'menu', shopReturn = 'menu';
+let curScreen = 'menu', shopReturn = 'menu', settingsReturn = 'menu';
 function show(screen) {
   if (screen === 'shop' && curScreen !== 'shop') { shopReturn = curScreen; shop.show(); }
   if (screen !== 'shop' && shop.open) shop.hide();
+  if (screen === 'settings' && curScreen !== 'settings') settingsReturn = curScreen;
   curScreen = screen;
   updateWallet();
   for (const s of ['menu', 'lobby', 'results', 'settings', 'shop', 'solo']) $(s).classList.toggle('hidden', s !== screen);
-  $('hud').classList.toggle('hidden', screen !== 'hud' && screen !== 'settings');
+  $('hud').classList.toggle('hidden', screen !== 'hud' && !(screen === 'settings' && settingsReturn === 'hud'));
 }
 
 // iPhone Safari tam ekran API'sini desteklemez: tek yol Ana Ekrana ekleyip oradan açmak.
@@ -396,18 +397,52 @@ function steerInput() {
 $('sens').value = settings.sens;
 $('sensVal').textContent = `(${settings.sens}°)`;
 $('invert').checked = settings.invert;
-$('sound').checked = settings.sound;
-$('gfxLow').checked = settings.gfx === 'low';
-$('gfxLow').onchange = () => {
-  settings.gfx = $('gfxLow').checked ? 'low' : 'high'; saveSettings();
-  if (!$('gfxLow').checked) clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
-  toast('Grafik ayarı sayfa yenilenince uygulanır');
+const GFX_INFO = {
+  low: 'En akıcı ve en az ısıtan ayar. Telefon takılıyor veya ısınıyorsa bunu seç.',
+  mid: 'Dengeli: renkler ve gölgeler durur, çözünürlük biraz düşer, parlama efekti kapanır.',
+  high: 'En iyi görüntü. Güçlü telefonlar için.',
+};
+const gfxChoice = () => (settings.gfx in GFX_INFO ? settings.gfx : 'high');
+// grafik ayarı 3D sahne kurulurken okunur: seçim çalışan sahneden farklıysa sayfa yenilenmeli
+const gfxPending = () => gfxChoice() !== world.quality || lowMem() !== world.lowMem;
+function markSeg(id, val) {
+  for (const b of $(id).children) { const on = b.dataset.v === val; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+}
+function renderSettings() {
+  markSeg('gfxSeg', gfxChoice());
+  markSeg('soundSeg', settings.sound ? 'on' : 'off');
+  $('gfxInfo').textContent = GFX_INFO[gfxChoice()] + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e bas.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
+  const pending = gfxPending();
+  $('gfxApply').classList.toggle('hidden', !pending || joined);
+  $('gfxLater').classList.toggle('hidden', !pending || !joined);
+  const inRace = settingsReturn === 'hud' && !!race;
+  $('abortBtn').classList.toggle('hidden', !inRace || !isHost());
+  $('closeSettings').textContent = inRace ? 'Devam' : 'Geri';
+}
+function openSettings() { show('settings'); renderSettings(); }
+$('gfxSeg').onclick = (e) => {
+  const v = e.target.dataset.v;
+  if (!v) return;
+  settings.gfx = v; saveSettings();
+  if (v === 'high') clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
+  renderSettings();
+};
+$('gfxApply').onclick = () => {
+  settings.name = $('name').value.trim().slice(0, 14); saveSettings();
+  location.reload();
+};
+$('soundSeg').onclick = (e) => {
+  const v = e.target.dataset.v;
+  if (!v) return;
+  settings.sound = v === 'on'; saveSettings();
+  sfx.setEnabled(settings.sound);
+  if (settings.sound) { sfx.unlock(); sfx.play('ready'); }
+  renderSettings();
 };
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
 $('invert').onchange = () => { settings.invert = $('invert').checked; saveSettings(); };
 $('autoCenter').checked = settings.autoCenter;
 $('autoCenter').onchange = () => { settings.autoCenter = $('autoCenter').checked; tilt.center = null; saveSettings(); };
-$('sound').onchange = () => { settings.sound = $('sound').checked; sfx.enabled = settings.sound; saveSettings(); };
 $('calibBtn').onclick = async () => {
   await requestTilt();
   if (!tilt.ok) { $('calibBtn').textContent = 'Sensör verisi yok'; setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1500); return; }
@@ -415,8 +450,10 @@ $('calibBtn').onclick = async () => {
   $('calibBtn').textContent = 'Ortalandı ✓';
   setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1200);
 };
-bindBtn($('menuBtn'), () => { $('abortBtn').classList.toggle('hidden', !isHost()); show('settings'); });
-$('closeSettings').onclick = () => show(race ? 'hud' : 'lobby');
+bindBtn($('menuBtn'), openSettings);
+$('settingsBtn').onclick = openSettings;
+$('lobbySettings').onclick = openSettings;
+$('closeSettings').onclick = () => show(settingsReturn === 'hud' && !race ? 'lobby' : settingsReturn);
 $('abortBtn').onclick = () => { socket.emit('abort'); };
 $('backLobby').onclick = () => { if (soloMode) { leaveSolo(); show('solo'); renderLevels(); } else { show('lobby'); renderLobby(); } };
 $('shopBtn').onclick = () => show('shop');
@@ -664,7 +701,7 @@ function leaveSolo() {
   soloMode = null; room = null; myId = null; joined = false;
 }
 $('soloBtn').onclick = () => { show('solo'); renderLevels(); };
-$('soloClose').onclick = () => show('menu');
+$('soloClose').onclick = () => { if (gfxPending()) location.reload(); else show('menu'); };
 $('nextLevel').onclick = () => {
   const i = LEVELS.indexOf(soloMode);
   const nx = LEVELS[i + 1];

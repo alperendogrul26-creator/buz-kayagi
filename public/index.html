@@ -21,7 +21,7 @@
   <!-- Giriş ekranı -->
   <div id="menu" class="screen">
     <div class="panel">
-      <h1>❄️ Buz Kayağı</h1>
+      <div class="menuHead"><h1>❄️ Buz Kayağı</h1><button id="settingsBtn" class="ghostBtn">⚙️ Ayarlar</button></div>
       <p class="sub">Zirveden aşağı, arkadaşlarınla drift yarışı</p>
       <label>Adın</label>
       <input id="name" maxlength="14" placeholder="Kayakçı" autocomplete="off">
@@ -66,6 +66,7 @@
         <h2>Lobi</h2>
         <div class="codeBox">Oda kodu <b id="roomCode"></b></div>
         <button id="shareBtn" class="ghostBtn">Davet et</button>
+        <button id="lobbySettings" class="ghostBtn">⚙️ Ayarlar</button>
         <button id="leaveBtn" class="ghostBtn">Çık</button>
       </div>
       <div class="lobbyGrid">
@@ -123,19 +124,31 @@
 
   <!-- Ayarlar -->
   <div id="settings" class="screen hidden">
-    <div class="panel">
-      <h2>Ayarlar</h2>
-      <button id="calibBtn" class="big">Direksiyonu ortala</button>
-      <p class="small">Telefonu rahat tuttuğun düz konumda bas.</p>
-      <label class="chk"><input id="autoCenter" type="checkbox"> Her yarışın başında otomatik ortala (geri sayımda telefonu düz tut)</label>
-      <label>Direksiyon hassasiyeti <span id="sensVal"></span></label>
-      <input id="sens" type="range" min="10" max="45" step="1">
-      <label class="chk"><input id="invert" type="checkbox"> Yönü ters çevir</label>
-      <label class="chk"><input id="sound" type="checkbox"> Ses</label>
-      <label class="chk"><input id="gfxLow" type="checkbox"> Düşük grafik (telefon ısınır veya takılırsa)</label>
-      <div class="row">
-        <button id="closeSettings" class="big">Devam</button>
-        <button id="abortBtn" class="big danger">Yarışı bitir</button>
+    <div class="panel wide">
+      <div class="setHead">
+        <h2>⚙️ Ayarlar</h2>
+        <button id="abortBtn" class="big danger hidden">Yarışı bitir</button>
+        <button id="closeSettings" class="big">Geri</button>
+      </div>
+      <div class="setGrid">
+        <div>
+          <h3>Grafik</h3>
+          <div id="gfxSeg" class="seg"><button data-v="low">Düşük</button><button data-v="mid">Orta</button><button data-v="high">Yüksek</button></div>
+          <p id="gfxInfo" class="small"></p>
+          <button id="gfxApply" class="big alt hidden">Uygula (oyun yeniden açılır)</button>
+          <p id="gfxLater" class="small note hidden">✓ Kaydedildi. Ana menüye dönünce uygulanır.</p>
+          <h3>Oyun sesi</h3>
+          <div id="soundSeg" class="seg"><button data-v="on">🔊 Açık</button><button data-v="off">🔇 Kapalı</button></div>
+        </div>
+        <div>
+          <h3>Direksiyon</h3>
+          <button id="calibBtn" class="big">Direksiyonu ortala</button>
+          <p class="small">Telefonu rahat tuttuğun düz konumda bas.</p>
+          <label class="chk"><input id="autoCenter" type="checkbox"> Her yarışın başında otomatik ortala (geri sayımda telefonu düz tut)</label>
+          <label>Direksiyon hassasiyeti <span id="sensVal"></span></label>
+          <input id="sens" type="range" min="10" max="45" step="1">
+          <label class="chk"><input id="invert" type="checkbox"> Yönü ters çevir</label>
+        </div>
       </div>
     </div>
   </div>

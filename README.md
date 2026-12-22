@@ -80,4 +80,4 @@ kar ve kaya fotoğraf dokuları (snow_02, rock_face), 360° gökyüzü fotoğraf
 kiara_8_sunset, snow_field_puresky, snowy_field), taranmış kaya modeli (rock_07, telefon için sadeleştirildi)
 ve genç ladin ağacı modeli (fir_sapling_medium; karlı görünümle dört açıdan çekilip gür ağaç görsellerine dönüştürüldü).
 Kayakçı modeli: three.js örneklerindeki Ready Player Me insan avatarı (readyplayer.me.glb); yarış montu, kask, gözlük, kayak ve batonlarla giydirildi.
-Ayarlardaki **Düşük grafik** seçeneği zayıf telefonlarda akıcılığı artırır.
+**Ayarlar** (ana menü, lobi ya da yarışta ⚙) içinde grafik **Düşük / Orta / Yüksek** seçilir ve oyun sesi açılıp kapatılır. Seçim yapılmamışsa grafik Yüksek'tir; az bellekli telefonlarda bellek tasarrufu her seviyede ayrıca devrededir.
