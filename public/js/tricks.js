@@ -16,7 +16,9 @@ export const TRICKS = [
   { id: 's360', name: '360 Safety', dur: 0.62, gold: 10, fam: 'spin', yaw: 1, lean: 0.3, grab: 'safety' },
   { id: 'back', name: 'Backflip', dur: 0.78, gold: 15, fam: 'flip', pitch: -1, grab: 'layout' },
   { id: 'front', name: 'Frontflip', dur: 0.8, gold: 15, fam: 'flip', pitch: 1, grab: 'tuckF' },
-  { id: 'lincoln', name: 'Lincoln Loop', dur: 0.82, gold: 18, fam: 'flip', roll: 1, grab: 'lincoln' },
+  { id: 'lincoln', name: 'Lincoln Loop', dur: 0.82, gold: 18, fam: 'flip', roll: 1, grab: 'lincoln',
+    // önce dik zıplama, gövde kıvrılınca hızlanma, bacaklar uzayınca yavaşlama
+    rate: [[0, 0.3], [0.12, 0.8], [0.3, 1.3], [0.55, 1.35], [0.74, 1.1], [0.9, 0.65], [1, 0.4]] },
   { id: 's720', name: '720 Mute', dur: 0.95, gold: 22, fam: 'spin', yaw: 2, lean: 0.4, grab: 'mute' },
   { id: 'cork7', name: 'Cork 720 Safety', dur: 1.02, gold: 30, fam: 'spin', yaw: 2, cork: 1.6, dip: 1, grab: 'safety' },
   { id: 'misty7', name: 'Misty 720 Mute', dur: 1.05, gold: 32, fam: 'flip', flip: 1, twist: 1, grab: 'mute' },
@@ -78,8 +80,8 @@ export function trickQuat(THREE, out, trick, prog, dir) {
     turn(0, 0, 1, d * 0.12 * Math.sin(Math.PI * p));
     turn(1, 0, 0, T * trick.pitch * e);
   } else if (trick.roll) {
-    turn(0, 1, 0, -d * 0.35 * Math.sin(Math.PI * p));
-    turn(0, 0, 1, -d * T * trick.roll * e);
+    // sabit eksen: ileri bakar, burnu hafif yukarıda (arka kenarlardan yuvarlanma)
+    turn(0, 0.12, 1, d * T * trick.roll * e);
   } else if (trick.lean) {
     // düz atlayışta grab: gövde tutulan tarafa yatar
     turn(0, 0, 1, d * trick.lean * hump); turn(0, 1, 0, -d * 0.25 * hump);
