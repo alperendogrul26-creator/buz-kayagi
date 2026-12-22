@@ -278,7 +278,7 @@ export function terrainMaterial(a, sunDir, half = 20) {
         // rüzgâr dalgaları (sastrugi): pist dışındaki toz karda rüzgârın oyduğu kıvrımlı sırtlar
         {
           float offP = smoothstep(uHalf + 1.0, uHalf + 7.0, vLat) * (1.0 - vRockX);
-          if (offP > 0.0) {
+          if (offP > 0.0 && length(cameraPosition - vWPosX) < 90.0) {
             vec2 pw = vWPosX.xz;
             vec2 wd = normalize(vec2(0.8, 0.6));
             float ph = dot(pw, wd) * 1.15 + sin(pw.x * 0.21 + pw.y * 0.13) * 2.6 + sin(dot(pw, vec2(-0.6, 0.8)) * 0.47) * 1.4;
@@ -296,18 +296,17 @@ export function terrainMaterial(a, sunDir, half = 20) {
           vec3 RX = reflect(-normalize(sunDirX), normalize(vWNrmX));
           float distX = length(cameraPosition - vWPosX);
           float spec = pow(max(dot(RX, VX), 0.0), 2.0);
+          // telefon için ucuz: tek ölçek, yalnız yakında ve yalnız kristal düşen hücrede hesaplanır
           float gl = 0.0; vec3 tint = vec3(1.0);
-          for (int l = 0; l < 2; l++) {
-            float sc = l == 0 ? 22.0 : 7.0;
-            vec3 cellX = floor(vWPosX * sc);
+          if (distX < 30.0) {
+            vec3 cellX = floor(vWPosX * 22.0);
             float hX = fract(sin(dot(cellX, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-            float ph = fract(sin(dot(cellX, vec3(39.3468, 11.135, 83.155))) * 24634.6345);
-            // her kristal yalnız belirli bir bakış yönünde parlar → hareket edince pırıl pırıl
-            float tw = smoothstep(0.7, 1.0, sin(dot(VX, vec3(31.0, 17.0, 23.0)) + ph * 6.2832) * 0.5 + 0.5);
-            float near = l == 0 ? smoothstep(28.0, 4.0, distX) : smoothstep(70.0, 14.0, distX) * smoothstep(5.0, 14.0, distX);
-            float g = step(l == 0 ? 0.968 : 0.985, hX) * tw * near;
-            gl += g;
-            tint = mix(tint, vec3(0.75 + ph * 0.5, 0.9, 1.25 - ph * 0.4), g * 0.6);
+            if (hX > 0.968) {
+              float ph = fract(hX * 31.7);
+              float tw = smoothstep(0.7, 1.0, sin(dot(VX, vec3(31.0, 17.0, 23.0)) + ph * 6.2832) * 0.5 + 0.5);
+              gl = tw * smoothstep(30.0, 4.0, distX);
+              tint = mix(vec3(1.0), vec3(0.75 + ph * 0.5, 0.9, 1.25 - ph * 0.4), 0.6);
+            }
           }
           totalEmissiveRadiance += tint * 4.0 * gl * (0.35 + spec * 1.6) * (1.0 - vRockX);
         }`);

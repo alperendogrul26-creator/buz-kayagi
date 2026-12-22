@@ -371,7 +371,7 @@ export class World {
       geo.setIndex(I);
       // pus rengi gökyüzü yüklenince değişir (uHz), güneş rengi zirvelere vurur (uSunC)
       const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-        uniforms: this.rangeUni, side: THREE.DoubleSide, depthWrite: false, vertexColors: true,
+        uniforms: this.rangeUni, side: THREE.DoubleSide, depthWrite: true, vertexColors: true,
         vertexShader: 'attribute float aHz; varying vec3 vC; varying float vHz; void main(){ vC = color; vHz = aHz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `uniform vec3 uHz; uniform vec3 uSunC; varying vec3 vC; varying float vHz;
           void main(){ vec3 c = vC * uSunC; gl_FragColor = vec4(mix(c, uHz, vHz), 1.0);
@@ -379,7 +379,7 @@ export class World {
             #include <colorspace_fragment>
           }`,
       }));
-      m.renderOrder = -10 + li; m.frustumCulled = false;
+      m.renderOrder = 5 - li; m.frustumCulled = false; // arazi/ağaçlardan sonra: önü kapalıysa derinlik testi çizimi keser
       grp.add(m);
     });
     g.add(grp);
@@ -522,7 +522,8 @@ export class World {
             m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.2, t.z), q, sc);
             fol.setMatrixAt(k, m4); tr.setMatrixAt(k, m4);
           });
-          fol.castShadow = true; fol.receiveShadow = true; tr.castShadow = true;
+          // yaprak gölgesi (alfa kesmeli ikinci çizim) pahalı: yalnız rota üstündeki ağaçlar gölge atar
+          fol.castShadow = H < 12; fol.receiveShadow = false; tr.castShadow = true;
           fol.computeBoundingSphere(); tr.computeBoundingSphere();
           g.add(fol); g.add(tr);
         });
@@ -935,7 +936,7 @@ export class World {
       const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
       const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
       if (nearLift(lift, x, z, 9)) continue; // telesiyej hattı ağaçsız
-      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 24 });
+      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 18 });
     }
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     this.decoRocks = [];
@@ -954,6 +955,9 @@ export class World {
       else this._placeSimpleNature(g, forest, obstTrees, rocks, hAt);
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
+    // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)
+    this._mapT = performance.now();
+    setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
     this._buildContactAO(g, track, forest, hAt);
     this._buildSnowBanks(g, samples, half, hAt, N);
     this._buildRamps(g, track);
@@ -1859,7 +1863,7 @@ export class World {
   // Havada süzülen ince kar: farklı boyda tanecikler, rüzgârla yana savrulur, kendi etrafında döner gibi
   // parıldar (güneşe bakan an ışıldar). Kameranın çevresinde 80 m'lik kutuda dolaşır.
   _initSnowfall() {
-    const n = this.quality === 'low' ? 600 : 1100;
+    const n = this.quality === 'low' ? 400 : 700;
     const pos = new Float32Array(n * 3), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 80;
@@ -2172,9 +2176,11 @@ export class World {
     A.t0 = now;
     const pr = this.renderer.getPixelRatio();
     if (A.ema > 19.5) A.bad = (A.bad || 0) + 1; else A.bad = 0;
+    if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
+    if (now > (A.capT || 0) + 60000) A.cap = this.maxPR; // bir dakika sonra üst kademeyi yeniden dene
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
       A.bad = 0;
-      A.cap = Math.min(A.cap, pr - 0.01); // bu kademede takıldı: bir daha buraya çıkma
+      A.cap = Math.min(A.cap, pr - 0.01); A.capT = now; // bu kademede takıldı: bir süre buraya çıkma
       this._setPR(Math.max(this.minPR, pr - 0.25));
       A.ban = now + 15000; A.good = 0;
     } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
