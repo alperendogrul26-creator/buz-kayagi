@@ -21,7 +21,9 @@ export const TRICKS = [
   { id: 'cork7', name: 'Cork 720 Safety', dur: 1.02, gold: 30, fam: 'spin', yaw: 2, cork: 1.6, dip: 1, grab: 'safety' },
   { id: 'misty7', name: 'Misty 720 Mute', dur: 1.05, gold: 32, fam: 'flip', flip: 1, twist: 1, grab: 'mute' },
   { id: 'rodeo7', name: 'Rodeo 720 Japan', dur: 1.05, gold: 32, fam: 'flip', flip: -1, twist: 1, grab: 'japan' },
-  { id: 'dback', name: 'Double Backflip', dur: 1.25, gold: 45, fam: 'flip', pitch: -2, grab: 'tuckB' },
+  { id: 'dback', name: 'Double Backflip', dur: 1.25, gold: 45, fam: 'flip', pitch: -2, grab: 'double',
+    // dönüş hızı [ilerleme, hız]: ilk takla gevşek, araya kısa açılma, ikinci takla sıkı toplanınca hızlanır, iniş görülünce açılıp yavaşlar
+    rate: [[0, 0.45], [0.14, 1.05], [0.33, 1.1], [0.45, 0.95], [0.6, 1.35], [0.76, 1.3], [1, 0.62]] },
   { id: 's1080', name: '1080 Tail', dur: 1.28, gold: 45, fam: 'spin', yaw: 3, lean: 0.45, grab: 'tail' },
   { id: 'dcork10', name: 'Double Cork 1080', dur: 1.42, gold: 60, fam: 'spin', yaw: 3, cork: 1.9, dip: 2, grab: 'safety' },
 ];
@@ -44,7 +46,8 @@ const stepInt = (x, a, b) => { if (x <= a) return 0; if (x >= b) return (b - a) 
 // Dönüş hızı açısal momentuma göre: kalkışta kurulur, toplanınca (grab/tuck) hızlanır, inişe doğru
 // açılınca yavaşlar. Sabit "ease" yerine bu eğrinin integrali kullanılır.
 const turned = (p) => 0.4 * p + 0.95 * stepInt(p, 0, 0.18) - 1.05 * stepInt(p, 0.62, 1);
-export const spinProgress = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : turned(p) / turned(1));
+const area = (R, p) => { let a = 0; for (let i = 1; i < R.length && R[i - 1][0] < p; i++) { const [x0, y0] = R[i - 1], [x1, y1] = R[i], x = Math.min(p, x1); a += (x - x0) * (y0 + (y0 + (y1 - y0) * (x - x0) / (x1 - x0))) / 2; } return a; };
+export const spinProgress = (p, trick) => (p <= 0 ? 0 : p >= 1 ? 1 : trick && trick.rate ? area(trick.rate, p) / area(trick.rate, 1) : turned(p) / turned(1));
 
 // Hareketin o anki dönüşü (kayakçının yerel ekseninde: +Z ileri, +Y yukarı, +X sol)
 // out: THREE.Quaternion. Dönüş yönü dir (+1 sağa).
@@ -52,7 +55,7 @@ let _t = null;
 export function trickQuat(THREE, out, trick, prog, dir) {
   out.identity();
   if (!trick) return out;
-  const p = Math.max(0, Math.min(1, prog)), e = spinProgress(p), T = Math.PI * 2, d = dir || 1;
+  const p = Math.max(0, Math.min(1, prog)), e = spinProgress(p, trick), T = Math.PI * 2, d = dir || 1;
   const q = _t || (_t = { a: new THREE.Vector3(), q: new THREE.Quaternion() });
   const turn = (x, y, z, ang) => { q.a.set(x, y, z).normalize(); out.multiply(q.q.setFromAxisAngle(q.a, ang)); };
   // gövde ekseninin yatması: th kadar, az yönüne (0 geriye, +1 dönüş yönünün iç tarafına çeyrek tur)

@@ -3,7 +3,7 @@
 //  - createRig: duruşu iskelete uygular; ayaklar kayağa kilitli, diz ve dirsekler ters kinematikle çözülür
 // Uzay: +Z ileri, +Y yukarı, +X kayakçının solu; metre ve radyan. Yatış (+) sağa.
 import * as THREE from 'three';
-import { TRICKS, step01 } from './tricks.js';
+import { TRICKS, step01, spinProgress } from './tricks.js';
 
 // Duruş vektörünün düzeni
 const NAMES = ['hx', 'hy', 'hz', 'hp', 'hr', 'hw', 'cp', 'cr', 'cw', 'dp', 'dr', 'dw'];
@@ -98,12 +98,38 @@ const ACT = {
   layout: G(
     pose([0, 0.92, 0.05, -0.12, 0, 0, -0.28, 0, 0, -0.6, 0, 0], [[0.1, 0.05, -0.08, 0, 0.12, 0]], [[0.46, 0.12, -0.02]], [[0.8, 0.1, -0.6]]),
     pose([0, 0.84, -0.04, 0.35, 0, 0, 0.5, 0, 0, -0.1, 0, 0], [[0.13, 0.4, 0.14, 0, -0.1, 0]], [[0.36, -0.1, 0.2]], [[0.6, -0.2, -0.8]])),
-  // toplu takla: dizler göğse, eller kaval kemiğinde
-  tuckB: G(pose([0, 0.8, -0.1, 0.75, 0, 0, 1.05, 0, 0, 0.35, 0, 0], [[0.11, 0.52, 0.12, 0, -0.05, 0]], [[0.08, -0.4, 0.16]], [[0.5, 0.1, -0.9]])),
+  // double backflip: duruş dönüş açısına bağlı akar (e: 0..1 = 0..720 derece)
+  double: { track: [
+    [0, SETS.back[1]],
+    // uzun kalkış, baş geriye
+    [0.08, pose([0, 0.92, 0.06, -0.15, 0, 0, -0.3, 0, 0, -0.65, 0, 0], [[0.11, 0.06, -0.03, 0, 0.02, 0]], [[0.24, 0.32, 0.12]], [[0.5, 0.4, -0.7]])],
+    // ilk takla: gevşek toplanma
+    [0.24, pose([0, 0.84, -0.05, 0.4, 0, 0, 0.6, 0, 0, -0.15, 0, 0], [[0.13, 0.38, 0.13, 0, -0.06, 0]], [[0.2, -0.28, 0.27]], [[0.5, 0, -0.9]])],
+    [0.36, pose([0, 0.85, -0.04, 0.32, 0, 0, 0.48, 0, 0, -0.2, 0, 0], [[0.13, 0.38, 0.12, 0, -0.05, 0]], [[0.26, -0.16, 0.28]], [[0.55, 0, -0.85]])],
+    // iki takla arası: göğüs açılır, kollar ve baş yeniden geriye atılır
+    [0.49, pose([0, 0.9, 0.03, 0.0, 0, 0, 0.02, 0, 0, -0.5, 0, 0], [[0.12, 0.2, 0.06, 0, -0.04, 0]], [[0.3, 0.14, 0.2]], [[0.6, -0.15, -0.8]])],
+    // ikinci takla: dizler göğse, eller kaval kemiğinde, sıkı ve hızlı
+    [0.64, pose([0, 0.81, -0.08, 0.7, 0, 0, 0.98, 0, 0, 0.1, 0, 0], [[0.1, 0.52, 0.14, 0, -0.05, 0]], [[0.08, -0.4, 0.17]], [[0.5, 0.1, -0.9]])],
+    // baş geriye uzanır, inişi arar
+    [0.77, pose([0, 0.82, -0.06, 0.55, 0, 0, 0.78, 0, 0, -0.35, 0, 0], [[0.11, 0.47, 0.1, 0, 0, 0]], [[0.16, -0.32, 0.22]], [[0.5, 0, -0.9]])],
+    // iniş görüldü: önce kalça sonra bacaklar açılır, kollar yana
+    [0.9, pose([0, 0.88, 0.0, 0.14, 0, 0, 0.2, 0, 0, -0.35, 0, 0], [[0.14, 0.2, 0.0, 0, 0.04, 0]], [[0.4, 0.0, 0.16]], [[0.6, -0.2, -0.8]])],
+    [1, OPEN],
+  ] },
   tuckF: G(pose([0, 0.8, -0.12, 0.95, 0, 0, 1.45, 0, 0, 1.7, 0, 0], [[0.11, 0.5, 0.06, 0, 0.08, 0]], [[0.1, -0.4, 0.1]], [[0.5, 0.1, -0.9]])),
   // lincoln: yana çark; bacaklar açık ve uzun, kollar açık
   lincoln: G(pose([0, 0.88, -0.02, 0.2, 0.1, 0, 0.3, 0.25, -0.1, 0.1, 0.2, -0.3], [[0.3, 0.2, 0.06, 0.1, -0.1, 0], [0.2, 0.3, 0.06, 0.1, -0.1, 0]], [[0.44, 0.16, 0.02]], [[0.8, 0.1, -0.5]])),
 };
+// duruş izi: anahtarlar arasında hızı da sürekli eğri (her anahtarda duraklamaz)
+function along(out, K, x) {
+  let k = 0; while (k < K.length - 2 && x > K[k + 1][0]) k++;
+  const [x0, a] = K[k], [x1, b] = K[k + 1], h = x1 - x0, u = clamp((x - x0) / h, 0, 1), u2 = u * u, u3 = u2 * u;
+  const [xp, ap] = K[Math.max(0, k - 1)], [xn, bn] = K[Math.min(K.length - 1, k + 2)];
+  for (let i = 0; i < P0.N; i++) {
+    const ma = (b[i] - ap[i]) / (x1 - xp) * h, mb = (bn[i] - a[i]) / (xn - x0) * h;
+    out[i] = (2 * u3 - 3 * u2 + 1) * a[i] + (u3 - 2 * u2 + u) * ma + (3 * u2 - 2 * u3) * b[i] + (u3 - u2) * mb;
+  }
+}
 // rampada yüklenme: dizler derin, kollar geride; tam uçta patlar
 const LOAD = pose([0, 0.6, -0.17, 0.75, 0, 0, 1.05, 0, 0, 0.1, 0, 0], [[0.17, 0, 0, 0, 0, 0]], [[0.2, -0.32, -0.12]], [[0.3, -0.3, -0.95]]);
 // kaza: sd +1 sola düşer. Çarpma -> kalça üstü kayma -> elle itip kalkma
@@ -297,10 +323,13 @@ export function createSkierAnim() {
       const back = t.pitch < 0 || t.flip < 0, front = t.pitch > 0 || t.flip > 0;
       const set = SETS[t.cork || (back && spins) ? 'cork' : back ? 'back' : front ? 'front' : t.yaw ? 'spin' : 'pop'][d];
       const body = step01(p, 0.08, 0.28) * (1 - step01(p, 0.74, 0.94));
-      q.set(set);
-      mix(q, spins ? OPEN_SPIN[d] : OPEN, step01(p, 0.3, 0.6));
-      mix(q, A.a[d], body);
-      if (A.b) mix(q, A.b[d], body * step01(p, 0.34, 0.56) * (1 - step01(p, 0.7, 0.82)));
+      if (A.track) along(q, A.track, spinProgress(p, t));
+      else {
+        q.set(set);
+        mix(q, spins ? OPEN_SPIN[d] : OPEN, step01(p, 0.3, 0.6));
+        mix(q, A.a[d], body);
+        if (A.b) mix(q, A.b[d], body * step01(p, 0.34, 0.56) * (1 - step01(p, 0.7, 0.82)));
+      }
       // dönüşte boştaki kol ve omuzlar küçük düzeltmeler yapar
       const wv = Math.sin(time * 8 + seed) * 0.03; q[H(d > 0 ? 0 : 1, 1)] += wv; q[I.cr] += wv * 0.6;
       mix(P, q, wTrick);
