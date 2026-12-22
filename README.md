@@ -26,7 +26,7 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 | Ne | Nasıl |
 |---|---|
 | Hızlanma | Otomatik (yokuş aşağı) |
-| Direksiyon | Telefonu direksiyon gibi sağa/sola çevir |
+| Direksiyon | Telefonu direksiyon gibi sağa/sola çevir ya da (Ayarlar › Yönlendirme › Tuş) ekrandaki sol/sağ tuşlarına basılı tut |
 | Fren | Ekrana basılı tut |
 | Drift | Telefonu viraja doğru eğip ekrana bas: drift o yöne başlar. İkinci basış gerekmez; drift eğimle sürer (az eğim geniş yay, çok eğim dar yay). Drift yardımlıdır: yolu virajın çizgisine çeker, çite ve engellere yaklaşınca seni uzaklaştırır; hız kaybetmeden normal dönüşten çok daha dar döner. Driftte çite veya rakibe sürtmek drifti bozmaz. Telefonu düzlediğinde, ters yöne çevirdiğinde, viraj bitip kayma azaldığında ya da hız düştüğünde kendiliğinden ve yumuşakça biter. Kayaklardan mavi → turuncu → mor kıvılcım çıkar; bitince renge göre turbo alırsın. Uygun kayma açısı ve yüksek hızla yapılan kontrollü drift boost barını daha hızlı doldurur ("MÜKEMMEL DRİFT"). Bir şeye çarparsan o driftin kazancı gider. |
 | Engeller | Ağaçlara ve kayalara hızlı çarparsan hızın kesilir ve kısa bir an sendelersin, sonra yeniden hızlanırsın. Yol iki yandan turuncu çitle ve mavi çizgiyle sınırlı, dışına çıkılamaz. Yerdeki mavi oklar ve sarı viraj levhaları yönü gösterir. |

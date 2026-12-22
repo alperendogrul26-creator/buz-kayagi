@@ -1,6 +1,6 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
 import { MAPS, getMap, buildTrack } from './tracks.js';
-import { createPlayer, stepPlayer, stepBullet, botInput, angWrap, driftLevel } from './sim.js';
+import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
 import { Sfx } from './audio.js';
@@ -83,11 +83,28 @@ function join() {
   socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) });
 }
 
+// Yönlendirme: 'tilt' telefonu eğerek, 'btn' ekrandaki sol/sağ tuşlarla. İlk oyunda bir kez sorulur.
+const btnMode = () => settings.control === 'btn';
+function setControl(v) {
+  settings.control = v; saveSettings();
+  releaseSteer();
+  document.body.classList.toggle('btnMode', btnMode());
+}
+let askControlDone = null;
+function askControl() {
+  $('controlAsk').classList.remove('hidden');
+  return new Promise((r) => { askControlDone = r; });
+}
+for (const b of $('controlAsk').querySelectorAll('button')) {
+  b.onclick = () => { setControl(b.dataset.v); $('controlAsk').classList.add('hidden'); if (askControlDone) askControlDone(); askControlDone = null; };
+}
+
 async function prepare() {
+  if (!settings.control) await askControl(); // seçim de bir dokunuş: iOS sensör izni hemen ardından istenebilir
   settings.name = $('name').value.trim().slice(0, 14) || 'Kayakçı';
   saveSettings();
   sfx.unlock();
-  await requestTilt();
+  if (!btnMode()) await requestTilt();
   tryFullscreen();
 }
 function busy(on, msg) {
@@ -314,7 +331,7 @@ $('tiltTest').onclick = async () => {
 };
 
 // ---------------- Dokunma ve klavye ----------------
-const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, jumpQueued: false, keySteer: 0, aim: 0, aiming: false };
+const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, jumpQueued: false, keySteer: 0, btnSteer: 0, aim: 0, aiming: false };
 const touches = new Map();
 // Basınca: yeterli hız ve eğim varsa drift başlar (ikinci basış gerekmez); basılı tutup eğim yoksa fren.
 function pressStart(id) { touches.set(id, performance.now()); input.brake = true; input.tapQueued = true; }
@@ -370,6 +387,30 @@ function aimEnd(id) {
   window.addEventListener('mousemove', (e) => aimMove('m', e.clientX));
   window.addEventListener('mouseup', () => aimEnd('m'));
 }
+// Sol/sağ yönlendirme tuşları (tuş modu). Parmak tuşun dışına kaysa da bırakana kadar basılı sayılır.
+const steerHeld = new Map(); // dokunuş -> -1 | 1
+function releaseSteer(id) {
+  if (id === undefined) steerHeld.clear(); else steerHeld.delete(id);
+  const dirs = [...steerHeld.values()];
+  $('leftBtn').classList.toggle('on', dirs.includes(-1));
+  $('rightBtn').classList.toggle('on', dirs.includes(1));
+}
+for (const [el, dir] of [[$('leftBtn'), -1], [$('rightBtn'), 1]]) {
+  const press = (id) => { steerHeld.set(id, dir); el.classList.add('on'); };
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) press('t' + t.identifier); }, { passive: false });
+  for (const n of ['touchend', 'touchcancel']) el.addEventListener(n, (e) => { for (const t of e.changedTouches) releaseSteer('t' + t.identifier); });
+  el.addEventListener('mousedown', (e) => { e.stopPropagation(); press('m'); });
+}
+window.addEventListener('mouseup', () => releaseSteer('m'));
+window.addEventListener('blur', () => releaseSteer());
+document.body.classList.toggle('btnMode', btnMode());
+// Kısa dokunuş küçük düzeltme, basılı tutmak giderek sertleşen dönüş; bırakınca hızla ortalanır.
+function buttonSteer(dt) {
+  const dirs = new Set(steerHeld.values());
+  input.btnSteer = stepButtonSteer(input.btnSteer, dirs.size === 1 ? [...dirs][0] : 0, dt);
+  return input.btnSteer;
+}
+
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -390,7 +431,7 @@ function steerInput() {
   if (keys.has('ArrowRight') || keys.has('KeyD')) k += 1;
   input.keySteer += (k - input.keySteer) * 0.25;
   if (k !== 0 || Math.abs(input.keySteer) > 0.02) return input.keySteer;
-  return tiltSteer();
+  return btnMode() ? buttonSteer(FIXED) : tiltSteer();
 }
 
 // ---------------- Ayarlar ekranı ----------------
@@ -414,6 +455,7 @@ function renderSettings() {
   const cur = gfxPick || gfxChoice();
   markSeg('gfxSeg', cur);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
+  markSeg('ctrlSeg', btnMode() ? 'btn' : 'tilt');
   $('gfxInfo').textContent = GFX_INFO[cur] + (cur === 'auto' ? ` Şu an: ${GFX_NAME[autoLevel()]}.` : '') + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
   // çökme sonrası tasarruf açıkken Yüksek'e yeniden dokunmak da bir değişikliktir
   const pending = !!gfxPick && (gfxPick !== gfxChoice() || (gfxPick === 'high' && crashSafe()));
@@ -447,6 +489,13 @@ $('soundSeg').onclick = (e) => {
   settings.sound = v === 'on'; saveSettings();
   sfx.setEnabled(settings.sound);
   if (settings.sound) { sfx.unlock(); sfx.play('ready'); }
+  renderSettings();
+};
+$('ctrlSeg').onclick = (e) => {
+  const v = e.target.dataset.v;
+  if (!v) return;
+  setControl(v);
+  if (!btnMode()) requestTilt();
   renderSettings();
 };
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
@@ -530,6 +579,7 @@ function startRace(r) {
   $('finishNote').innerHTML = '';
   $('itemIcon').textContent = '';
   input.tapQueued = input.boostQueued = input.itemQueued = input.jumpQueued = false;
+  releaseSteer();
   show('hud');
   checkRotate();
   keepAwake();
@@ -1000,6 +1050,7 @@ function updateHud(dt, now) {
   if (lines > 0.01) { const tt = performance.now() / 1000; sl.style.transform = `rotate(${(Math.sin(tt * 1.7) * 2.5).toFixed(2)}deg) scale(${(1.02 + Math.sin(tt * 9) * 0.015).toFixed(3)})`; }
   // geri sayım
   const left = race.startAt - now;
+  $('btnHint').classList.toggle('hidden', !btnMode() || left < -1500);
   const cd = $('countdown');
   if (left > 0) {
     const n = Math.ceil(left / 1000);

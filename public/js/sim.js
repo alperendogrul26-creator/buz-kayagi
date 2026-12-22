@@ -172,6 +172,15 @@ export function useBoost(p, ev) {
   return true;
 }
 
+// Sol/sağ tuşuyla direksiyon: dir -1 | 0 | 1. Basınca hemen hafif dönüş, basılı tuttukça sertleşir;
+// bırakınca hızla ortalanır. Ters tuşa geçince önceki yön beklenmeden silinir.
+export const BTN_STEER = { first: 0.3, rise: 2.6, release: 9 };
+export function stepButtonSteer(cur, dir, dt) {
+  if (!dir) return Math.sign(cur) * Math.max(0, Math.abs(cur) - BTN_STEER.release * dt);
+  const m = cur * dir > 0 ? Math.abs(cur) : 0;
+  return dir * Math.min(1, Math.max(BTN_STEER.first, m) + BTN_STEER.rise * dt);
+}
+
 // inp: {steer:-1..1, brake:bool, tap:bool, boost:bool, item:bool}
 // others: [{id,x,z,vx,vz,heading,ghost,spin}]
 // Ortak oyun mantığı: zamanlayıcılar, direksiyon, drift dokunuşu, boost ve eşyalar.

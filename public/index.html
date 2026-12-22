@@ -42,7 +42,7 @@
       <details class="how">
         <summary>Nasıl oynanır?</summary>
         <ul>
-          <li><b>Telefonu yan tut</b> ve direksiyon gibi çevir: sağa/sola döner.</li>
+          <li><b>Telefonu yan tut</b> ve direksiyon gibi çevir: sağa/sola döner. Eğmek zor gelirse <b>Ayarlar › Yönlendirme › Tuş</b>: ekrandaki ◀︎ ▶︎ tuşlarıyla dönersin.</li>
           <li>Zirveden aşağı kayarsın, kendiliğinden hızlanırsın. <b>Ekrana basılı tut</b> = fren.</li>
           <li><b>Telefonu viraja eğip ekrana bas</b> = drift başlar; eğimle sürersin (az eğim geniş, çok eğim dar yay). <b>Telefonu düzleyince</b> drift yumuşakça biter. Drift seni virajın çizgisinde tutar, çitten ve ağaçlardan uzaklaştırır; sert virajları drift ile dönmek en kolayı. Basılı tutup düz gidersen fren. Kontrollü (iyi açılı, hızlı) drift boost'u daha çok doldurur. Drift sürdükçe kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost barını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
           <li style="opacity:.7;font-size:12px">Pist rotaları gerçek pistlerden: © OpenStreetMap katkıcıları (ODbL).</li>
@@ -86,8 +86,8 @@
         </div>
       </div>
       <div class="row small">
-        <button id="tiltTest" class="ghostBtn">Eğim sensörünü test et</button>
-        <span id="tiltVal"></span>
+        <button id="tiltTest" class="ghostBtn onlyTilt">Eğim sensörünü test et</button>
+        <span id="tiltVal" class="onlyTilt"></span>
       </div>
     </div>
   </div>
@@ -111,6 +111,9 @@
     <div id="toast"></div>
     <div id="countdown"></div>
     <div id="wind"></div>
+    <button id="leftBtn" class="steerBtn onlyBtn" aria-label="Sola dön"><svg viewBox="0 0 24 24"><path d="M16.5 3.5v17L5 12z"/></svg></button>
+    <button id="rightBtn" class="steerBtn onlyBtn" aria-label="Sağa dön"><svg viewBox="0 0 24 24"><path d="M7.5 3.5v17L19 12z"/></svg></button>
+    <div id="btnHint" class="hidden">◀︎ ▶︎ basılı tut: dön<br>Dönerken ekrana bas: drift</div>
     <button id="itemBtn" class="roundBtn"><span id="aimKnob"><span id="itemIcon"></span></span></button>
     <button id="jumpBtn" class="roundBtn">ZIPLA</button>
     <div id="trickName"></div>
@@ -141,13 +144,17 @@
           <div id="soundSeg" class="seg"><button data-v="on">🔊 Açık</button><button data-v="off">🔇 Kapalı</button></div>
         </div>
         <div>
-          <h3>Direksiyon</h3>
+          <h3>Yönlendirme</h3>
+          <div id="ctrlSeg" class="seg"><button data-v="tilt">📱 Eğme</button><button data-v="btn">◀︎ ▶︎ Tuş</button></div>
+          <p class="small onlyBtn">Ekranın sol ve sağ alt köşesindeki tuşlara basılı tutarak dönersin. Kısa dokunuş az, basılı tutmak çok döndürür. <b>Drift</b> için dönerken öteki parmağınla ekranın boş bir yerine bas.</p>
+          <div class="onlyTilt">
           <button id="calibBtn" class="big">Direksiyonu ortala</button>
           <p class="small">Telefonu rahat tuttuğun düz konumda bas.</p>
           <label class="chk"><input id="autoCenter" type="checkbox"> Her yarışın başında otomatik ortala (geri sayımda telefonu düz tut)</label>
           <label>Direksiyon hassasiyeti <span id="sensVal"></span></label>
           <input id="sens" type="range" min="10" max="45" step="1">
           <label class="chk"><input id="invert" type="checkbox"> Yönü ters çevir</label>
+          </div>
         </div>
       </div>
     </div>
@@ -181,6 +188,18 @@
       <div id="rewardBox"></div>
       <div class="row2"><button id="nextLevel" class="big solo hidden">Sonraki bölüm ▶</button><button id="retryLevel" class="big alt hidden">Tekrar dene ↻</button><button id="resShop" class="big shopB">🛒 Mağaza</button></div>
       <button id="backLobby" class="big">Lobiye dön</button>
+    </div>
+  </div>
+
+  <!-- İlk oyunda bir kez: nasıl yönlendireceksin? -->
+  <div id="controlAsk" class="screen hidden">
+    <div class="panel wide">
+      <h2>Nasıl yönlendirmek istersin?</h2>
+      <div class="askGrid">
+        <button data-v="tilt"><span class="ic">📱</span><b>Telefonu eğerek</b><span>Telefonu direksiyon gibi sağa sola çevirirsin.</span></button>
+        <button data-v="btn"><span class="ic">◀︎ ▶︎</span><b>Tuşlarla</b><span>Ekrandaki sol ve sağ tuşlarına basılı tutarsın.</span></button>
+      </div>
+      <p class="small">İstediğin zaman Ayarlar'dan değiştirebilirsin.</p>
     </div>
   </div>
 
