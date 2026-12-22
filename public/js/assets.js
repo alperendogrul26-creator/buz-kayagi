@@ -55,7 +55,7 @@ export class Assets {
 
   async _loadAll() {
     const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet] = await Promise.all([
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
@@ -63,11 +63,17 @@ export class Assets {
       glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier.glb')),
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
+      this._t('skier_shade.jpg', false, false), this._t('skier_nor.jpg', false, false),
     ]);
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
       const baked = !mh && !!skier.scene.getObjectByName('Body');
       this.skier = prepareSkierAsset(skier, baked ? { human: true, baked: true, bib: [1.05, 1, 0.06] } : mh ? { human: true, mh: true, headGear: { y: 0.012, z: 0.035 }, curl: 1, bib: [1.15, 1, 0.1], fit: { bind: [0.78, 0.93, 1], puffTop: 1.15, puffBottom: 1.5 } } : { human: true, trimTop: 0.97 });
+    }
+    if (this.skier && skShade && skNor && this.skier.opts.baked) {
+      // AI kayakçı: renkten bağımsız kıvrım gölgesi + kabartma (tools/ai_shade.py)
+      for (const t of [skShade, skNor]) { t.flipY = false; t.needsUpdate = true; }
+      this.skier.shade = skShade; this.skier.nor = skNor;
     }
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info });
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }

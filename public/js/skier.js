@@ -2,6 +2,7 @@
 // kayaklar ve batonlar; duruş (çömelme, eğilme, drift, düşme) kemiklerle verilir.
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries as mergeGeos } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const E = new THREE.Euler();
 const Q = new THREE.Quaternion();
@@ -167,8 +168,11 @@ function skinMat() {
 // boyanır; kumaşın kırışık ve gölge ayrıntısı parlaklıktan korunur.
 const lin = (h) => new THREE.Color(h);
 function bakedMat(src, o) {
-  const m = new THREE.MeshPhysicalMaterial({ map: src.map, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, normalMap: src.normalMap,
+  const m = new THREE.MeshPhysicalMaterial({ map: src.map, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, normalMap: o.nor || src.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: src.roughness ?? 1, metalness: src.metalness ?? 1,
+    // kumaş: hafif kadifemsi kenar parlaması (sheen) — naylon mont gibi
+    sheen: o.shade ? 0.18 : 0, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.8, 0.85, 0.95),
     clearcoat: 0, envMapIntensity: 1 });
   const U = {
     uMain: { value: lin(o.main || '#1b2236') }, uMainOn: { value: o.main ? 1 : 0 },
@@ -177,6 +181,7 @@ function bakedMat(src, o) {
     uLens: { value: lin(o.lens || '#ffa21f') }, uLensOn: { value: o.lens ? 1 : 0 },
     uGlove: { value: lin(o.glove || '#15171c') }, uGloveOn: { value: o.glove ? 1 : 0 }, uHeat: { value: o.heated ? 1 : 0 },
     uStyle: { value: o.style || 0 },
+    uShade: { value: o.shade || null }, uShadeOn: { value: o.shade ? 1 : 0 }, uPanel: { value: o.panel ? 1 : 0 },
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -186,7 +191,7 @@ function bakedMat(src, o) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vReg; varying vec3 vBind;
-        uniform vec3 uMain, uAcc, uHelm, uLens, uGlove; uniform float uMainOn, uAccOn, uHelmOn, uHelmMetal, uCarbon, uLensOn, uGloveOn, uHeat, uStyle;
+        uniform vec3 uMain, uAcc, uHelm, uLens, uGlove; uniform float uMainOn, uAccOn, uHelmOn, uHelmMetal, uCarbon, uLensOn, uGloveOn, uHeat, uStyle, uShadeOn, uPanel; uniform sampler2D uShade;
         float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float bNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(bHash(i), bHash(i + vec2(1, 0)), f.x), mix(bHash(i + vec2(0, 1)), bHash(i + vec2(1, 1)), f.x), f.y); }
@@ -210,9 +215,24 @@ function bakedMat(src, o) {
           else if (uStyle > 2.5 && uStyle < 3.5) pat = (smoothstep(1.02, 1.03, vBind.y) - smoothstep(1.16, 1.17, vBind.y));
           else if (uStyle > 3.5) { float n = bNoise(vBind.xy * 9.0 + vBind.z * 4.0) * 0.65 + bNoise(vBind.yz * 23.0) * 0.35; pat = smoothstep(0.55, 0.62, n);
             mainC = mix(mainC, vec3(0.8, 0.83, 0.86) * clamp(lum / 0.011, 0.5, 1.6), smoothstep(0.3, 0.25, n)); }
-          c = mix(c, mainC, cl * navy);
-          c = mix(c, uAcc * clamp(lum / 0.011, 0.6, 1.8), cl * navy * pat);
-          c = mix(c, accC, cl * red * uAccOn);
+          if (uShadeOn > 0.5) {
+            // temiz boya: kıyafet tek renk + temizlenmiş vurgu panelleri + beyaz şeritler; dokudan yalnız kıvrım gölgesi
+            vec3 S = texture2D(uShade, vMapUv).rgb;
+            float shd = S.r * 1.6;
+            vec3 d = uMain;
+            if (uStyle > 3.5) { float n = bNoise(vBind.xy * 9.0 + vBind.z * 4.0) * 0.65 + bNoise(vBind.yz * 23.0) * 0.35; d = mix(d, vec3(0.6, 0.63, 0.66), smoothstep(0.3, 0.25, n)); }
+            // yapay zekânın panel lekeleri vurgu rengiyle değil, aynı rengin koyu tonuyla (ton-sür-ton panel) — sıçrama gibi durmasın
+            d = mix(d, mix(d * 0.72, uAcc, uPanel), S.g * mix(0.8, 1.0, uPanel));
+            d = mix(d, uAcc, pat);
+            d = mix(d, mix(d, vec3(0.85, 0.87, 0.9), 0.55), S.b * 0.6); // beyaz şerit lekeleri hafif açık ton
+            // şişme mont: yatay dolgu bölmeleri (dikiş yerinde içe çökük, aralarda kabarık)
+            if (uStyle < 0.5) { float q = fract(vBind.y / 0.085); float bulge = sqrt(max(0.0, sin(3.14159 * q))); shd *= mix(1.0, 0.72 + 0.3 * bulge, jk); }
+            c = mix(c, d * shd * 0.92, cl);
+          } else {
+            c = mix(c, mainC, cl * navy);
+            c = mix(c, uAcc * clamp(lum / 0.011, 0.6, 1.8), cl * navy * pat);
+            c = mix(c, accC, cl * red * uAccOn);
+          }
           // kask: koyu boya -> kask rengi (karbonda örgü), kırmızı şeritler -> vurgu
           float hel = vReg.r;
           float dk = 1.0 - smoothstep(0.02, 0.07, lum);
@@ -230,14 +250,23 @@ function bakedMat(src, o) {
           c = mix(c, uGlove * (0.7 + 0.6 * smoothstep(0.0, 0.02, lum)), gl * uGloveOn);
           diffuseColor.rgb = c;
         }`)
+      .replace('#include <normal_fragment_maps>', `
+        #ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+          mapN.xy *= normalScale * (1.0 - clamp(vReg.r + vReg.g, 0.0, 1.0));
+          normal = normalize(tbn * mapN);
+        #else
+          #include <normal_fragment_maps>
+        #endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.62, vReg.a * uShadeOn);
         roughnessFactor = mix(roughnessFactor, 0.22, gHelm); roughnessFactor = mix(roughnessFactor, 0.06, gLens * uLensOn);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, uHelmMetal, gHelm); metalnessFactor = mix(metalnessFactor, 0.9, gLens * uLensOn);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(0.35, 0.08, 0.0) * uHeat * vReg.b * (0.5 + 0.5 * sin(vBind.y * 60.0));`);
   };
-  m.customProgramCacheKey = () => 'bakedSkier';
+  m.customProgramCacheKey = () => 'bakedSkier' + (o.shade ? 'S' : '');
   return m;
 }
 
@@ -290,7 +319,8 @@ export function createRealSkier(asset, color, look = null) {
         const LENS = { blue: '#2a8cff', purple: '#a64dff', green: '#27d07a', big: '#d9e3ee' };
         const GL = { mitten: '#c23a3a', race: '#f2f2f2', heated: '#ff7a1a' };
         m = bakedMat(o.material, {
-          main: (L.jacket && L.jacket.color) || null,
+          shade: asset.shade || null, nor: asset.nor || null, panel: false, // paneller her zaman ton-sür-ton (vurgu rengi leke gibi duruyordu)
+          main: (L.jacket && L.jacket.color) || (asset.shade ? '#1d2540' : null),
           accent: jId !== 'puffer' ? (L.jacketAccent || '#ebebeb') : new THREE.Color(color).getStyle(),
           style: JACKET_STYLE[jId] ?? 0,
           helmet: (L.helmet && L.helmet.color) || (hI === 'carbon' ? '#20242b' : hI === 'gold' ? '#e0b63a' : null),
@@ -360,7 +390,7 @@ export function createRealSkier(asset, color, look = null) {
   const baked = !!asset.opts.baked; // kıyafeti, kaskı ve eldiveni dokusunda olan hazır model
   if (baked) {
     // kask ve gözlük modelin kendisinde: kask kabuğu yalnızca stickerları taşır (saydam), vizör ve kulaklık üstüne eklenir
-    helmetMat.map = stickerTex('rgba(0,0,0,0)', hSt, 256, 128, [[0.25, 0.42, 0.34, 0], [0.75, 0.42, 0.34, 0], [0.5, 0.3, 0.3, 0]]);
+    helmetMat.map = stickerTex('rgba(0,0,0,0)', hSt, 512, 256, [[0.25, 0.42, 0.34, 0], [0.75, 0.42, 0.34, 0], [0.5, 0.3, 0.3, 0]]);
     helmetMat.transparent = true; helmetMat.alphaTest = 0.4; helmetMat.depthWrite = false; helmetMat.clearcoat = 0;
     helmet.scale.set(1.0, 1.04, 1.17); helmet.position.set(0.005, 0.122, 0.02);
     helmet.castShadow = false; helmet.visible = hSt.length > 0;
@@ -451,7 +481,7 @@ export function createRealSkier(asset, color, look = null) {
   const SKI = { allm: '#101318', race: '#e63946', twin: '#1fd1b2', powder: '#f4a100', neon: '#b6ff3b' };
   const skiCol = col('skis', SKI[sId] || '#101318');
   const sSt = (L.stickers && L.stickers.skis) || [];
-  const skiTex = stickerTex('rgba(0,0,0,0)', sSt, 64, 512, [[0.5, 0.3, 0.1, Math.PI / 2], [0.5, 0.55, 0.1, Math.PI / 2], [0.5, 0.78, 0.1, Math.PI / 2]]);
+  const skiTex = stickerTex('rgba(0,0,0,0)', sSt, 128, 1024, [[0.5, 0.3, 0.1, Math.PI / 2], [0.5, 0.55, 0.1, Math.PI / 2], [0.5, 0.78, 0.1, Math.PI / 2]]);
   {
     // üst kaplama grafiği: kenar çizgileri, çapraz şeritler ve uçta renkli bant (etiketlerin altında)
     const c = skiTex.image, x = c.getContext('2d');
@@ -470,17 +500,17 @@ export function createRealSkier(asset, color, look = null) {
   const skiMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.1, emissive: sId === 'neon' ? 0x2a4a00 : 0x000000,
     map: skiTex });
   const skiTopMat = new THREE.MeshStandardMaterial({ color: sId === 'allm' ? color : skiCol, roughness: 0.3, metalness: 0.2 });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.25, metalness: 0.85 });
+  const poleMat = new THREE.MeshPhysicalMaterial({ color: 0xd8dde3, roughness: 0.22, metalness: 0.85, clearcoat: 0.6, clearcoatRoughness: 0.15 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.3, metalness: 0.1 });
   mats.push(skiMat, skiTopMat, poleMat, bootMat);
   // gerçek kayak biçimi: belde dar, uçta ve kuyrukta geniş (sidecut), ucu yukarı kıvrık, kenarları yuvarlatılmış
   const skiW = sId === 'powder' ? 0.14 : sId === 'race' ? 0.085 : 0.1, skiLen = sId === 'race' ? 2.0 : 1.9;
   const skiGeo = (() => {
-    const sh = new THREE.Shape(), N = 24, half = skiLen / 2;
+    const sh = new THREE.Shape(), N = 48, half = skiLen / 2;
     const wAt = (t) => skiW / 2 * (1 + 0.28 * Math.pow(Math.abs(t), 2.2)) * (t > 0.93 ? Math.sqrt(Math.max(0, 1 - ((t - 0.93) / 0.07) ** 2)) * 0.6 + 0.4 : 1);
     for (let i = 0; i <= N; i++) { const t = -1 + 2 * i / N; sh.lineTo(wAt(t), t * half); }
     for (let i = N; i >= 0; i--) { const t = -1 + 2 * i / N; sh.lineTo(-wAt(t), t * half); }
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, curveSegments: 4 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 8 });
     g.rotateX(Math.PI / 2); // şekil xy -> xz düzlemi (uzunluk +z = uç, kalınlık y)
     g.translate(0, 0.011, 0);
     // uç kıvrımı
@@ -512,18 +542,28 @@ export function createRealSkier(asset, color, look = null) {
     for (const m of [board, tip, boot, toe, heel, plate]) { if (baked && m === boot) continue; m.castShadow = true; s.add(m); }
     group.add(s); skis.push(s);
   }
-  const poleGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6); poleGeo.translate(0, -0.5, 0);
-  const basketGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.01, 10);
-  const gripGeo = new THREE.CylinderGeometry(0.02, 0.017, 0.13, 8);
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.8 });
+  // baton: uca doğru incelen karbon gövde, kauçuk sap + bilek kayışı, halka sepet ve çelik uç
+  const poleGeo = new THREE.CylinderGeometry(0.0125, 0.008, 1, 12); poleGeo.translate(0, -0.5, 0);
+  const basketGeo = mergeBasket();
+  const gripGeo = new THREE.LatheGeometry([0.012, 0.019, 0.021, 0.02, 0.018, 0.019, 0.023, 0.015].map((r, i) => new THREE.Vector2(r, 0.07 - i * 0.02)), 16);
+  const gripMat = new THREE.MeshPhysicalMaterial({ color: 0x15171c, roughness: 0.75, sheen: 0.3, sheenRoughness: 0.6 });
+  const strapGeo = new THREE.TorusGeometry(0.045, 0.006, 6, 18, Math.PI * 1.3); strapGeo.rotateY(Math.PI / 2); strapGeo.translate(0, 0.1, 0);
+  const tipSpike = new THREE.ConeGeometry(0.007, 0.05, 8); tipSpike.rotateX(Math.PI); tipSpike.translate(0, -1.0, 0);
+  function mergeBasket() {
+    const ring = new THREE.TorusGeometry(0.045, 0.005, 6, 20); ring.rotateX(Math.PI / 2);
+    const disc = new THREE.CylinderGeometry(0.042, 0.016, 0.012, 16, 1, true);
+    return mergeGeos([ring, disc]);
+  }
   mats.push(gripMat);
   const poles = [];
   for (let k = 0; k < 2; k++) {
     const p = new THREE.Group();
     const shaft = new THREE.Mesh(poleGeo, poleMat); shaft.castShadow = true;
     const basket = new THREE.Mesh(basketGeo, poleMat); basket.position.y = -0.92;
-    const grip = new THREE.Mesh(gripGeo, gripMat); grip.position.y = -0.06;
-    p.add(shaft, basket, grip);
+    const grip = new THREE.Mesh(gripGeo, gripMat); grip.position.y = -0.1;
+    const strap = new THREE.Mesh(strapGeo, gripMat);
+    const spike = new THREE.Mesh(tipSpike, bindMetal);
+    p.add(shaft, basket, grip, strap, spike);
     group.add(p); poles.push(p);
   }
 
