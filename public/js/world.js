@@ -651,6 +651,25 @@ export class World {
         g.add(im);
       });
     }
+    if (A.rocks && A.rocks.length && this.cliffRocks && this.cliffRocks.length) {
+      const R = A.rocks;
+      this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x8a92a0, roughness: 0.92, metalness: 0 }), 0.75, 0.1, true));
+      R.forEach((r, vi) => {
+        const list = this.cliffRocks.filter((_, k) => k % R.length === vi);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(r.geo, this.cliffMats[vi], list.length);
+        list.forEach((o, k) => {
+          // yamaca yaslanık: biraz eğik, yarısı toprağa gömülü, yatayda geniş
+          q.setFromEuler(new THREE.Euler((k % 3 - 1) * 0.3, o.rot, (k % 2 - 0.5) * 0.4));
+          sc.set(o.s * 1.3, o.s * (0.7 + (k % 4) * 0.15), o.s);
+          m4.compose(_v.set(o.x, hAt(o.x, o.z) - o.s * 0.35, o.z), q, sc);
+          im.setMatrixAt(k, m4);
+        });
+        im.computeBoundingSphere();
+        im.castShadow = false; im.receiveShadow = true;
+        g.add(im);
+      });
+    }
   }
 
   _trackDir(x, z) {
@@ -959,7 +978,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half);
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality === 'high');
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true;
@@ -991,6 +1010,19 @@ export class World {
       const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
       if (nearLift(lift, x, z, 6)) continue;
       this.decoRocks.push({ x, z, s: 0.7 + Math.pow(r(), 2) * 2.6, rot: r() * 6 });
+    }
+    // Yüksek: dik yamaçlardan çıkan iri kaya kütleleri (uçurum çıkıntıları), yalnız görsel ve çitin çok dışında
+    this.cliffRocks = [];
+    if (this.quality === 'high') {
+      const cand = [];
+      for (let k = 0; k < rockW.length; k += 1) if (rockW[k] > 0.55 && G.LAT[k] > half + 22) cand.push(k);
+      const want = Math.min(cand.length, Math.round(N / 5));
+      for (let n = 0; n < want; n++) {
+        const k = cand[Math.floor(r() * cand.length)];
+        const x = pos[k * 3] + (r() - 0.5) * 4, z = pos[k * 3 + 2] + (r() - 0.5) * 4;
+        if (nearLift(lift, x, z, 12)) continue;
+        this.cliffRocks.push({ x, z, s: 4 + Math.pow(r(), 1.6) * 11, rot: r() * 6 });
+      }
     }
     const rocks = track.obstacles.filter((o) => o.rock);
     const placeNature = () => {

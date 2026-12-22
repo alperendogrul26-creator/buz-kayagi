@@ -316,11 +316,13 @@ export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
 }
 
 // Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı
-export function terrainMaterial(a, sunDir, half = 20) {
+export function terrainMaterial(a, sunDir, half = 20, hi = false) {
   const mat = new THREE.MeshStandardMaterial({
     map: a.snowDiff, normalMap: a.snowNor, roughnessMap: a.snowRough,
     normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1, metalness: 0, vertexColors: true,
   });
+  if (hi) mat.defines = { TERRAIN_HI: '' };
+  mat.customProgramCacheKey = () => 'terrain' + (hi ? 'H' : '');
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.rockMap = { value: a.rockDiff };
     sh.uniforms.rockNor = { value: a.rockNor };
@@ -335,8 +337,25 @@ export function terrainMaterial(a, sunDir, half = 20) {
       .replace('#include <map_fragment>', `#include <map_fragment>
         float macroX = texture2D(map, vMapUv * 0.043).g * 0.6 + texture2D(map, vMapUv * 0.17 + 0.37).g * 0.4;
         diffuseColor.rgb *= mix(0.86, 1.07, macroX);
-        vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
-        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, vRockX);
+        float rockF = vRockX;
+        #ifdef TERRAIN_HI
+          // yamaçlar (Yüksek): üç yönden yansıtılan kaya (dik yüzde uzamaz), eğime göre keskin kar/kaya sınırı,
+          // düz çıkıntılarda kar tutunur, kayada katmanlı tabakalar ve büyük ölçekli ton farkı
+          vec3 nW = normalize(vWNrmX);
+          vec3 bwT = pow(abs(nW), vec3(4.0)); bwT /= (bwT.x + bwT.y + bwT.z);
+          const float TSC = 1.0 / 7.0;
+          vec3 rockC = texture2D(rockMap, vWPosX.zy * TSC).rgb * bwT.x + texture2D(rockMap, vWPosX.xz * TSC).rgb * bwT.y + texture2D(rockMap, vWPosX.xy * TSC).rgb * bwT.z;
+          float bigR = texture2D(rockMap, vWPosX.xz * 0.009 + vec2(0.0, vWPosX.y * 0.003)).g;
+          float lumR = dot(rockC, vec3(0.3, 0.55, 0.15));
+          rockC = mix(vec3(lumR), rockC, 0.55) * vec3(0.96, 0.98, 1.04);
+          rockC *= mix(0.62, 1.18, bigR) * (0.84 + 0.22 * (sin(vWPosX.y * 1.1 + bigR * 9.0) * 0.5 + 0.5));
+          float offR = smoothstep(uHalf + 6.0, uHalf + 14.0, vLat);
+          float expo = vRockX * 0.9 + (0.84 - nW.y) * 2.2 + (bigR - 0.5) * 0.9 + (lumR - 0.4) * 0.8;
+          rockF = smoothstep(0.42, 0.62, expo) * offR;
+        #else
+          vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
+        #endif
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, rockF);
         // ratrak izi: pistte boylamasına ince oluklar (kadife) ve 4 m'lik geçiş bantları
         {
           float onP = 1.0 - smoothstep(uHalf - 0.6, uHalf + 1.5, vLat);
@@ -347,16 +366,21 @@ export function terrainMaterial(a, sunDir, half = 20) {
           diffuseColor.rgb *= 1.0 - onP * (0.07 * rib + 0.025 * band);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.9, vRockX);`)
+        roughnessFactor = mix(roughnessFactor, 0.9, rockF);`)
       .replace('#include <normal_fragment_maps>', `
         vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-        vec3 rockN = texture2D(rockNor, vNormalMapUv * 0.45).xyz * 2.0 - 1.0;
-        mapN = normalize(mix(mapN, rockN, vRockX));
+        #ifdef TERRAIN_HI
+          vec2 ruv = bwT.y > max(bwT.x, bwT.z) ? vWPosX.xz : (bwT.x > bwT.z ? vWPosX.zy : vWPosX.xy);
+          vec3 rockN = texture2D(rockNor, ruv * TSC).xyz * 2.0 - 1.0; rockN.xy *= 1.6;
+        #else
+          vec3 rockN = texture2D(rockNor, vNormalMapUv * 0.45).xyz * 2.0 - 1.0;
+        #endif
+        mapN = normalize(mix(mapN, rockN, rockF));
         mapN.xy *= normalScale;
         normal = normalize(tbn * mapN);
         // rüzgâr dalgaları (sastrugi): pist dışındaki toz karda rüzgârın oyduğu kıvrımlı sırtlar
         {
-          float offP = smoothstep(uHalf + 1.0, uHalf + 7.0, vLat) * (1.0 - vRockX);
+          float offP = smoothstep(uHalf + 1.0, uHalf + 7.0, vLat) * (1.0 - rockF);
           if (offP > 0.0 && length(cameraPosition - vWPosX) < 90.0) {
             vec2 pw = vWPosX.xz;
             vec2 wd = normalize(vec2(0.8, 0.6));
@@ -387,7 +411,7 @@ export function terrainMaterial(a, sunDir, half = 20) {
               tint = mix(vec3(1.0), vec3(0.75 + ph * 0.5, 0.9, 1.25 - ph * 0.4), 0.6);
             }
           }
-          totalEmissiveRadiance += tint * 4.0 * gl * (0.35 + spec * 1.6) * (1.0 - vRockX);
+          totalEmissiveRadiance += tint * 4.0 * gl * (0.35 + spec * 1.6) * (1.0 - rockF);
         }`);
   };
   return mat;
