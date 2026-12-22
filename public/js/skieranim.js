@@ -3,7 +3,7 @@
 //  - createRig: duruşu iskelete uygular; ayaklar kayağa kilitli, diz ve dirsekler ters kinematikle çözülür
 // Uzay: +Z ileri, +Y yukarı, +X kayakçının solu; metre ve radyan. Yatış (+) sağa.
 import * as THREE from 'three';
-import { TRICKS } from './tricks.js';
+import { TRICKS, step01 } from './tricks.js';
 
 // Duruş vektörünün düzeni
 const NAMES = ['hx', 'hy', 'hz', 'hp', 'hr', 'hw', 'cp', 'cr', 'cw', 'dp', 'dr', 'dw'];
@@ -51,22 +51,61 @@ const REACH = pose([0, 0.86, -0.06, 0.3, 0, 0, 0.55, 0, 0, 0.3, 0, 0], [[0.18, 0
 const POP = pose([0, 0.92, 0.0, 0.1, 0, 0, 0.3, 0, 0, 0.05, 0, 0], [[0.15, 0, 0, 0, 0, 0]], [[0.2, 0.14, 0.34]], [[0.2, -0.7, -0.6]]);
 // savrulma (mermi isabeti): alçak ve geniş, kollar açık
 const SPIN = pose([0, 0.66, -0.12, 0.4, 0, 0, 0.7, 0, 0, 0.1, 0, 0], [[0.27, 0, 0, -0.1, 0, 0]], [[0.38, 0.06, 0.08]], [[0.8, -0.35, -0.3]]);
-// takla duruşları (yön: +1 sağa dönüş)
-const T_FLIP = pose([0, 0.8, -0.1, 0.8, 0, 0, 1.2, 0, 0, 0.75, 0, 0], [[0.13, 0.42, 0.08, 0, 0.1, 0]], [[0.05, -0.3, 0.26]], [[0.2, -0.3, -1]]);
-const T_BACK = pose([0, 0.8, -0.05, 0.45, 0, 0, 0.6, 0, 0, -0.35, 0, 0], [[0.13, 0.4, 0.14, 0, -0.1, 0]], [[0.12, -0.28, 0.28]], [[0.25, -0.4, -1]]);
-const T_SPIN = both(pose([0, 0.82, -0.06, 0.35, 0.05, -0.25, 0.4, 0.14, -0.8, 0.1, 0.12, -1.3], [[0.1, 0.32, 0.08, 0, -0.05, 0]], [[-0.12, -0.2, 0.2], [0.02, -0.27, -0.08]], [[0.3, -0.4, -0.9]]));
-const GRABS = {
-  // mute: ön el karşı kayağın önünü tutar, kayaklar çapraz, öbür kol açık
-  mute: both(pose([0, 0.8, -0.18, 0.9, 0, 0, 1.25, 0.1, -0.3, 0.55, 0, 0.1], [[0.05, 0.5, 0.16, -0.3, -0.25, 0], [0.05, 0.5, 0.2, -0.3, -0.35, 0]], [[-0.1, -0.35, 0.2], [0.42, 0.1, -0.05]], [[0.2, 0.1, -1], [0.5, 0.2, -0.7]])),
-  // safety: aynı taraftaki el kayağın dış kenarını bağlamanın yanından tutar
-  safety: both(pose([0, 0.8, -0.14, 0.7, -0.15, 0, 1.0, -0.4, 0.1, 0.4, -0.1, 0.1], [[0.14, 0.54, 0.12, 0, -0.1, 0.25], [0.12, 0.5, 0.12, 0, -0.1, 0.25]], [[0.06, -0.43, 0.06], [0.42, 0.14, 0.05]], [[0.3, 0.1, -1], [0.6, 0.2, -0.7]])),
-  // japan: dizler yana çekili, el arkadan kayağı tutar
-  japan: both(pose([0, 0.82, -0.05, 0.45, -0.25, 0.25, 0.75, -0.35, 0.35, 0.2, -0.1, 0], [[0.1, 0.5, -0.12, 0, 0.35, 0.5], [0.16, 0.48, -0.1, 0, 0.35, 0.5]], [[0.12, -0.4, -0.1], [0.4, 0.2, 0.1]], [[0.3, 0.1, -1], [0.6, 0.3, -0.6]])),
-  // iron cross: kayaklar X, kollar iki yana gergin
-  iron: both(pose([0, 0.84, -0.08, 0.4, 0, 0, 0.55, 0, 0, 0.1, 0, 0], [[0.07, 0.34, 0.12, -0.42, -0.2, 0], [0.07, 0.44, 0.12, -0.42, -0.2, 0]], [[0.42, 0.12, 0.04]], [[0.9, -0.1, -0.5]])),
-  // daffy: havada büyük adım; bir kayak önde burnu yukarıda, öbürü arkada burnu aşağıda
-  daffy: both(pose([0, 0.92, 0, 0.12, 0, 0, 0.25, 0, 0, 0.05, 0, 0], [[0.1, 0.36, 0.5, 0, -0.95, 0], [0.1, 0.34, -0.5, 0, 0.95, 0]], [[0.3, -0.05, -0.28], [0.18, 0.05, 0.38]], [[0.4, -0.4, -0.8]])),
+// ---- akrobasi (yön +1: sağa dönüş; ters yön aynası) ----
+// Her hareket gerçekteki sırayla akar: kalkışta kurma (set) -> tutuş/toplanma (a, sonra tweak b) -> açılıp inişe bakma
+const SETS = {
+  // düz: ellerle yukarı uzanma
+  pop: both(POP),
+  // spin: omuzlar kalçadan önce döner, baş dönüş yönünde omzun üstünden bakar
+  spin: both(pose([0, 0.92, 0, 0.1, 0.03, -0.25, 0.22, 0.12, -0.75, 0.1, 0.05, -1.2], [[0.14, 0.05, 0, 0, 0, 0]], [[-0.1, 0.02, 0.32], [0.32, -0.02, -0.14]], [[0.3, -0.5, -0.8], [0.6, -0.4, -0.6]])),
+  // cork: geriye yaslanıp içteki omuz düşürülür
+  cork: both(pose([0, 0.92, 0.03, -0.12, 0.1, -0.25, -0.22, 0.4, -0.75, -0.35, 0.25, -1.1], [[0.14, 0.06, 0.03, 0, -0.1, 0]], [[-0.02, 0.2, 0.3], [0.3, -0.1, -0.16]], [[0.3, -0.5, -0.8], [0.6, -0.4, -0.6]])),
+  // arka takla: kalça ileri, göğüs ve kollar yukarı, baş geriye
+  back: both(pose([0, 0.93, 0.07, -0.2, 0, 0, -0.32, 0, 0, -0.65, 0, 0], [[0.13, 0.03, 0.02, 0, -0.12, 0]], [[0.18, 0.37, 0.14]], [[0.3, 0.6, -0.7]])),
+  // ön takla: göğüs ve kollar öne aşağı fırlatılır, çene göğse
+  front: both(pose([0, 0.9, -0.1, 0.75, 0, 0, 1.3, 0, 0, 1.5, 0, 0], [[0.13, 0.08, -0.06, 0, 0.12, 0]], [[0.12, -0.28, 0.3]], [[0.3, -0.2, -1]])),
 };
+const OPEN = pose([0, 0.87, -0.04, 0.2, 0, 0, 0.5, 0, 0, 0.6, 0, 0], [[0.16, 0.05, 0.03, 0, -0.03, 0]], [[0.4, 0.05, 0.16]], [[0.5, -0.45, -0.75]]);
+const OPEN_SPIN = both(pose([0, 0.87, -0.04, 0.2, 0, 0.1, 0.5, 0.06, -0.3, 0.5, 0, -0.75], [[0.16, 0.05, 0.03, 0, -0.03, 0]], [[0.36, 0.08, 0.2], [0.42, 0.02, 0.0]], [[0.5, -0.45, -0.75]]));
+// tutuş: hold = { el, kayak, x (kayağın ortasından), z (bağlamadan ileri) } sağ el için; ters yönde aynalanır
+const G = (a, b, hold) => ({ a: both(a), b: b ? both(b) : null, hold });
+const ACT = {
+  // safety: sağ el sağ kayağın dış kenarını botun altından tutar; sonra öbür bacak öne uzatılır (bone)
+  safety: G(
+    pose([0, 0.8, -0.1, 0.75, 0.15, 0, 1.0, 0.3, -0.2, 0.35, 0.1, -0.7], [[0.13, 0.42, 0.1, 0.05, -0.12, -0.25], [0.12, 0.5, 0.08, 0.05, -0.12, -0.35]], [[0.42, 0.2, 0.02], [0.05, -0.42, 0.06]], [[0.6, 0.3, -0.7], [0.5, -0.1, -0.9]]),
+    pose([0, 0.82, -0.12, 0.7, 0.2, 0, 0.95, 0.4, -0.25, 0.3, 0.1, -0.8], [[0.2, 0.2, 0.34, 0.05, -0.3, -0.2], [0.1, 0.5, 0.04, 0.05, -0.05, -0.4]], [[0.42, 0.28, -0.04], [0.05, -0.42, 0.04]], [[0.6, 0.3, -0.7], [0.5, -0.1, -0.9]]),
+    { hand: 1, ski: 1, x: -0.05, z: 0.02 }),
+  // mute: sağ el önden çaprazlayıp sol kayağın dış kenarını burun tarafından tutar, kayaklar çapraz
+  mute: G(
+    pose([0, 0.8, -0.14, 0.8, -0.05, 0.05, 1.12, -0.12, 0.35, 0.45, 0, -0.3], [[0.07, 0.52, 0.12, -0.26, -0.2, 0.15], [0.07, 0.43, 0.08, -0.26, -0.2, 0]], [[0.44, 0.16, -0.06], [-0.2, -0.36, 0.2]], [[0.6, 0.2, -0.7], [0.4, 0.1, -1]]),
+    pose([0, 0.82, -0.16, 0.75, -0.08, 0.05, 1.1, -0.2, 0.45, 0.35, 0, -0.4], [[0.07, 0.5, 0.2, -0.3, -0.5, 0.2], [0.07, 0.38, 0.22, -0.3, -0.45, 0]], [[0.44, 0.28, -0.12], [-0.2, -0.36, 0.2]], [[0.6, 0.3, -0.7], [0.4, 0.1, -1]]),
+    { hand: 1, ski: 0, x: 0.05, z: 0.3 }),
+  // japan: sağ el dizin arkasından geçip sol kayağın iç kenarını botun altından tutar, kayaklar arkaya çekilir
+  japan: G(
+    pose([0, 0.84, 0.02, 0.2, 0.15, -0.1, 0.55, 0.38, -0.35, 0.15, 0.1, -0.7], [[0.1, 0.46, -0.16, 0, 0.3, -0.3], [0.13, 0.4, -0.1, 0, 0.3, -0.3]], [[0.42, 0.26, 0.02], [0.08, -0.42, -0.08]], [[0.6, 0.4, -0.6], [0.6, -0.1, -0.8]]),
+    pose([0, 0.86, 0.04, 0.1, 0.2, -0.15, 0.4, 0.48, -0.45, 0, 0.1, -0.8], [[0.1, 0.48, -0.26, 0, 0.55, -0.4], [0.13, 0.42, -0.2, 0, 0.55, -0.4]], [[0.42, 0.34, -0.04], [0.08, -0.42, -0.1]], [[0.6, 0.5, -0.6], [0.6, -0.1, -0.8]]),
+    { hand: 1, ski: 0, x: -0.05, z: 0.0 }),
+  // tail: sağ el arkaya uzanıp sağ kayağın kuyruğunu tutar, uçlar aşağı sarkar
+  tail: G(
+    pose([0, 0.86, 0.0, 0.15, 0.1, -0.15, 0.4, 0.25, -0.45, 0.1, 0.05, -0.7], [[0.12, 0.36, -0.14, 0, 0.6, 0], [0.12, 0.4, -0.16, 0, 0.75, 0]], [[0.4, 0.22, 0.16], [0.1, -0.36, -0.22]], [[0.5, 0.3, -0.8], [0.7, 0.2, -0.6]]),
+    pose([0, 0.88, 0.04, 0.02, 0.12, -0.2, 0.22, 0.32, -0.55, -0.1, 0.05, -0.85], [[0.12, 0.34, -0.2, 0, 0.7, 0], [0.12, 0.42, -0.24, 0, 0.95, 0]], [[0.4, 0.32, 0.1], [0.1, -0.36, -0.24]], [[0.5, 0.4, -0.8], [0.7, 0.2, -0.6]]),
+    { hand: 1, ski: 1, x: -0.04, z: -0.72 }),
+  // iron cross: bacaklar uzun, kayaklar X, kollar iki yana gergin
+  iron: G(pose([0, 0.88, -0.04, 0.3, 0, 0, 0.4, 0, 0, 0.1, 0, 0], [[0.03, 0.26, 0.12, -0.5, -0.35, 0], [0.03, 0.36, 0.12, -0.5, -0.35, 0]], [[0.44, 0.14, 0.02]], [[0.9, 0.1, -0.4]])),
+  // daffy: havada büyük adım; ön bacak düz ve burnu yukarıda, arka diz bükülü ve burnu aşağıda
+  daffy: G(pose([0, 0.92, 0, 0.1, 0, 0.08, 0.12, 0, -0.1, 0.0, 0, 0], [[0.1, 0.32, 0.58, 0, -1.1, 0], [0.1, 0.36, -0.46, 0, 1.15, 0]], [[0.3, -0.02, -0.28], [0.16, 0.1, 0.38]], [[0.5, -0.3, -0.8]])),
+  // arka takla: uzun gövde (layout), kollar açık, sırt hafif kavisli; tepeden sonra dizler çekilip dönüş tamamlanır
+  layout: G(
+    pose([0, 0.92, 0.05, -0.12, 0, 0, -0.28, 0, 0, -0.6, 0, 0], [[0.1, 0.05, -0.08, 0, 0.12, 0]], [[0.46, 0.12, -0.02]], [[0.8, 0.1, -0.6]]),
+    pose([0, 0.84, -0.04, 0.35, 0, 0, 0.5, 0, 0, -0.1, 0, 0], [[0.13, 0.4, 0.14, 0, -0.1, 0]], [[0.36, -0.1, 0.2]], [[0.6, -0.2, -0.8]])),
+  // toplu takla: dizler göğse, eller kaval kemiğinde
+  tuckB: G(pose([0, 0.8, -0.1, 0.75, 0, 0, 1.05, 0, 0, 0.35, 0, 0], [[0.11, 0.52, 0.12, 0, -0.05, 0]], [[0.08, -0.4, 0.16]], [[0.5, 0.1, -0.9]])),
+  tuckF: G(pose([0, 0.8, -0.12, 0.95, 0, 0, 1.45, 0, 0, 1.7, 0, 0], [[0.11, 0.5, 0.06, 0, 0.08, 0]], [[0.1, -0.4, 0.1]], [[0.5, 0.1, -0.9]])),
+  // lincoln: yana çark; bacaklar açık ve uzun, kollar açık
+  lincoln: G(pose([0, 0.88, -0.02, 0.2, 0.1, 0, 0.3, 0.25, -0.1, 0.1, 0.2, -0.3], [[0.3, 0.2, 0.06, 0.1, -0.1, 0], [0.2, 0.3, 0.06, 0.1, -0.1, 0]], [[0.44, 0.16, 0.02]], [[0.8, 0.1, -0.5]])),
+};
+// rampada yüklenme: dizler derin, kollar geride; tam uçta patlar
+const LOAD = pose([0, 0.6, -0.17, 0.75, 0, 0, 1.05, 0, 0, 0.1, 0, 0], [[0.17, 0, 0, 0, 0, 0]], [[0.2, -0.32, -0.12]], [[0.3, -0.3, -0.95]]);
 // kaza: sd +1 sola düşer. Çarpma -> kalça üstü kayma -> elle itip kalkma
 const CR_HIT = both(pose([0.06, 0.74, 0.02, 0.8, -0.25, 0.2, 1.2, -0.35, 0.35, 0.5, -0.1, 0.1], [[0.2, 0, -0.1, 0.12, 0, -0.2], [0.24, 0.1, -0.2, 0.3, 0.1, -0.3]], [[0.36, 0.1, 0.26], [0.34, 0.2, 0.2]], [[0.8, -0.2, -0.4], [0.7, 0.2, -0.6]]));
 const CR_DOWN = both(pose([0.4, 0.2, -0.22, 0.3, -1.05, 0.25, 0.5, -0.8, 0.35, 0.25, -0.25, 0.1], [[0.0, 0.02, 0.2, -0.45, 0, -0.75], [0.3, 0.2, 0.26, 0.2, -0.2, -0.6]], [[0.3, -0.26, 0.12], [0.2, 0.36, 0.18]], [[0.6, 0.1, -0.8], [0.4, 0.5, -0.7]]));
@@ -95,10 +134,12 @@ function spring(f, target, force, k, zeta, dt) {
 export function createSkierAnim() {
   const P = new Float64Array(P0.N), tmp = new Float64Array(P0.N);
   const seed = Math.random() * 10;
-  const w = {}; for (const k of ['ready', 'idle', 'egg', 'drift', 'air', 'reach', 'trick', 'spin', 'wob', 'skate', 'cheer', 'stop', 'plant', 'slip', 'tuck']) w[k] = follow();
+  const w = {}; for (const k of ['ready', 'idle', 'egg', 'drift', 'air', 'reach', 'trick', 'spin', 'wob', 'skate', 'cheer', 'stop', 'plant', 'slip', 'tuck', 'load']) w[k] = follow();
   const lean = follow(), lag = follow(), comp = follow(), fore = follow(), arm = [follow(), follow()];
   const m = { init: false, px: 0, pz: 0, py: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 0, az: 0 };
-  const st = { sph: 0, crT: 9, crDir: 1, wasCrash: false, airT: 0, vyAir: 0, finT: 0, plantSide: 1, plantImp: 0, lastTurn: 0, spin: 0, stopDir: 1, trick: null, driftDir: 1, stopT: 9 };
+  const st = { sph: 0, crT: 9, crDir: 1, wasCrash: false, airT: 0, vyAir: 0, finT: 0, plantSide: 1, plantImp: 0, lastTurn: 0, spin: 0, stopDir: 1, tk: null, tkP: 0, driftDir: 1, stopT: 9 };
+
+  const hold = { w: 0, hand: 1, ski: 1, x: 0, z: 0 }; // tutulan kayak (rig eli kayağa kilitler)
 
   function step(s, dtIn, time, gy, airH) {
     const dt = clamp(dtIn, 1 / 240, 1 / 20);
@@ -112,7 +153,7 @@ export function createSkierAnim() {
     const sh = Math.sin(s.heading), ch = Math.cos(s.heading);
     const aLeft = clamp(m.ax * ch - m.az * sh, -120, 120), aFwd = clamp(m.ax * sh + m.az * ch, -80, 80);
     const speed = s.speed || 0;
-    const inTrick = s.trick != null && s.trick >= 0;
+    const tkI = s.tkI ?? s.trick ?? -1, inTrick = tkI >= 0;
     const flying = airH > 0.12;
     const aUp = flying ? 0 : clamp(m.ay, -150, 150);
 
@@ -144,7 +185,8 @@ export function createSkierAnim() {
     const wAir = clamp(chase(w.air, flying ? 1 : 0, flying ? 15 : 20, dt), 0, 1);
     const landing = flying && vy < -1 && airH < Math.max(0.5, -vy * 0.16) ? 1 : 0;
     const wReach = clamp(chase(w.reach, landing, 18, dt), 0, 1);
-    const wTrick = clamp(chase(w.trick, inTrick && (s.trickP || 0) < 0.8 ? 1 : 0, inTrick ? 17 : 14, dt), 0, 1);
+    const wTrick = clamp(chase(w.trick, inTrick ? 1 : 0, inTrick ? 30 : 16, dt), 0, 1);
+    const wLoad = clamp(chase(w.load, s.ramp && !flying && !crashing ? 1 : 0, s.ramp ? 16 : 30, dt), 0, 1);
     const wSpin = clamp(chase(w.spin, spinRate > 1 && !inTrick && !crashing ? 1 : 0, 10, dt), 0, 1);
     const wWob = clamp(chase(w.wob, s.wobble && !crashing && !flying ? 1 : 0, 9, dt), 0, 1);
 
@@ -246,10 +288,27 @@ export function createSkierAnim() {
       const small = clamp((st.airT - 0.1) / 0.2, 0.35, 1);
       mix(P, q, wAir * (flying ? small : 1));
     }
-    if (inTrick) st.trick = { id: TRICKS[s.trick].id, fam: TRICKS[s.trick].fam, d: s.trickDir < 0 ? -1 : 1, back: (TRICKS[s.trick].pitch || 0) < 0 || TRICKS[s.trick].axis === 'back' };
-    if (wTrick > 0.01 && st.trick) {
-      const t = st.trick;
-      mix(P, GRABS[t.id] ? GRABS[t.id][t.d] : t.fam === 'spin' ? T_SPIN[t.d] : t.back ? T_BACK : T_FLIP, wTrick);
+    if (wLoad > 0.01) { const q = tmp; q.set(LOAD); q[I.hx] = P[I.hx]; q[I.hr] = P[I.hr]; mix(P, q, wLoad); }
+    // --- akrobasi: evreler hareketin ilerlemesine (p) bağlı ---
+    if (inTrick) { st.tk = TRICKS[tkI]; st.tkP = s.tkP ?? s.trickP ?? 0; st.tkD = (s.tkD ?? s.trickDir) < 0 ? -1 : 1; }
+    hold.w = 0;
+    if (wTrick > 0.01 && st.tk) {
+      const t = st.tk, d = st.tkD, p = st.tkP, A = ACT[t.grab], q = tmp, spins = t.yaw || t.twist;
+      const back = t.pitch < 0 || t.flip < 0, front = t.pitch > 0 || t.flip > 0;
+      const set = SETS[t.cork || (back && spins) ? 'cork' : back ? 'back' : front ? 'front' : t.yaw ? 'spin' : 'pop'][d];
+      const body = step01(p, 0.08, 0.28) * (1 - step01(p, 0.74, 0.94));
+      q.set(set);
+      mix(q, spins ? OPEN_SPIN[d] : OPEN, step01(p, 0.3, 0.6));
+      mix(q, A.a[d], body);
+      if (A.b) mix(q, A.b[d], body * step01(p, 0.34, 0.56) * (1 - step01(p, 0.7, 0.82)));
+      // dönüşte boştaki kol ve omuzlar küçük düzeltmeler yapar
+      const wv = Math.sin(time * 8 + seed) * 0.03; q[H(d > 0 ? 0 : 1, 1)] += wv; q[I.cr] += wv * 0.6;
+      mix(P, q, wTrick);
+      if (A.hold) {
+        const g = A.hold;
+        hold.w = step01(p, 0.14, 0.28) * (1 - step01(p, 0.7, 0.82)) * wTrick;
+        hold.hand = d > 0 ? g.hand : 1 - g.hand; hold.ski = d > 0 ? g.ski : 1 - g.ski; hold.x = g.x * d; hold.z = g.z;
+      }
     }
 
     // --- isabet, sendeleme ---
@@ -316,7 +375,7 @@ export function createSkierAnim() {
     // --- ikincil hareket: tümsek ve iniş emme, fren/hızlanma salınımı, kar titreşimi, kol ataleti ---
     const gnd = 1 - wAir, calm = crashing ? 0.3 : 1;
     const chat = (Math.sin(time * 23 + seed) * 0.6 + Math.sin(time * 37 + seed * 3) * 0.4) * speed * 0.004 * (s.drift ? 2.2 : 1) * gnd;
-    const cx = clamp(spring(comp, 0, aUp * 0.075 + chat, 120, 0.5, dt), -0.06, 0.26);
+    const cx = clamp(spring(comp, 0, aUp * 0.075 + chat, 120, 0.5, dt), -0.06, 0.3);
     const fx = clamp(spring(fore, 0, -aFwd * 0.05, 45, 0.6, dt), -0.22, 0.28);
     P[I.hy] -= cx * calm; P[I.hz] -= cx * 0.35 * calm; P[I.cp] += (cx * 0.9 + fx) * calm; P[I.hp] += (cx * 0.5 + fx * 0.4) * calm;
     for (let i = 0; i < 2; i++) {
@@ -327,7 +386,7 @@ export function createSkierAnim() {
     return P;
   }
   // dışarıya: yan durma ve yerde kayma (kar püskürmesi için)
-  const out = { step, stop: 0, slide: 0 };
+  const out = { step, stop: 0, slide: 0, hold };
   return out;
 }
 const CR_T = [0, 0.1, 0.28, 0.62, 1.2];
@@ -387,9 +446,12 @@ export function createRig(group, model, B) {
     R[l.a].wp.copy(root); R[l.b].wp.copy(knee); R[l.c].wp.copy(t3);
   }
 
-  const out = { ski: [0, 1].map(() => ({ p: V(), q: Qn() })), grip: [V(), V()], ground: true };
+  // held: el kayağa ne kadar yakın (test için)
+  const out = { gap: 0, ski: [0, 1].map(() => ({ p: V(), q: Qn() })), grip: [V(), V()], ground: true };
   const ankle = [V(), V()], hipJ = V(), legMax = (legs[0].la + legs[0].lb) * 0.985;
-  out.solve = (P, ground) => {
+  const grabK = V(), grabS = V();
+  const skiPoint = (g, o) => o.set(g.x, 0.02, g.z).applyQuaternion(out.ski[g.ski].q).add(out.ski[g.ski].p);
+  out.solve = (P, ground, hold) => {
     out.ground = ground;
     rot(qh, P[I.hp], P[I.hr], P[I.hw]); rot(qc, P[I.cp], P[I.cr], P[I.cw]); rot(qd, P[I.dp], P[I.dr], P[I.dw]);
     // kayak ve ayak bileği; kenara yatan kayak kenarının üstünde döner (kara gömülmez)
@@ -399,22 +461,34 @@ export function createRig(group, model, B) {
       s.p.set(sd * P[F(i, 0)], P[F(i, 1)] + Math.abs(Math.sin(P[F(i, 5)])) * 0.045, P[F(i, 2)] + 0.05);
       ankle[i].set(0, ankleH, -0.05).applyQuaternion(s.q).add(s.p);
     }
-    // kalça: bacak yetişmiyorsa kalça ayağa yaklaşır (kayak yerinden oynamaz)
     const h = R.Hips; h.d.copy(qh);
+    // omurga dönüşleri: kalçadan göğse dönüş üç omura yayılır
+    R.Spine.d.slerpQuaternions(qh, qc, 0.35); R.Spine1.d.slerpQuaternions(qh, qc, 0.7); R.Spine2.d.copy(qc);
+    R.Neck.d.slerpQuaternions(qc, qd, 0.45); R.Head.d.copy(qd);
+    const trunk = () => {
+      h.wp.copy(t2.set(0, -hipDrop, -hipZ).applyQuaternion(qh).add(t1));
+      carry('Spine', 'Hips'); carry('Spine1', 'Spine'); carry('Spine2', 'Spine1');
+      for (const s of side) { const k = s + 'Shoulder'; R[k].d.copy(qc); carry(k, 'Spine2'); carry(s + 'Arm', k); }
+    };
     t1.set(P[I.hx], P[I.hy], P[I.hz]);
+    const held = hold && hold.w > 0.01 && !ground;
+    if (held) {
+      // kayak tutuluyor: el yetişmiyorsa kayaklar ele doğru çekilir (dizler daha çok toplanır)
+      trunk();
+      grabS.copy(R[arms[hold.hand].a].wp); skiPoint(hold, grabK).sub(grabS);
+      const D = grabK.length(), reach = (arms[0].la + arms[0].lb) * 0.97 + 0.06;
+      if (D > reach) for (let i = 0; i < 2; i++) { const k = -(D - reach) / D * hold.w * (i === hold.ski ? 1 : 0.8); out.ski[i].p.addScaledVector(grabK, k); ankle[i].addScaledVector(grabK, k); }
+    }
+    // kalça: bacak yetişmiyorsa kalça ayağa yaklaşır (kayak yerinden oynamaz)
     for (let n = 0; n < 3; n++) for (let i = 0; i < 2; i++) {
       hipJ.set((i ? -1 : 1) * hipHalf, 0, 0).applyQuaternion(qh).add(t1);
       t2.subVectors(hipJ, ankle[i]); const D = t2.length();
       if (D > legMax) t1.addScaledVector(t2, (legMax - D) / D);
     }
-    h.wp.copy(t2.set(0, -hipDrop, -hipZ).applyQuaternion(qh).add(t1));
+    trunk();
     h.b.position.copy(t2.copy(h.wp).applyMatrix4(hipsParentInv));
     h.b.quaternion.copy(hipsParentQ).invert().multiply(qf.copy(h.d).multiply(h.q));
-    // omurga: kalçadan göğse dönüş üç omura yayılır
-    R.Spine.d.slerpQuaternions(qh, qc, 0.35); R.Spine1.d.slerpQuaternions(qh, qc, 0.7); R.Spine2.d.copy(qc);
-    carry('Spine', 'Hips'); write('Spine', 'Hips'); carry('Spine1', 'Spine'); write('Spine1', 'Spine'); carry('Spine2', 'Spine1'); write('Spine2', 'Spine1');
-    R.Neck.d.slerpQuaternions(qc, qd, 0.45); R.Head.d.copy(qd);
-    write('Neck', 'Spine2'); write('Head', 'Neck');
+    write('Spine', 'Hips'); write('Spine1', 'Spine'); write('Spine2', 'Spine1'); write('Neck', 'Spine2'); write('Head', 'Neck');
     for (let i = 0; i < 2; i++) {
       const s = side[i], sd = i ? -1 : 1, l = legs[i];
       carry(l.a, 'Hips');
@@ -423,15 +497,24 @@ export function createRig(group, model, B) {
       ik(l, t1.copy(R[l.a].wp), ankle[i], 0.27);
       write(l.a, 'Hips'); write(l.b, l.a);
       R[l.c].d.copy(out.ski[i].q).multiply(footFix[i]); write(l.c, l.b);
-      // kollar
-      const a = arms[i], sk = s + 'Shoulder';
-      R[sk].d.copy(qc); carry(sk, 'Spine2'); write(sk, 'Spine2'); carry(a.a, sk);
+      // havada bacak tam toplanamıyorsa kayak ayakla birlikte kalır
+      if (!ground) out.ski[i].p.add(t2.subVectors(R[l.c].wp, ankle[i]));
+    }
+    for (let i = 0; i < 2; i++) {
+      const s = side[i], sd = i ? -1 : 1, a = arms[i], sk = s + 'Shoulder';
+      write(sk, 'Spine2');
       rot(qt, 0, P[I.cr], P[I.cw]);
       t2.set(sd * P[H(i, 0)], P[H(i, 1)], P[H(i, 2)]).applyQuaternion(qt);
       const up = clamp(P[H(i, 1)] * 2.2, 0, 1); // kol yukarıdayken dirsek yana döner
       pole.set(sd * lerp(0.55, 1, up), lerp(-0.75, -0.15, up), lerp(-0.45, -0.1, up)).applyQuaternion(qt);
       t2.add(R[a.a].wp); if (ground) t2.y = Math.max(0.07, t2.y);
-      ik(a, t1.copy(R[a.a].wp), knee.copy(t2), 0.16);
+      if (held && hold.hand === i) {
+        skiPoint(hold, grabK); t3.subVectors(grabK, R[a.a].wp).normalize(); grabK.addScaledVector(t3, -0.06); // avuç payı
+        t2.lerp(grabK, hold.w);
+      }
+      const gx = t2.x, gy = t2.y, gz = t2.z;
+      ik(a, t1.copy(R[a.a].wp), grabS.copy(t2), 0.16);
+      if (held && hold.hand === i) out.gap = Math.hypot(R[a.c].wp.x - gx, R[a.c].wp.y - gy, R[a.c].wp.z - gz);
       write(a.a, sk); write(a.b, a.a);
       R[a.c].d.copy(R[a.b].d); write(a.c, a.b);
       out.grip[i].subVectors(R[a.c].wp, R[a.b].wp).normalize().multiplyScalar(0.07).add(R[a.c].wp);

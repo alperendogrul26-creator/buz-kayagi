@@ -588,10 +588,10 @@ export function createRealSkier(asset, color, look = null) {
   }
 
   return {
-    group, mats, anim,
+    group, mats, anim, rig,
     update(s, dt, time, gy = 0, airH = 0) {
       const P = anim.step(s, dt, time, gy, airH);
-      rig.solve(P, airH < 0.12);
+      rig.solve(P, airH < 0.12, anim.hold);
       place(P);
     },
   };

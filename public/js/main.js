@@ -1005,7 +1005,7 @@ function sendStates(now) {
       s: +s.speed.toFixed(2), vx: +s.vx.toFixed(2), vz: +s.vz.toFixed(2), st: +s.steer.toFixed(2),
       dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
       w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, dl: s.drifting ? driftLevel(s) : 0,
-      cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0,
+      cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0, rp: s.onRamp > 0 ? 1 : 0,
       y: s.y != null ? +(s.y - 1).toFixed(2) : null, tr: s.trick, tp: s.trick >= 0 ? +(s.trickT / TRICKS[s.trick].dur).toFixed(2) : 0, td: s.trickDir,
     });
   }
@@ -1278,6 +1278,7 @@ function frame(now) {
     } else v = e.view;
     // hareketler için: start bekleyişi, bitiş ve derece
     v.ready = startIn > 0; v.readyT = startIn;
+    v.ramp = e.local ? e.st.onRamp > 0 : !!(e.net && e.net.rp);
     v.fin = e.local ? e.st.finished : !!(e.net && e.net.fin);
     v.place = v.fin ? race.finishList.findIndex((f) => f.pid === e.ro.id) : -1;
     world.updateSkier(e.ro.id, v, dt);

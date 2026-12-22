@@ -1469,6 +1469,36 @@ export class World {
 
   clearSkiers() { for (const id of [...this.skiers.keys()]) this.removeSkier(id); }
 
+  // Akrobasi görüntüsü: oyun kuralındaki süre (dur) sabittir, görüntüde dönüş uçuşa yayılır ve tam inişte
+  // biter (erken bitip havada dik beklemez). İlerleme her karede kalan uçuş süresine göre ayarlanır.
+  _trick(sk, st, airH, dt) {
+    const T = sk.tk || (sk.tk = { i: -1, p: 0, d: 1, last: -1, lastP: 0, vh: 0, h: 0, left: 1, res: new THREE.Quaternion(), q: new THREE.Quaternion() });
+    const cur = st.trick ?? -1;
+    // kalan süre: zemine göre yükseklik ve düşme hızından
+    const vh = (airH - T.h) / Math.max(dt, 1e-3); T.h = airH;
+    T.vh += (Math.max(-30, Math.min(20, vh)) - T.vh) * Math.min(1, dt * 14);
+    const left = (T.vh + Math.sqrt(Math.max(0, T.vh * T.vh + 72 * Math.max(0, airH)))) / 36;
+    if (cur >= 0 && (cur !== T.last || (st.trickP || 0) < T.lastP - 0.3)) {
+      // yeni hareket: öncekinden kalan açı yumuşakça erir
+      T.res.copy(sk.pivot.quaternion); T.i = cur; T.p = 0; T.d = st.trickDir || 1; T.age = 0; T.left = left;
+    }
+    T.last = cur; T.lastP = st.trickP || 0;
+    if (T.i >= 0) {
+      const tr = TRICKS[T.i], end = airH < 0.12;
+      T.age += dt; T.left += (left - T.left) * Math.min(1, dt * 10);
+      const rate = (1 - T.p) / Math.max(0.02, T.left - 0.05);
+      T.p += dt * Math.max(0.62 / tr.dur, Math.min(1.5 / tr.dur, rate));
+      if (T.p >= 1 || st.crash || (end && T.age > 0.1)) { if (T.p < 1) T.res.copy(sk.pivot.quaternion); else T.res.identity(); T.i = -1; T.age = 1; sk.pivot.quaternion.copy(T.res); }
+      else {
+        trickQuat(THREE, T.q, tr, T.p, T.d);
+        const k = 1 - Math.min(1, T.age / 0.3);
+        if (k > 0) { T.res.slerp(_qI, Math.min(1, dt * 9)); sk.pivot.quaternion.copy(T.q).multiply(T.res); } else sk.pivot.quaternion.copy(T.q);
+      }
+    }
+    if (T.i < 0) sk.pivot.quaternion.slerp(_qI, Math.min(1, dt * 14));
+    st.tkI = T.i; st.tkP = T.p; st.tkD = T.d;
+  }
+
   // st: {x,z,heading,vdir,steer,drift,ghost,spin,wobble,boost,speed,draft}
   updateSkier(id, st, dt) {
     const sk = this.skiers.get(id);
@@ -1491,9 +1521,7 @@ export class World {
     if (st.crash) sk.spinK = 0.35; else if (Math.abs(st.spin || 0) < 0.05) sk.spinK = 1;
     sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0) * (sk.spinK ?? 1), sk.roll, 'YXZ');
     // serbest stil hareketi: ağırlık merkezi etrafında dönüş
-    const tr = st.trick != null && st.trick >= 0 ? TRICKS[st.trick] : null;
-    if (tr) trickQuat(THREE, sk.pivot.quaternion, tr, st.trickP || 0, st.trickDir || 1);
-    else sk.pivot.quaternion.slerp(_qI, Math.min(1, dt * 12));
+    this._trick(sk, st, airH, dt);
     this._trail(sk, st.x, yg, st.z, st.heading, !st.crash && !st.ghost && st.speed > 3 && airH < 0.15, st.drift ? 1 : 0);
     // kar tozu: oyuk dönüşte dış kayak kenarından savrulan kar, hızlı düz gidişte ince toz,
     // inişte yere çarpan kar bulutu
