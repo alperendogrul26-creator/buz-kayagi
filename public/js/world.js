@@ -322,7 +322,7 @@ export class World {
     this.scene.remove(this.snow); this.snow.geometry.dispose(); this.snow.material.dispose();
     this._initSnowfall();
     this._setPR(this.maxPR);
-    this._ar = null; this._mapT = performance.now(); // gölgelendiriciler yeniden derlenirken takılma sayılmaz
+    this._ar = null; this._perf = null; this._mapT = performance.now(); // gölgelendiriciler yeniden derlenirken takılma sayılmaz
     const A = this.assets;
     if (A.firGeos) A.buildFirs();
     A.dropOldSkies();
@@ -1003,6 +1003,7 @@ export class World {
     this._mapT = performance.now();
     // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
     this._ar = null;
+    this._perf = null;
     if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
     // yüksek bellekli cihazlarda malzemeleri önceden derle; az bellekte hepsini birden derlemek ani bellek sıçraması yapar
     if (!this.lowMem) setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
@@ -2225,6 +2226,13 @@ export class World {
     const pr = this.renderer.getPixelRatio();
     if (A.ema > 19.5) A.bad = (A.bad || 0) + 1; else A.bad = 0;
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
+    // otomatik grafik için yarış ölçümü; 30 kare/sn sabit ise telefon düşük güç modundadır, grafikle ilgisi yok
+    if (A.ema < 32.3 || A.ema > 34.5) {
+      const P = this._perf ||= { n: 0, red: 0, slow: 0, smooth: 0 };
+      P.n++;
+      if (pr <= Math.max(this.minPR, this.maxPR - 0.5) + 0.01) { P.red++; if (A.ema > 25) P.slow++; }
+      if (pr >= this.maxPR - 0.01 && A.ema < 17.5) P.smooth++;
+    }
     if (now > (A.capT || 0) + 8000) A.cap = this.maxPR; // 8 sn sonra üst kademeyi yeniden dene (yarış ~1 dk)
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
       A.bad = 0;

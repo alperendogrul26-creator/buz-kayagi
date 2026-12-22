@@ -9,7 +9,7 @@ import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
 import { LEVELS, levelMapId, missionText, missionProgress, evalMission } from './levels.js';
-import { clearLowMem, crashSafe, lowMem } from './assets.js';
+import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -397,12 +397,14 @@ function steerInput() {
 $('sens').value = settings.sens;
 $('sensVal').textContent = `(${settings.sens}°)`;
 $('invert').checked = settings.invert;
+const GFX_NAME = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
 const GFX_INFO = {
+  auto: 'Telefonunun gücünü yarışta ölçüp en uygun seviyeyi kendisi seçer.',
   low: 'En akıcı ve en az ısıtan ayar. Telefon takılıyor veya ısınıyorsa bunu seç.',
   mid: 'Dengeli: renkler ve gölgeler durur, çözünürlük biraz düşer, parlama efekti kapanır.',
   high: 'En iyi görüntü. Güçlü telefonlar için.',
 };
-const gfxChoice = () => (settings.gfx in GFX_INFO ? settings.gfx : 'high');
+const gfxChoice = () => (settings.gfx in GFX_INFO ? settings.gfx : 'auto');
 let gfxPick = null; // dokunulan ama henüz uygulanmayan seviye
 let gfxDone = false;
 function markSeg(id, val) {
@@ -412,7 +414,7 @@ function renderSettings() {
   const cur = gfxPick || gfxChoice();
   markSeg('gfxSeg', cur);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
-  $('gfxInfo').textContent = GFX_INFO[cur] + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
+  $('gfxInfo').textContent = GFX_INFO[cur] + (cur === 'auto' ? ` Şu an: ${GFX_NAME[autoLevel()]}.` : '') + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
   // çökme sonrası tasarruf açıkken Yüksek'e yeniden dokunmak da bir değişikliktir
   const pending = !!gfxPick && (gfxPick !== gfxChoice() || (gfxPick === 'high' && crashSafe()));
   $('gfxApply').classList.toggle('hidden', !pending);
@@ -622,6 +624,10 @@ socket.on('results', (r) => {
   sfx.setWind(0);
   show('results');
   checkRotate();
+  if (gfxChoice() === 'auto' && autoReport(world._perf)) {
+    world.setQuality(false);
+    flashMsg(`Otomatik grafik: ${GFX_NAME[world.quality]}`);
+  }
 });
 
 function addBullet(b) {

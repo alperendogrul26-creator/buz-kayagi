@@ -194,6 +194,6 @@ button.shopB { background: linear-gradient(135deg, #e0b63a, #c98a10); }
 .setGrid h3 { margin-top: 12px; }
 .setGrid .big { margin-top: 4px; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #0d2a50; border: 1px solid #4b78a8; }
-.seg button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #cfe6ff; font-weight: 700; font-size: 16px; }
+.seg button { flex: 1 1 auto; padding: 0 6px; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: #cfe6ff; font-weight: 700; font-size: 15px; }
 .seg button.on { background: #1d7bf2; color: #fff; }
 .note { color: #7dffb5; }

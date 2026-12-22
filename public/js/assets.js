@@ -7,20 +7,52 @@ import { prepareSkierAsset } from './skier.js';
 
 const BASE = 'assets/';
 
-// grafik kalitesi: 'high' | 'mid' | 'low' (ayarlardan; seçilmemişse en yüksek)
+// grafik kalitesi: 'high' | 'mid' | 'low' (ayarlardan; seçilmemişse otomatik)
 export function gfxQuality() {
   try {
     const s = JSON.parse(localStorage.getItem('buzkayagi') || '{}');
     if (s.gfx === 'low' || s.gfx === 'mid' || s.gfx === 'high') return s.gfx;
   } catch { /* yok say */ }
-  return 'high';
+  return autoLevel();
+}
+
+// ---- Otomatik grafik ----
+// Tarayıcı telefonun modelini/gücünü söylemez; bu yüzden güç yarışta ölçülür. En yüksekten başlar (belleği az
+// telefon Orta'dan), yarış boyunca akıcılık tutmuyorsa yarış bitince bir seviye iner; uzun süre akıcıysa bir üstü yeniden dener.
+const AUTO = 'buzkayagi_auto', LEVELS = ['low', 'mid', 'high'];
+function autoState() {
+  try { return Object.assign({ lv: 2, bad: 0, good: 0, fails: 0 }, JSON.parse(localStorage.getItem(AUTO) || '{}')); } catch { return { lv: 2, bad: 0, good: 0, fails: 0 }; }
+}
+const autoCap = () => (lowMem() ? 1 : 2);
+export function autoLevel() { return LEVELS[Math.min(autoState().lv, autoCap())]; }
+// s: bir yarışın ölçümü (World._perf); n pencere, red: çözünürlüğü belirgin düşmüş, slow: düşmesine rağmen <40 kare/sn, smooth: tam çözünürlükte akıcı
+// Seviye değiştiyse true döner.
+export function autoReport(s) {
+  if (!s || s.n < 8) return false; // çok kısa ölçüm (~12 sn altı) sayılmaz
+  const a = autoState(), was = Math.min(a.lv, autoCap());
+  a.lv = was;
+  if (s.red > s.n / 2) {
+    a.good = 0; a.bad++;
+    // tek seferlik ısınma güçlü telefonu düşürmesin: iki yarış üst üste, ya da çok belirgin takılma
+    if (was > 0 && (a.bad >= 2 || s.slow > s.n / 2)) { a.lv = was - 1; a.bad = 0; if (a.tried) a.fails++; a.tried = false; }
+  } else {
+    a.bad = 0;
+    if (s.smooth > s.n * 0.8) a.good++; else a.good = 0;
+    if (a.good >= 3 * 2 ** Math.min(a.fails, 4) && was < autoCap()) { a.lv = was + 1; a.good = 0; a.tried = true; }
+  }
+  try { localStorage.setItem(AUTO, JSON.stringify(a)); } catch { /* yok say */ }
+  return a.lv !== was;
 }
 
 // Çökme koruması: sayfa gizlenmeden/kapanmadan biterse (iOS belleği dolan sekmeyi böyle öldürür)
 // bu cihaz bir sonraki açılıştan itibaren kendiliğinden bellek tasarrufuna geçer.
 const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem';
 try {
-  if (localStorage.getItem(BOOT) === '1') localStorage.setItem(SAFE, '1');
+  if (localStorage.getItem(BOOT) === '1') {
+    // tasarruf açıkken yine çöktüyse otomatik ayar en düşüğe iner
+    if (localStorage.getItem(SAFE) === '1') localStorage.setItem(AUTO, JSON.stringify({ lv: 0 }));
+    localStorage.setItem(SAFE, '1');
+  }
   localStorage.setItem(BOOT, '1');
   addEventListener('pagehide', () => localStorage.setItem(BOOT, '0'));
   document.addEventListener('visibilitychange', () => localStorage.setItem(BOOT, document.visibilityState === 'hidden' ? '0' : '1'));
