@@ -8,7 +8,7 @@ import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
-import { LEVELS, levelMapId, levelDifficulty, STAR_NAME, missionText, missionProgress, evalMission } from './levels.js';
+import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
 import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -586,7 +586,7 @@ function startRace(r) {
   updateGoldHud();
   $('lap').textContent = `BİTİŞE ${Math.round(track.finishD)} m`;
   $('finishNote').innerHTML = '';
-  $('itemIcon').textContent = '';
+  setItem(null);
   input.tapQueued = input.boostQueued = input.itemQueued = input.jumpQueued = false;
   releaseSteer();
   show('hud');
@@ -751,10 +751,11 @@ function renderLevels() {
   LEVELS.forEach((lv, i) => {
     const done = profile.levels[lv.id] && profile.levels[lv.id].done;
     const open = levelUnlocked(i);
-    const df = levelDifficulty(lv);
+    const score = levelScore(lv);
+    const meter = Array.from({ length: 10 }, (_, k) => `<i${k < score ? ' class="on"' : ''}></i>`).join('');
     const b = document.createElement('button');
     b.className = 'lvl' + (done ? ' done' : '') + (open ? '' : ' locked');
-    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div><div class="diff d${df.stars}"><i>${'●'.repeat(df.stars)}<s>${'●'.repeat(5 - df.stars)}</s></i> ${STAR_NAME[df.stars]} · hız %${Math.round(df.speed * 100)}</div>`;
+    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div><div class="diff" role="img" aria-label="Zorluk ${score}/10">Zorluk <span class="meter" style="--h:${Math.round(150 - (score - 1) * 16.5)}">${meter}</span></div>`;
     b.onclick = () => { if (open) startSolo(lv); else flashMsg('Önce önceki bölümü tamamla'); };
     box.appendChild(b);
   });
@@ -1034,6 +1035,21 @@ function standings() {
   return list;
 }
 
+// boost halkası: 0..1 doluluk (çember pathLength=100)
+function setRing(id, v) {
+  const el = $(id);
+  el.style.strokeDasharray = `${(v * 100).toFixed(1)} 200`;
+  el.style.opacity = v > 0.01 ? 1 : 0; // boşken yuvarlak uç noktası görünmesin
+}
+let shownItem;
+function setItem(type) {
+  type = type || '';
+  if (type === shownItem) return;
+  shownItem = type;
+  $('itemIcon').setAttribute('href', type ? '#i-' + type : '');
+  $('itemBtn').dataset.item = type;
+  $('itemBtn').classList.toggle('has', !!type);
+}
 let hudT = 0;
 let hudAir = false;
 function updateHud(dt, now) {
@@ -1051,7 +1067,7 @@ function updateHud(dt, now) {
     if (pg && race.mission.type !== 'clean' && pg[0] >= pg[1] && !race.missionDone) { race.missionDone = true; toast('GÖREV TAMAM! Bitişe ulaş', '#7dffb5'); sfx.play('finish'); }
   }
   const inAir = st.wasAir && st.trick < 0;
-  if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpBtn').textContent = inAir ? 'TAKLA' : 'ZIPLA'; }
+  if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = inAir ? 'TAKLA' : 'ZIPLA'; }
   $('speedo').classList.toggle('boost', boosting);
   const sl = $('speedLines');
   const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
@@ -1076,12 +1092,11 @@ function updateHud(dt, now) {
   // boost barı
   const fill = Math.min(1, st.bar);
   const pend = Math.min(1, st.bar + st.driftPending);
-  $('boostFill').style.height = `${fill * 100}%`;
+  setRing('boostFill', fill);
   $('boostFill').classList.toggle('full', st.bar >= 1);
-  $('boostPending').style.height = `${pend * 100}%`;
+  setRing('boostPending', pend);
   $('boostBtn').classList.toggle('ready', st.bar >= 1);
-  $('itemIcon').textContent = st.item ? ITEM_ICON[st.item] : '';
-  $('itemBtn').classList.toggle('has', !!st.item);
+  setItem(st.item);
   $('steerDot').style.left = `${50 + st.steer * 50}%`;
   $('wind').classList.toggle('on', st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }

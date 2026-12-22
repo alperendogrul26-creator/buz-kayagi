@@ -22,7 +22,7 @@ export const LEVELS = [
   L('s3', 'Sarıkamış', 'Orman Kupası', 'orman', {}, 6, { type: 'race', n: 1 }, 180),
   // 4. Bölüm: Palandöken — drift
   L('z1', 'Palandöken', 'Drift Ustası', 'zirve', {}, 3, { type: 'turbo', n: 4 }, 160),
-  L('z2', 'Palandöken', 'Kazasız İniş', 'zirve', { obstacles: 0.7 }, 3, { type: 'clean' }, 190),
+  L('z2', 'Palandöken', 'Kazasız İniş', 'zirve', {}, 3, { type: 'clean' }, 190),
   L('z3', 'Palandöken', 'Zamana Karşı', 'zirve', {}, 0, { type: 'time', n: 52 }, 200),
   // 5. Bölüm: Gün Batımı Kanyonu
   L('c1', 'Gün Batımı Kanyonu', 'Kanyon Turu', 'kanyon', {}, 3, { type: 'race', n: 3 }, 180),
@@ -42,18 +42,25 @@ export const LEVELS = [
 ];
 
 // Kademeli zorluk: ilk bölüm yavaş, az engelli ve yumuşak virajlı; her bölümde biraz artar.
-// speed: hız çarpanı, obst: engel çarpanı, bend: viraj sertliği, bot: rakiplerin gücü (1 = oyuncuyla aynı)
+// speed: hız çarpanı, obst: engel sıklığı (haritalardaki obstacles ile aynı birim), bend: viraj sertliği,
+// bot: rakiplerin gücü (1 = oyuncuyla aynı)
+const SPEED = [0.8, 1.15], OBST = [0.16, 1.1];
 export function levelDifficulty(lv) {
   const t = LEVELS.indexOf(lv) / (LEVELS.length - 1);
-  const mix = (a, b) => a + (b - a) * t;
-  return { stars: Math.min(5, 1 + Math.floor(t * 5)), speed: mix(0.8, 1.15), obst: mix(0.45, 1.5), bend: mix(0.8, 1.1), bot: mix(0.78, 0.96) };
+  const mix = ([a, b]) => a + (b - a) * t;
+  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.8, 1.1]), bot: mix([0.78, 0.96]) };
 }
-export const STAR_NAME = ['', 'Kolay', 'Orta', 'Zor', 'Usta', 'Efsane'];
+// Oyuncuya gösterilen tek zorluk değeri (1..10): hız ile engel sıklığının ortalaması
+export function levelScore(lv) {
+  const df = levelDifficulty(lv);
+  const part = (v, [a, b]) => (v - a) / (b - a);
+  return 1 + Math.round(9 * (part(df.speed, SPEED) + part(df.obst, OBST)) / 2);
+}
 
 export function levelMapId(lv) {
   const base = MAPS.find((m) => m.id === lv.base), df = levelDifficulty(lv);
   return registerVariant('lv_' + lv.id, lv.base, {
-    ...lv.over, speedK: df.speed, obstacles: (lv.over.obstacles ?? base.obstacles) * df.obst, pts: bendRoute(base.pts, df.bend),
+    ...lv.over, speedK: df.speed, obstacles: df.obst, pts: bendRoute(base.pts, df.bend),
   });
 }
 
