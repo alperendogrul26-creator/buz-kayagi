@@ -14,7 +14,7 @@ export const LEVELS = [
   // 2. Bölüm: Kar Parkı — serbest stil
   L('p1', 'Kar Parkı', 'Park Isınması', 'park', { ramps: 7.5 }, 2, { type: 'tricks', n: 8 }, 110),
   L('p2', 'Kar Parkı', '15 Takla', 'park', { ramps: 10, bigRamps: 0.8 }, 3, { type: 'tricks', n: 15 }, 180),
-  L('p3', 'Kar Parkı', 'Büyük Hava', 'park', { ramps: 9, bigRamps: 1 }, 2, { type: 'trickGold', n: 120 }, 200),
+  L('p3', 'Kar Parkı', 'Büyük Hava', 'park', { ramps: 9, bigRamps: 1 }, 2, { type: 'trickGold', n: 150 }, 200),
   L('p4', 'Kar Parkı', 'Altın Yağmuru', 'park', { coinGap: 28 }, 3, { type: 'coins', n: 140 }, 170),
   // 3. Bölüm: Sarıkamış — atış
   L('s1', 'Sarıkamış', 'Nişancı', 'orman', { items: ['bullet'], boxGap: 45 }, 5, { type: 'hits', n: 5 }, 140),
