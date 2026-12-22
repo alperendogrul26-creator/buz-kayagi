@@ -1,7 +1,7 @@
 // 3D dünya: pist, çevre, kayakçılar, efektler ve kamera
 import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
-import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap } from './assets.js';
+import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
 import { createRealSkier } from './skier.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion();
@@ -182,7 +182,8 @@ export class World {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.quality = gfxQuality();
-    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : 2);
+    this.lowMem = lowMem();
+    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 1 : this.lowMem ? 1.5 : 2);
     this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
     this.renderer.setPixelRatio(this.maxPR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -960,7 +961,8 @@ export class World {
     // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
     this._ar = null;
     if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
-    setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
+    // yüksek bellekli cihazlarda malzemeleri önceden derle; az bellekte hepsini birden derlemek ani bellek sıçraması yapar
+    if (!this.lowMem) setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
     this._buildContactAO(g, track, forest, hAt);
     this._buildSnowBanks(g, samples, half, hAt, N);
     this._buildRamps(g, track);

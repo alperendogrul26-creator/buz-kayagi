@@ -16,6 +16,27 @@ export function gfxQuality() {
   return 'high';
 }
 
+// Belleği az cihazlar (iPhone 11/XR/SE gibi 3x olmayan iPhone'lar, ≤4 GB Android):
+// iOS bu cihazlarda sekme belleği dolunca sayfayı kapatıp "birçok kez sorun oluştu" der.
+export function lowMem() {
+  if (location.search.includes('lowmem')) return true;
+  if (navigator.deviceMemory && navigator.deviceMemory <= 4) return true;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios && (window.devicePixelRatio || 1) < 3;
+}
+
+// büyük dokuyu GPU'ya göndermeden önce küçült (orijinal görüntü bırakılır)
+function shrinkTex(t, max) {
+  const im = t && t.image;
+  if (!im || !im.width || Math.max(im.width, im.height) <= max) return;
+  const k = max / Math.max(im.width, im.height);
+  const c = document.createElement('canvas');
+  c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  if (im.close) im.close();
+  t.image = c; t.needsUpdate = true;
+}
+
 // Haritaların gökyüzü fotoğrafları
 export const SKIES = {
   kartal: 'horn-koppe_snow',
@@ -65,6 +86,10 @@ export class Assets {
       glb('rocks.glb'),
       this._t('skier_shade.jpg', false, false), this._t('skier_nor.jpg', false, false),
     ]);
+    if (skier && lowMem()) {
+      // kayakçı dokuları 2048 -> 1024 (telefon ekranında fark edilmez, bellek 4'te 1)
+      skier.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) shrinkTex(o.material[k], 1024); });
+    }
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
       const baked = !mh && !!skier.scene.getObjectByName('Body');
@@ -138,10 +163,10 @@ export class Assets {
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
   sky(id) {
     const q = gfxQuality();
-    const key = id + q;
+    const key = id + q + (lowMem() ? 'm' : '');
     if (!this.skyCache.has(key)) {
       this.skyCache.set(key, new Promise((res) => {
-        this.tex.load(`${BASE}sky_${id}${q === 'low' ? '_2k' : ''}.jpg`, (t) => {
+        this.tex.load(`${BASE}sky_${id}${q === 'low' || lowMem() ? '_2k' : ''}.jpg`, (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.mapping = THREE.EquirectangularReflectionMapping;
           res(t);
