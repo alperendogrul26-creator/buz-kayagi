@@ -24,11 +24,11 @@ export function buildFir(seed, H = 10, detail = 1) {
     I.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), sd = new THREE.Vector3(), hs = new THREE.Vector3(), nn = new THREE.Vector3(), o = new THREE.Vector3();
-  const step = 0.32 / detail;
+  const step = 0.36 / detail;
   let y = H * 0.14;
   while (y < H * 0.97) {
     const f = (y - H * 0.1) / (H * 0.9); // 0 dip, 1 tepe
-    const nb = Math.max(3, Math.round((9 - f * 4) * Math.min(1, detail)));
+    const nb = Math.max(3, Math.round((8 - f * 3.5) * Math.min(1, detail)));
     const off = r() * 6.28;
     for (let k = 0; k < nb; k++) {
       const a = off + (k / nb) * 6.28 + (r() - 0.5) * 0.5;

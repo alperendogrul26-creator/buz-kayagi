@@ -304,6 +304,7 @@ export class World {
     const items = [];
     for (const o of track.obstacles) items.push([o.x, o.z, o.rock ? o.r * 3.0 : 4.2]);
     for (const f of forest) items.push([f.x, f.z, 3.6 * f.s]);
+    for (const d of this.decoRocks || []) items.push([d.x, d.z, d.s * 3.2]);
     if (!items.length) return;
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ map: this.aoTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, fog: true });
@@ -323,10 +324,10 @@ export class World {
       { R: 1240, base: -230, h: [90, 260], haze: 0.42, seed: 23.3, sharp: 2.2 },
     ];
     const SEG = this.quality === 'low' ? 360 : 640, ROWS = 7;
-    const hz = new THREE.Color(th.fog);
+    this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) } };
     const grp = new THREE.Group();
     LAYERS.forEach((L, li) => {
-      const P = [], C = [], I = [], NRM = [];
+      const P = [], C = [], I = [], NRM = [], HZ = [];
       const ridge = (a) => {
         // çok oktavlı sırt + seyrek sivri zirveler
         let h = 0, amp = 1, f = 1;
@@ -354,11 +355,8 @@ export class World {
           const isSnow = Math.min(1, Math.max(0, (v - snowLine - rib * 0.3) * 6));
           const lit = 0.78 + Math.max(-0.3, Math.min(0.3, -slope * 1.2 * v + rib * 0.3));
           const rock = [0.36, 0.4, 0.48], snw = [0.94, 0.96, 1.0];
-          for (let c = 0; c < 3; c++) {
-            const base = (rock[c] + (snw[c] - rock[c]) * isSnow) * lit;
-            const hzK = L.haze * (0.75 + (1 - v) * 0.25);
-            C.push(base * (1 - hzK) + [hz.r, hz.g, hz.b][c] * hzK);
-          }
+          for (let c = 0; c < 3; c++) C.push((rock[c] + (snw[c] - rock[c]) * isSnow) * lit);
+          HZ.push(L.haze * (0.75 + (1 - v) * 0.25));
           NRM.push(-Math.cos(a), 0, -Math.sin(a));
         }
       }
@@ -369,8 +367,18 @@ export class World {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      geo.setAttribute('aHz', new THREE.Float32BufferAttribute(HZ, 1));
       geo.setIndex(I);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
+      // pus rengi gökyüzü yüklenince değişir (uHz), güneş rengi zirvelere vurur (uSunC)
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+        uniforms: this.rangeUni, side: THREE.DoubleSide, depthWrite: false, vertexColors: true,
+        vertexShader: 'attribute float aHz; varying vec3 vC; varying float vHz; void main(){ vC = color; vHz = aHz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `uniform vec3 uHz; uniform vec3 uSunC; varying vec3 vC; varying float vHz;
+          void main(){ vec3 c = vC * uSunC; gl_FragColor = vec4(mix(c, uHz, vHz), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }));
       m.renderOrder = -10 + li; m.frustumCulled = false;
       grp.add(m);
     });
@@ -495,9 +503,15 @@ export class World {
     if (A.firGeos) {
       const near = forest.filter((t) => t.near);
       place(forest.filter((t) => !t.near), 1.45);
-      const placeFir = (spots, H) => {
+      // 70 m'lik hücrelere bölünür: her parça kendi sınır küresiyle görüş dışındaysa (ve gölge kutusu dışındaysa) hiç çizilmez
+      const cells = (spots) => {
+        const m = new Map();
+        for (const t of spots) { const key = Math.floor(t.x / 70) + ',' + Math.floor(t.z / 70); if (!m.has(key)) m.set(key, []); m.get(key).push(t); }
+        return [...m.values()];
+      };
+      const placeFir = (spots, H) => cells(spots).forEach((cellSpots) => {
         A.firGeos.forEach((pair, pi) => {
-          const list = spots.filter((_, k) => k % 3 === pi);
+          const list = cellSpots.filter((_, k) => k % 3 === pi);
           if (!list.length) return;
           const fol = new THREE.InstancedMesh(pair.foliage, A.fir.foliage, list.length);
           const tr = new THREE.InstancedMesh(pair.trunk, A.fir.trunk, list.length);
@@ -509,9 +523,10 @@ export class World {
             fol.setMatrixAt(k, m4); tr.setMatrixAt(k, m4);
           });
           fol.castShadow = true; fol.receiveShadow = true; tr.castShadow = true;
+          fol.computeBoundingSphere(); tr.computeBoundingSphere();
           g.add(fol); g.add(tr);
         });
-      };
+      });
       placeFir(near, 10.7 * 1.45);
       placeFir(obstTrees, 10.7);
       this._firCount = near.length + obstTrees.length;
@@ -591,7 +606,7 @@ export class World {
           m4.compose(_v.set(o.x, hAt(o.x, o.z) - o.s * 0.3, o.z), q, sc);
           im.setMatrixAt(k, m4);
         });
-        im.castShadow = this.quality !== 'low'; im.receiveShadow = true;
+        im.castShadow = false; im.receiveShadow = true; // dipteki yumuşak gölge lekesi yeterli
         g.add(im);
       });
     }
@@ -774,6 +789,7 @@ export class World {
       this.scene.environmentIntensity = 0.9;
       if (info.horizon) {
         this.scene.fog.color.set(info.horizon);
+        if (this.rangeUni) this.rangeUni.uHz.value.set(info.horizon);
       }
       if (info.sun) {
         const d = new THREE.Vector3(...info.sun);
@@ -785,6 +801,19 @@ export class World {
       const strong = (info.sunPeak || 1000) > 1000;
       this.sun.intensity = strong ? this.baseSunI : 0.9;
       this.hemi.intensity = strong ? 0.15 : 0.35;
+      // günün saati: alçak güneş (gün batımı) turuncu ve uzun gölgeli; sabah altın; öğlen/bulutlu nötr.
+      // gölgeler gökyüzünden mavimsi ışık alır (karda gerçek gölge rengi)
+      const mood = info.mood || (d0 => d0 < 0.15 ? 'sunset' : d0 < 0.5 ? 'morning' : 'day')((info.sun || [0, 0.6, 0])[1]);
+      const M = {
+        sunset: { sun: 0xff8f4c, hz: 0xffc8a0, sky: 0x9fb4ff, gnd: 0x8a7aa0, el: 0.2, env: 0.55 },
+        morning: { sun: 0xffe4bc, hz: null, sky: 0xc8dcff, gnd: 0x8aa0c8, el: null, env: 0.75 },
+        day: { sun: 0xffffff, hz: null, sky: 0xdff0ff, gnd: 0x8fa6c0, el: null, env: 0.9 },
+      }[strong ? mood : 'day'];
+      this.sun.color.set(M.sun); this.scene.environmentIntensity = M.env;
+      this.hemi.color.set(M.sky); this.hemi.groundColor.set(M.gnd);
+      if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
+      if (M.hz && this.rangeUni) this.rangeUni.uHz.value.lerp(new THREE.Color(M.hz), 0.45);
+      if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);
     });
   }
 
@@ -817,6 +846,7 @@ export class World {
     this.sky.visible = true;
     this.sunDir.set(0.45, 0.75, 0.35).normalize();
     this.sun.intensity = this.baseSunI; this.hemi.intensity = 0.45;
+    this.sun.color.set(0xffffff); this.hemi.color.set(0xdff0ff); this.hemi.groundColor.set(0x8fa6c0);
     // üstel sis: ön plan net, uzak dağlar havanın içinde kaybolur (derinlik hissi)
     this.scene.fog = new THREE.FogExp2(th.fog, this.quality === 'low' ? 0.0011 : 0.00125);
     this.skyUni.top.value.set(th.skyTop || 0x2f7fe0);
@@ -905,11 +935,11 @@ export class World {
       const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
       const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
       if (nearLift(lift, x, z, 9)) continue; // telesiyej hattı ağaçsız
-      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 42 });
+      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 24 });
     }
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     this.decoRocks = [];
-    for (let k = 0; k < Math.round(N / 9); k++) {
+    for (let k = 0; k < Math.round(N / (this.quality === 'low' ? 30 : 18)); k++) {
       const s = samples[Math.floor(r() * N)];
       const side = r() < 0.5 ? -1 : 1;
       const lat = side * (half + 7 + Math.pow(r(), 1.4) * 60);
