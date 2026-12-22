@@ -1487,7 +1487,9 @@ export class World {
     const rollG = airH > 0.5 ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
     sk.roll = (sk.roll ?? rollG) + (rollG - (sk.roll ?? rollG)) * Math.min(1, dt * 12);
     sk.root.position.y += 0.05;
-    sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0), sk.roll, 'YXZ');
+    // kazada gövde yerde kayarken yalnız biraz döner (tam tur dönüş mermi isabetine özel)
+    if (st.crash) sk.spinK = 0.35; else if (Math.abs(st.spin || 0) < 0.05) sk.spinK = 1;
+    sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0) * (sk.spinK ?? 1), sk.roll, 'YXZ');
     // serbest stil hareketi: ağırlık merkezi etrafında dönüş
     const tr = st.trick != null && st.trick >= 0 ? TRICKS[st.trick] : null;
     if (tr) trickQuat(THREE, sk.pivot.quaternion, tr, st.trickP || 0, st.trickDir || 1);
@@ -1535,7 +1537,20 @@ export class World {
     sk.arms[0].rotation.x = 0.9 + push;
     sk.arms[1].rotation.x = 0.9 + push;
     sk.scarf.rotation.y = Math.sin(this.time * 12 + st.x) * 0.25;
-    if (sk.real) sk.real.update(st, dt, this.time, y, airH);
+    if (sk.real) {
+      sk.real.update(st, dt, this.time, y, airH);
+      // yan durma ve yerde kayma: kayaklardan öne savrulan kar taneleri
+      const A = sk.real.anim, dig = Math.max(A.stop > 0.4 ? A.stop : 0, A.slide * 0.6);
+      if (dig && st.speed > 1.5 && camD2 < 3600 && airH < 0.15) {
+        const n = Math.floor(dig * (this.quality === 'low' ? 60 : 140) * dt + Math.random()), gy = this._h(st.x, st.z);
+        for (let k = 0; k < n; k++) {
+          const a = (Math.random() - 0.5) * 1.6, v = st.speed * 0.8 + 2 + Math.random() * 3, dx = Math.sin(st.heading + a), dz = Math.cos(st.heading + a);
+          this.emitCrystal(st.x + fx * 0.4 + lx * (Math.random() - 0.5) * 1.4, 0.05, st.z + fz * 0.4 + lz * (Math.random() - 0.5) * 1.4, {
+            floor: gy, vx: dx * v, vz: dz * v, vy: 1.2 + Math.random() * 2.4, life: 0.4 + Math.random() * 0.35, size: 0.09 + Math.random() * 0.1, drag: 0.8,
+          });
+        }
+      }
+    }
     if (st.boost && !st.ghost && camD2 < 3600) {
       // nitro: araba alevi yerine kayak kuyruklarından yükselen kar püskürmesi (horoz kuyruğu),
       // arkada asılı kalan toz bulutu ve gövdenin etrafından geriye akan rüzgar çizgileri

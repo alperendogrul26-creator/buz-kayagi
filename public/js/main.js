@@ -1265,6 +1265,7 @@ function frame(now) {
   };
   updateRemotes(dt, now);
   sendStates(now);
+  const startIn = (race.startAt - now) / 1000;
 
   // görselleri güncelle
   for (const e of race.entries.values()) {
@@ -1275,6 +1276,10 @@ function frame(now) {
         spin: s.spinAngle, wobble: s.wobbleT > 0, boost: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, speed: s.speed, full: s.bar + s.driftPending >= 1, crash: s.crashT > 0, dl: s.drifting ? driftLevel(s) : 0,
         y: ip.y != null ? ip.y - 1 : null, trick: s.trick, trickP: s.trick >= 0 ? s.trickT / TRICKS[s.trick].dur : 0, trickDir: s.trickDir };
     } else v = e.view;
+    // hareketler için: start bekleyişi, bitiş ve derece
+    v.ready = startIn > 0; v.readyT = startIn;
+    v.fin = e.local ? e.st.finished : !!(e.net && e.net.fin);
+    v.place = v.fin ? race.finishList.findIndex((f) => f.pid === e.ro.id) : -1;
     world.updateSkier(e.ro.id, v, dt);
     // drift sırasında buz tozu
     if (v.drift && v.speed > 8) {
