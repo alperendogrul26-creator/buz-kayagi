@@ -222,7 +222,9 @@ function bakedMat(src, o) {
             vec3 d = uMain;
             if (uStyle > 3.5) { float n = bNoise(vBind.xy * 9.0 + vBind.z * 4.0) * 0.65 + bNoise(vBind.yz * 23.0) * 0.35; d = mix(d, vec3(0.6, 0.63, 0.66), smoothstep(0.3, 0.25, n)); }
             // yapay zekânın panel lekeleri vurgu rengiyle değil, aynı rengin koyu tonuyla (ton-sür-ton panel) — sıçrama gibi durmasın
-            d = mix(d, mix(d * 0.72, uAcc, uPanel), S.g * mix(0.8, 1.0, uPanel));
+            // renkli paneller: temizlenmiş maske, keskin ama kenarı yumuşatılmış geçiş
+            float pm = smoothstep(0.35, 0.65, S.g);
+            d = mix(d, mix(d * 0.72, uAcc, uPanel), pm * mix(0.8, 1.0, uPanel));
             d = mix(d, uAcc, pat);
             d = mix(d, mix(d, vec3(0.85, 0.87, 0.9), 0.55), S.b * 0.6); // beyaz şerit lekeleri hafif açık ton
             // şişme mont: yatay dolgu bölmeleri (dikiş yerinde içe çökük, aralarda kabarık)
@@ -319,7 +321,7 @@ export function createRealSkier(asset, color, look = null) {
         const LENS = { blue: '#2a8cff', purple: '#a64dff', green: '#27d07a', big: '#d9e3ee' };
         const GL = { mitten: '#c23a3a', race: '#f2f2f2', heated: '#ff7a1a' };
         m = bakedMat(o.material, {
-          shade: asset.shade || null, nor: asset.nor || null, panel: false, // paneller her zaman ton-sür-ton (vurgu rengi leke gibi duruyordu)
+          shade: asset.shade || null, nor: asset.nor || null, panel: true, // Alpi renkli panelleri istedi (temizlenmiş maskeyle)
           main: (L.jacket && L.jacket.color) || (asset.shade ? '#1d2540' : null),
           accent: jId !== 'puffer' ? (L.jacketAccent || '#ebebeb') : new THREE.Color(color).getStyle(),
           style: JACKET_STYLE[jId] ?? 0,
