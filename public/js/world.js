@@ -314,6 +314,53 @@ export class World {
     g.add(im);
   }
 
+  // Çit dışında, ratrağın pist kenarına ittiği kar yığınları: dalgalı, kesintili tümsek şerit
+  _buildSnowBanks(g, samples, half, hAt, N) {
+    const OFF = [0.7, 1.2, 2.0, 3.0, 4.3, 6.2], PRO = [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
+    const P = [], U = [], I = [];
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const sm = samples[i];
+        const last = pts[pts.length - 1];
+        const px = sm.x + sm.nx * side * (half + 0.4), pz = sm.z + sm.nz * side * (half + 0.4);
+        if (last && ((px - last.px) * sm.tx + (pz - last.pz) * sm.tz) < 0.8) continue;
+        pts.push({ sm, px, pz });
+      }
+      let u = 0;
+      pts.forEach((pt, k) => {
+        const sm = pt.sm;
+        if (k > 0) u += Math.hypot(pt.px - pts[k - 1].px, pt.pz - pts[k - 1].pz);
+        // yükseklik: uzun dalga + kısa düzensizlik, ara ara neredeyse kaybolur (doğal görünsün)
+        const hgt = Math.max(0.1, 0.45 + vnoise(u * 0.045, side * 7.3) * 1.0 + vnoise(u * 0.21, side * 3.1) * 0.4 - 0.25);
+        const b = P.length / 3;
+        OFF.forEach((o, j) => {
+          const x = sm.x + sm.nx * side * (half + o), z = sm.z + sm.nz * side * (half + o);
+          P.push(x, hAt(x, z) + PRO[j] * hgt + (j === 0 || j === OFF.length - 1 ? -0.05 : 0), z);
+          U.push(x / 9, z / 9);
+        });
+        if (k < pts.length - 1) {
+          const M = OFF.length;
+          for (let j = 0; j < M - 1; j++) {
+            const a0 = b + j, a1 = b + j + 1, c0 = a0 + M, c1 = a1 + M;
+            if (side > 0) I.push(a0, a1, c0, a1, c1, c0); else I.push(a0, c0, a1, a1, c0, c1);
+          }
+        }
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    geo.setIndex(I);
+    geo.computeVertexNormals();
+    const A = this.assets;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, map: A.snowDiff || null, normalMap: A.snowNor || null, normalScale: new THREE.Vector2(1.2, 1.2) });
+    if (!A.snowDiff && A.promise) A.promise.then(() => { mat.map = A.snowDiff || null; mat.normalMap = A.snowNor || null; mat.needsUpdate = true; });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true; mesh.castShadow = this.quality !== 'low';
+    g.add(mesh);
+  }
+
   // Yedek: dokular yüklenemezse kodla çizilen ağaç ve kayalar
   _placeSimpleNature(g, forest, obstTrees, rocks, hAt) {
     const m4 = new THREE.Matrix4();
@@ -779,6 +826,7 @@ export class World {
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     this._buildContactAO(g, track, forest, hAt);
+    this._buildSnowBanks(g, samples, half, hAt, N);
     this._buildRamps(g, track);
     this._buildCoins(g, track);
 

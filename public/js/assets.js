@@ -213,16 +213,42 @@ export function terrainMaterial(a, sunDir, half = 20) {
         vec3 rockN = texture2D(rockNor, vNormalMapUv * 0.45).xyz * 2.0 - 1.0;
         mapN = normalize(mix(mapN, rockN, vRockX));
         mapN.xy *= normalScale;
-        normal = normalize(tbn * mapN);`)
+        normal = normalize(tbn * mapN);
+        // rüzgâr dalgaları (sastrugi): pist dışındaki toz karda rüzgârın oyduğu kıvrımlı sırtlar
+        {
+          float offP = smoothstep(uHalf + 1.0, uHalf + 7.0, vLat) * (1.0 - vRockX);
+          if (offP > 0.0) {
+            vec2 pw = vWPosX.xz;
+            vec2 wd = normalize(vec2(0.8, 0.6));
+            float ph = dot(pw, wd) * 1.15 + sin(pw.x * 0.21 + pw.y * 0.13) * 2.6 + sin(dot(pw, vec2(-0.6, 0.8)) * 0.47) * 1.4;
+            float ph2 = dot(pw, vec2(0.6, -0.8)) * 3.1 + sin(pw.y * 0.7) * 1.2;
+            float sl = cos(ph) * 0.55 + cos(ph2) * 0.12;
+            float distF = smoothstep(90.0, 20.0, length(cameraPosition - vWPosX));
+            vec3 gW = vec3(wd.x, 0.0, wd.y) * sl * 0.85 * offP * distF;
+            normal = normalize(normal - (viewMatrix * vec4(gW, 0.0)).xyz);
+          }
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
-          vec3 cellX = floor(vWPosX * 18.0);
-          float hX = fract(sin(dot(cellX, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+          // güneşte parlayan kar kristalleri: iki ölçek (yakında ince, uzakta iri), bakış açısıyla yanıp söner, hafif prizma rengi
           vec3 VX = normalize(cameraPosition - vWPosX);
           vec3 RX = reflect(-normalize(sunDirX), normalize(vWNrmX));
           float distX = length(cameraPosition - vWPosX);
-          float glint = step(0.9965, hX) * pow(max(dot(RX, VX), 0.0), 3.0) * smoothstep(45.0, 6.0, distX) * (1.0 - vRockX);
-          totalEmissiveRadiance += vec3(2.2) * glint;
+          float spec = pow(max(dot(RX, VX), 0.0), 2.0);
+          float gl = 0.0; vec3 tint = vec3(1.0);
+          for (int l = 0; l < 2; l++) {
+            float sc = l == 0 ? 22.0 : 7.0;
+            vec3 cellX = floor(vWPosX * sc);
+            float hX = fract(sin(dot(cellX, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+            float ph = fract(sin(dot(cellX, vec3(39.3468, 11.135, 83.155))) * 24634.6345);
+            // her kristal yalnız belirli bir bakış yönünde parlar → hareket edince pırıl pırıl
+            float tw = smoothstep(0.7, 1.0, sin(dot(VX, vec3(31.0, 17.0, 23.0)) + ph * 6.2832) * 0.5 + 0.5);
+            float near = l == 0 ? smoothstep(28.0, 4.0, distX) : smoothstep(70.0, 14.0, distX) * smoothstep(5.0, 14.0, distX);
+            float g = step(l == 0 ? 0.968 : 0.985, hX) * tw * near;
+            gl += g;
+            tint = mix(tint, vec3(0.75 + ph * 0.5, 0.9, 1.25 - ph * 0.4), g * 0.6);
+          }
+          totalEmissiveRadiance += tint * 4.0 * gl * (0.35 + spec * 1.6) * (1.0 - vRockX);
         }`);
   };
   return mat;
