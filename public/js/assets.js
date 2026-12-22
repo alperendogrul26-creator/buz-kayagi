@@ -16,10 +16,22 @@ export function gfxQuality() {
   return 'high';
 }
 
+// Çökme koruması: sayfa gizlenmeden/kapanmadan biterse (iOS belleği dolan sekmeyi böyle öldürür)
+// bu cihaz bir sonraki açılıştan itibaren kendiliğinden bellek tasarrufuna geçer.
+const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem';
+try {
+  if (localStorage.getItem(BOOT) === '1') localStorage.setItem(SAFE, '1');
+  localStorage.setItem(BOOT, '1');
+  addEventListener('pagehide', () => localStorage.setItem(BOOT, '0'));
+  document.addEventListener('visibilitychange', () => localStorage.setItem(BOOT, document.visibilityState === 'hidden' ? '0' : '1'));
+} catch { /* yok say */ }
+export function clearLowMem() { try { localStorage.removeItem(SAFE); } catch { /* yok */ } }
+
 // Belleği az cihazlar (iPhone 11/XR/SE gibi 3x olmayan iPhone'lar, ≤4 GB Android):
 // iOS bu cihazlarda sekme belleği dolunca sayfayı kapatıp "birçok kez sorun oluştu" der.
 export function lowMem() {
   if (location.search.includes('lowmem')) return true;
+  try { if (localStorage.getItem(SAFE) === '1') return true; } catch { /* yok */ }
   if (navigator.deviceMemory && navigator.deviceMemory <= 4) return true;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   return ios && (window.devicePixelRatio || 1) < 3;

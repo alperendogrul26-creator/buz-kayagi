@@ -9,6 +9,7 @@ import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
 import { LEVELS, levelMapId, missionText, missionProgress, evalMission } from './levels.js';
+import { clearLowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -399,6 +400,7 @@ $('sound').checked = settings.sound;
 $('gfxLow').checked = settings.gfx === 'low';
 $('gfxLow').onchange = () => {
   settings.gfx = $('gfxLow').checked ? 'low' : 'high'; saveSettings();
+  if (!$('gfxLow').checked) clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
   toast('Grafik ayarı sayfa yenilenince uygulanır');
 };
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
