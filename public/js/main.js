@@ -9,6 +9,7 @@ import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
 import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
+import { watchUpdates } from './update.js';
 import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1314,6 +1315,8 @@ function frame(now) {
   } else world.render(dt, null);
 }
 requestAnimationFrame(frame);
+
+watchUpdates(() => curScreen === 'menu' && !race && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
 
 // test/hata ayıklama için
 window.__game = { get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };
