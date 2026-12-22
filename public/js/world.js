@@ -427,9 +427,85 @@ export class World {
   }
 
   // Çit dışında, ratrağın pist kenarına ittiği kar yığınları: dalgalı, kesintili tümsek şerit
+  // kayak oluğu kesiti (iz dokusu)
+  _groove() {
+    if (this.grooveTex) return this.grooveTex;
+    this.grooveTex = canvasTex(64, 8, (c, w2, h2) => {
+      // oluk kesiti: kenarlarda güneşte parlayan sıkışmış kar, ortada gölgeli yarık
+      const g = c.createLinearGradient(0, 0, w2, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.15, 'rgba(255,255,255,0.55)');
+      g.addColorStop(0.35, 'rgba(150,168,195,0.32)'); g.addColorStop(0.5, 'rgba(120,140,172,0.42)');
+      g.addColorStop(0.65, 'rgba(150,168,195,0.32)'); g.addColorStop(0.85, 'rgba(225,233,245,0.4)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, w2, h2);
+    }, false);
+    this.grooveTex.wrapT = THREE.RepeatWrapping;
+    return this.grooveTex;
+  }
+
+  // Pistte daha önce geçmiş kayakçıların bıraktığı eski izler: kıvrımlı oyma dönüş çiftleri (yalnız görsel)
+  _buildOldTracks(g, track) {
+    const { samples, N, half } = track;
+    const hAt = track.heightAt;
+    const r = rand(track.map.id.length * 53 + 11);
+    const P = [], U = [];
+    const I = [];
+    const count = Math.round(N / 30);
+    for (let k = 0; k < count; k++) {
+      const i0 = Math.floor(r() * (N - 80)), len = 30 + Math.floor(r() * 90);
+      const amp = 2.5 + r() * 5, lam = 16 + r() * 16, ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
+      let d = 0;
+      const base = P.length / 3;
+      for (let j = 0; j <= len; j++) {
+        const sm = samples[Math.min(N - 1, i0 + j)];
+        const t = j * 2;
+        const lat = Math.max(-half + 1.5, Math.min(half - 1.5, c + amp * Math.sin(t * 6.2832 / lam + ph)));
+        const dl = amp * 6.2832 / lam * Math.cos(t * 6.2832 / lam + ph);
+        // izin yönü: rota yönü + yana kayma
+        let dx = sm.tx * 2 + sm.nx * dl * 2, dz = sm.tz * 2 + sm.nz * dl * 2;
+        const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const cx = dz, cz = -dx;
+        const x = sm.x + sm.nx * lat, z = sm.z + sm.nz * lat;
+        if (j > 0) d += 2;
+        for (const sd of [1, -1]) {
+          const ox = x + cx * 0.17 * sd, oz = z + cz * 0.17 * sd;
+          P.push(ox + cx * 0.07, hAt(ox, oz) + 0.035, oz + cz * 0.07, ox - cx * 0.07, hAt(ox, oz) + 0.035, oz - cz * 0.07);
+          U.push(0, d, 1, d);
+        }
+        if (j < len) { const b = base + j * 4; I.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
+      }
+      const L0 = len * 2;
+      for (let q = base * 2 + 1; q < U.length; q += 2) U[q] /= L0; // 0..1 boyunca
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    geo.setIndex(I);
+    geo.computeBoundingSphere();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: this._groove() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vD;
+        void main(){ vec4 c = texture2D(uMap, vec2(vUv.x, fract(vUv.y * 40.0) * 0.5));
+          c.a *= 0.8 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
+          if (c.a < 0.01) discard; gl_FragColor = c;
+          #include <colorspace_fragment>
+        }`,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.name = 'eskiIzler';
+    m.renderOrder = 1;
+    g.add(m);
+  }
+
   _buildSnowBanks(g, samples, half, hAt, N) {
-    const OFF = [0.7, 1.2, 2.0, 3.0, 4.3, 6.2], PRO = [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
-    const P = [], U = [], I = [];
+    // Orta/Yüksek: çit dibinde rüzgârın biriktirdiği ince kar, piste bakan dik yüzlü ve yuvarlak tepeli yığın;
+    // dipte hafif mavimsi gölge (köşe rengi). Düşük: eski sade kesit.
+    const hiB = this.quality !== 'low';
+    const OFF = hiB ? [-0.5, -0.1, 0.4, 0.8, 1.2, 1.7, 2.3, 3.0, 3.9, 5.0, 6.4] : [0.7, 1.2, 2.0, 3.0, 4.3, 6.2];
+    const PRO = hiB ? [0, 0.1, 0.22, 0.62, 0.92, 1.0, 0.9, 0.66, 0.38, 0.14, 0] : [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
+    const SH = hiB ? [0.9, 0.86, 0.84, 0.9, 0.98, 1.02, 1.02, 1.0, 0.98, 0.97, 0.97] : null;
+    const P = [], U = [], I = [], C = [];
     for (const side of [-1, 1]) {
       const pts = [];
       for (let i = 0; i < N; i++) {
@@ -448,8 +524,11 @@ export class World {
         const b = P.length / 3;
         OFF.forEach((o, j) => {
           const x = sm.x + sm.nx * side * (half + o), z = sm.z + sm.nz * side * (half + o);
-          P.push(x, hAt(x, z) + PRO[j] * hgt + (j === 0 || j === OFF.length - 1 ? -0.05 : 0), z);
+          // tümsekler yığın boyunca biraz düzensiz (kürek ve rüzgâr izi)
+          const lump = hiB && j > 1 && j < OFF.length - 1 ? (vnoise(u * 0.6, j * 1.7 + side) - 0.5) * 0.18 * PRO[j] : 0;
+          P.push(x, hAt(x, z) + PRO[j] * (j < 2 ? Math.min(hgt, 1.2) : hgt) + lump + (j === 0 || j === OFF.length - 1 ? -0.05 : 0), z);
           U.push(x / 9, z / 9);
+          if (SH) C.push(SH[j] * 0.97, SH[j] * 0.985, SH[j]);
         });
         if (k < pts.length - 1) {
           const M = OFF.length;
@@ -463,12 +542,14 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    if (SH) geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     geo.setIndex(I);
     geo.computeVertexNormals();
     const A = this.assets;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, map: A.snowDiff || null, normalMap: A.snowNor || null, normalScale: new THREE.Vector2(1.2, 1.2) });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, vertexColors: !!SH, map: A.snowDiff || null, normalMap: A.snowNor || null, normalScale: new THREE.Vector2(1.2, 1.2) });
     if (!A.snowDiff && A.promise) A.promise.then(() => { mat.map = A.snowDiff || null; mat.normalMap = A.snowNor || null; mat.needsUpdate = true; });
     const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'karYigini';
     mesh.receiveShadow = true; mesh.castShadow = this.quality !== 'low';
     g.add(mesh);
   }
@@ -653,7 +734,7 @@ export class World {
     }
     if (A.rocks && A.rocks.length && this.cliffRocks && this.cliffRocks.length) {
       const R = A.rocks;
-      this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x8a92a0, roughness: 0.92, metalness: 0 }), 0.75, 0.1, true));
+      this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0xb4bac4, roughness: 0.92, metalness: 0 }), 0.85, 0.1, true));
       R.forEach((r, vi) => {
         const list = this.cliffRocks.filter((_, k) => k % R.length === vi);
         if (!list.length) return;
@@ -666,6 +747,7 @@ export class World {
           im.setMatrixAt(k, m4);
         });
         im.computeBoundingSphere();
+        im.name = 'yamacKaya';
         im.castShadow = false; im.receiveShadow = true;
         g.add(im);
       });
@@ -970,6 +1052,17 @@ export class World {
       }
     }
     tg.setAttribute('rockW', new THREE.BufferAttribute(rockW, 1));
+    if (this.quality !== 'low') {
+      // yamaç gölgelendiricisinin yavaş gürültüleri (kıvrım, leke, kuloar): piksel yerine burada bir kez
+      const nz = new Uint8Array(G.nx * G.nz * 4), B = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+      for (let k = 0; k < G.nx * G.nz; k++) {
+        const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+        const a = vnoise(x * 0.018 + y * 0.01, z * 0.018 + y * 0.01);
+        nz[k * 4] = B(a); nz[k * 4 + 1] = B(vnoise(x * 0.07 + 3.7, z * 0.07 + 3.7));
+        nz[k * 4 + 2] = B(vnoise(x * 0.045 + 7.1, z * 0.045 + 7.1)); nz[k * 4 + 3] = B(vnoise((x + z) * 0.06, y * 0.011 + a));
+      }
+      tg.setAttribute('nz', new THREE.BufferAttribute(nz, 4, true));
+    }
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = snowNormalTex();
@@ -978,7 +1071,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality === 'high');
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality);
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true;
@@ -1013,15 +1106,15 @@ export class World {
     }
     // Yüksek: dik yamaçlardan çıkan iri kaya kütleleri (uçurum çıkıntıları), yalnız görsel ve çitin çok dışında
     this.cliffRocks = [];
-    if (this.quality === 'high') {
+    if (this.quality !== 'low') {
       const cand = [];
-      for (let k = 0; k < rockW.length; k += 1) if (rockW[k] > 0.55 && G.LAT[k] > half + 22) cand.push(k);
-      const want = Math.min(cand.length, Math.round(N / 5));
+      for (let k = 0; k < rockW.length; k += 1) if (rockW[k] > 0.8 && G.LAT[k] > half + 22) cand.push(k);
+      const want = Math.min(cand.length, Math.round(N / 8));
       for (let n = 0; n < want; n++) {
         const k = cand[Math.floor(r() * cand.length)];
         const x = pos[k * 3] + (r() - 0.5) * 4, z = pos[k * 3 + 2] + (r() - 0.5) * 4;
         if (nearLift(lift, x, z, 12)) continue;
-        this.cliffRocks.push({ x, z, s: 4 + Math.pow(r(), 1.6) * 11, rot: r() * 6 });
+        this.cliffRocks.push({ x, z, s: 3 + Math.pow(r(), 1.8) * 7, rot: r() * 6 });
       }
     }
     const rocks = track.obstacles.filter((o) => o.rock);
@@ -1041,6 +1134,7 @@ export class World {
     if (!this.lowMem) setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
     this._buildContactAO(g, track, forest, hAt);
     this._buildSnowBanks(g, samples, half, hAt, N);
+    if (this.quality !== 'low') this._buildOldTracks(g, track);
     this._buildRamps(g, track);
     this._buildCoins(g, track);
 
@@ -1425,15 +1519,7 @@ export class World {
     for (let k = 0; k < TP * 2 - 1; k++) for (const o of [0, 2]) { const a = k * 4 + o, b = a + 4; tidx.push(a, b, a + 1, a + 1, b, b + 1); }
     tgeo.setIndex(tidx);
     tgeo.setDrawRange(0, 0);
-    this.grooveTex ||= canvasTex(64, 8, (c, w2, h2) => {
-      // oluk kesiti: kenarlarda güneşte parlayan sıkışmış kar, ortada gölgeli yarık
-      const g = c.createLinearGradient(0, 0, w2, 0);
-      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.15, 'rgba(255,255,255,0.55)');
-      g.addColorStop(0.35, 'rgba(150,168,195,0.32)'); g.addColorStop(0.5, 'rgba(120,140,172,0.42)');
-      g.addColorStop(0.65, 'rgba(150,168,195,0.32)'); g.addColorStop(0.85, 'rgba(225,233,245,0.4)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = g; c.fillRect(0, 0, w2, h2);
-    }, false);
-    this.grooveTex.wrapT = THREE.RepeatWrapping;
+    this._groove();
     const tUni = { uMap: { value: this.grooveTex }, uTail: { value: 0 }, uLen: { value: 1 } };
     const trail = new THREE.Mesh(tgeo, new THREE.ShaderMaterial({
       uniforms: tUni, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
