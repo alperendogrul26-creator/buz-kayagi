@@ -149,7 +149,10 @@ export class PhysWorld {
     const s = track.slope;
     const sin = s / Math.hypot(1, s), cos = 1 / Math.hypot(1, s);
     this.gEff = FX.G * (sin - FX.glide * cos);
-    this.drag0 = (this.gEff + FX.drive * (1 - FX.vTerm / FX.driveV)) / (FX.tuck * FX.vTerm * FX.vTerm);
+    // yarışın hız ayarı (Rahat / Normal / Hızlı) son hızı ve itişi birlikte ölçekler
+    this.vTerm = FX.vTerm * track.speedK;
+    this.driveV = FX.driveV * track.speedK;
+    this.drag0 = (this.gEff + FX.drive * (1 - this.vTerm / this.driveV)) / (FX.tuck * this.vTerm * this.vTerm);
   }
 
   _addBody(id, x, z, local) {
@@ -419,7 +422,7 @@ export class PhysWorld {
       // itiş: yavaşken patenle/batonla, hızlıyken çömelip pompalayarak (arcade tempo)
       if (!spinning && !inp.brake) {
         const sk = p.skill || 1;
-        const a = (FX.drive * Math.max(0, 1 - sp / (FX.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
+        const a = (FX.drive * Math.max(0, 1 - sp / (this.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
         ax += px * a; ay += py * a; az += pz * a;
       }
     }
@@ -436,7 +439,7 @@ export class PhysWorld {
 
     // boost: itiş gücü (son hız çarpanına kadar)
     if (!spinning && (p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0)) {
-      const cap = FX.vTerm * skill * (p.itemBoostT > 0 ? PHYS.itemBoostMul : p.boostT > 0 ? PHYS.boostMul : PHYS.turboMul);
+      const cap = this.vTerm * skill * (p.itemBoostT > 0 ? PHYS.itemBoostMul : p.boostT > 0 ? PHYS.boostMul : PHYS.turboMul);
       const a = FX.boostThrust * Math.max(0, Math.min(1, (cap - vmag) / 4)) * dt;
       ax += px * a; ay += py * a; az += pz * a;
     }

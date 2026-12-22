@@ -10,14 +10,14 @@ export class Room {
     this.send = send;
     this.broadcast = broadcast;
     this.s = {
-      phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0,
+      phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0, speed: 'normal', obst: 'normal',
       players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
     };
   }
 
   publicRoom() {
     const s = this.s;
-    return { phase: s.phase, hostId: s.hostId, mapId: s.mapId, laps: s.laps, bots: s.bots, players: [...s.players.values()] };
+    return { phase: s.phase, hostId: s.hostId, mapId: s.mapId, laps: s.laps, bots: s.bots, speed: s.speed, obst: s.obst, players: [...s.players.values()] };
   }
   sendRoom() { this.broadcast('room', this.publicRoom()); }
 
@@ -69,6 +69,8 @@ export class Room {
         if (typeof d.mapId === 'string') s.mapId = d.mapId.slice(0, 20);
         if (Number.isFinite(d.laps)) s.laps = Math.max(1, Math.min(9, d.laps | 0));
         if (Number.isFinite(d.bots)) s.bots = Math.max(0, Math.min(7, d.bots | 0));
+        if (['rahat', 'normal', 'hizli'].includes(d.speed)) s.speed = d.speed;
+        if (['az', 'normal', 'cok'].includes(d.obst)) s.obst = d.obst;
         this.sendRoom();
         break;
       case 'start': {
@@ -91,7 +93,7 @@ export class Room {
         s.boxes = types.map(() => true);
         s.finish = [];
         s.phase = 'countdown';
-        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, roster, startIn: 4000 });
+        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst, roster, startIn: 4000 });
         this.sendRoom();
         const rid = s.raceId;
         setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, 4000);

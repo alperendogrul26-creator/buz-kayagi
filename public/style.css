@@ -215,3 +215,11 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
 .askGrid .ic { font-size: 38px; line-height: 1.2; }
 .askGrid b { font-size: 18px; }
 .askGrid span:last-child { font-size: 13px; color: #b9d5f1; }
+
+/* lobide yarış ayarı */
+.setRow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.setRow > span { width: 46px; flex: none; font-weight: 700; font-size: 14px; }
+.setRow .seg { flex: 1; }
+.seg button:disabled { cursor: default; opacity: .55; }
+.seg button.on:disabled { opacity: 1; }
+#raceSetNote { margin: 2px 0 10px; }

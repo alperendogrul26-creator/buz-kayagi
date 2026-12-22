@@ -141,6 +141,13 @@ export function registerVariant(key, baseId, over) {
   VARIANTS.set(key, { ...base, ...over, seed: key });
   return key;
 }
+// Yarış ayarı: kurucunun seçtiği hız ve engel miktarı. Aynı ayar her telefonda aynı pisti üretir.
+export const SPEEDS = [{ id: 'rahat', name: 'Rahat', k: 0.8 }, { id: 'normal', name: 'Normal', k: 1 }, { id: 'hizli', name: 'Hızlı', k: 1.15 }];
+export const OBSTACLES = [{ id: 'az', name: 'Az', k: 0.45 }, { id: 'normal', name: 'Normal', k: 1 }, { id: 'cok', name: 'Çok', k: 1.5 }];
+const pick = (list, id) => list.find((x) => x.id === id) || list.find((x) => x.id === 'normal');
+export function tuneMap(map, speed, obst) {
+  return { ...map, speedK: (map.speedK || 1) * pick(SPEEDS, speed).k, obstacles: map.obstacles * pick(OBSTACLES, obst).k };
+}
 export function getMap(id) { return VARIANTS.get(id) || MAPS.find((m) => m.id === id) || MAPS[0]; }
 function hashStr(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }
 function seedC(map, k) { return map.seed ? (hashStr(map.seed + k) % 997) + 1 : map.id.charCodeAt(k); }
@@ -212,6 +219,7 @@ export function buildTrack(map) {
   const track = {
     map, samples, N, length: d, half: map.half, width: map.half * 2, slope: map.slope,
     startD: 46, finishD: d - 70,
+    speedK: map.speedK || 1, // hız çarpanı (1 = normal)
   };
 
   // ----- güçler: rotanın rastgele yerlerinde tek tek; her birinin türü belli -----
@@ -363,9 +371,9 @@ export function buildTrack(map) {
         coins.push({ x, z, y: baseH(x, z) + 1.1, air: false });
       }
     }
-    // rampanın uçuş yayı (~50 m/s ile atlayışın tahmini yolu)
+    // rampanın uçuş yayı (normal hızda ~50 m/s ile atlayışın tahmini yolu)
     for (const rp of ramps) {
-      const v = 50, a = Math.atan(RAMP_P * rp.H / rp.len), gN = 36 * Math.cos(Math.atan(map.slope));
+      const v = 50 * track.speedK, a = Math.atan(RAMP_P * rp.H / rp.len), gN = 36 * Math.cos(Math.atan(map.slope));
       const lx = rp.x0 + rp.dx * rp.len, lz = rp.z0 + rp.dz * rp.len;
       for (let t = 0.12; t < 1.3; t += 0.11) {
         const along = v * Math.cos(a) * t;

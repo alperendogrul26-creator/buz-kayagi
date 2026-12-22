@@ -1,5 +1,5 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
-import { MAPS, getMap, buildTrack } from './tracks.js';
+import { MAPS, SPEEDS, OBSTACLES, getMap, tuneMap, buildTrack } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
@@ -207,6 +207,11 @@ function renderLobby() {
     ml.appendChild(b);
   }
   $('botsVal').textContent = room.bots;
+  for (const [id, key] of [['speedSeg', 'speed'], ['obstSeg', 'obst']]) {
+    markSeg(id, room[key] || 'normal');
+    for (const b of $(id).children) b.disabled = !host;
+  }
+  $('raceSetNote').textContent = host ? 'Herkes bu ayarla yarışır.' : 'Kurucu seçer, herkes aynı ayarla yarışır.';
   document.querySelectorAll('.step').forEach((b) => { b.disabled = !host; });
   $('startBtn').classList.toggle('hidden', !host);
   $('startBtn').disabled = room.phase !== 'lobby';
@@ -220,8 +225,12 @@ document.querySelectorAll('.step').forEach((b) => {
     socket.emit('config', { [k]: (room[k] || 0) + d });
   };
 });
+for (const [id, key, list] of [['speedSeg', 'speed', SPEEDS], ['obstSeg', 'obst', OBSTACLES]]) {
+  for (const o of list) { const b = document.createElement('button'); b.dataset.v = o.id; b.textContent = o.name; $(id).appendChild(b); }
+  $(id).onclick = (e) => { if (e.target.dataset.v && isHost()) socket.emit('config', { [key]: e.target.dataset.v }); };
+}
 $('startBtn').onclick = () => {
-  const track = buildTrack(getMap(room.mapId));
+  const track = buildTrack(tuneMap(getMap(room.mapId), room.speed, room.obst));
   socket.emit('start', { boxTypes: track.boxes.map((b) => b.type) });
 };
 
@@ -541,7 +550,7 @@ function freePhys() { if (race && race.pw) { race.pw.free(); race.pw = null; } }
 
 function startRace(r) {
   freePhys();
-  track = buildTrack(getMap(r.mapId));
+  track = buildTrack(tuneMap(getMap(r.mapId), r.speed, r.obst));
   world.loadTrack(track);
   world.clearSkiers();
   world.resetCamera();

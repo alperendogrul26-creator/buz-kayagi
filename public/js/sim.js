@@ -174,7 +174,7 @@ export function useBoost(p, ev) {
 
 // Sol/sağ tuşuyla direksiyon: dir -1 | 0 | 1. Basınca hemen hafif dönüş, basılı tuttukça sertleşir;
 // bırakınca hızla ortalanır. Ters tuşa geçince önceki yön beklenmeden silinir.
-export const BTN_STEER = { first: 0.3, rise: 2.6, release: 9 };
+export const BTN_STEER = { first: 0.3, rise: 1.8, release: 10 };
 export function stepButtonSteer(cur, dir, dt) {
   if (!dir) return Math.sign(cur) * Math.max(0, Math.abs(cur) - BTN_STEER.release * dt);
   const m = cur * dir > 0 ? Math.abs(cur) : 0;
@@ -238,7 +238,7 @@ export function stepPlayer(p, inp, dt, track, others, ev, raceActive = true) {
   const steer = p.steer;
 
   // ----- Hız -----
-  let target = PHYS.maxSpeed * (p.skill || 1);
+  let target = PHYS.maxSpeed * track.speedK * (p.skill || 1);
   if (p.itemBoostT > 0) target *= PHYS.itemBoostMul;
   else if (p.boostT > 0) target *= PHYS.boostMul;
   else if (p.turboT > 0) target *= PHYS.turboMul;
