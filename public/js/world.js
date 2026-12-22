@@ -957,6 +957,9 @@ export class World {
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)
     this._mapT = performance.now();
+    // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
+    this._ar = null;
+    if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
     setTimeout(() => { try { if (this.mapGroup === g) this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } }, 50);
     this._buildContactAO(g, track, forest, hAt);
     this._buildSnowBanks(g, samples, half, hAt, N);
@@ -2177,14 +2180,14 @@ export class World {
     const pr = this.renderer.getPixelRatio();
     if (A.ema > 19.5) A.bad = (A.bad || 0) + 1; else A.bad = 0;
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
-    if (now > (A.capT || 0) + 60000) A.cap = this.maxPR; // bir dakika sonra üst kademeyi yeniden dene
+    if (now > (A.capT || 0) + 8000) A.cap = this.maxPR; // 8 sn sonra üst kademeyi yeniden dene (yarış ~1 dk)
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
       A.bad = 0;
       A.cap = Math.min(A.cap, pr - 0.01); A.capT = now; // bu kademede takıldı: bir süre buraya çıkma
       this._setPR(Math.max(this.minPR, pr - 0.25));
-      A.ban = now + 15000; A.good = 0;
+      A.ban = now + 4000; A.good = 0;
     } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
-      if (++A.good >= 4) { this._setPR(pr + 0.25); A.good = 0; }
+      if (++A.good >= 2) { this._setPR(pr + 0.25); A.good = 0; }
     } else A.good = 0;
   }
 
