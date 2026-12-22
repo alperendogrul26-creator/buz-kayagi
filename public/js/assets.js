@@ -1,6 +1,7 @@
 // Gerçekçi görseller: Poly Haven'dan (CC0) fotoğraf dokuları, 360° gökyüzü,
 // taranmış kaya modeli ve gerçek ladin modelinden hazırlanmış ağaç görselleri.
 import * as THREE from 'three';
+import { buildFir, firMaterials } from './fir.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareSkierAsset } from './skier.js';
 
@@ -54,12 +55,13 @@ export class Assets {
 
   async _loadAll() {
     const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier] = await Promise.all([
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier.glb')),
+      this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
     ]);
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
@@ -90,6 +92,12 @@ export class Assets {
     this.treeGeos = trees ? [0, 1, 2].map((i) => treeGeometry(i)) : null;
     // görseller ışıklı olarak hazırlandı; sahne ışığına göre hafif ayarlanır
     this.treeMat = trees ? new THREE.MeshBasicMaterial({ map: trees, alphaTest: 0.45, alphaToCoverage: true, color: new THREE.Color(1.08, 1.1, 1.14) }) : null;
+    // gerçek 3D ladinler (yakındaki ağaçlar); uzaktakiler görsel kartlarla kalır
+    if (firBranch && firBark) {
+      firBranch.generateMipmaps = true; firBranch.minFilter = THREE.LinearMipmapLinearFilter;
+      this.fir = firMaterials(firBranch, firBark);
+      this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, gfxQuality() === 'low' ? 0.75 : 1));
+    }
     this.ready = true;
     return this;
   }

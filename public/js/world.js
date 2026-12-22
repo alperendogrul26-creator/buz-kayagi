@@ -380,8 +380,34 @@ export class World {
         g.add(im);
       });
     };
-    place(forest, 1.45);
-    place(obstTrees, 1.0);
+    // rotaya yakın ağaçlar gerçek 3D ladin (dal kartları + gövde), uzaktakiler hafif görsel kart
+    if (A.firGeos) {
+      const near = forest.filter((t) => t.near);
+      place(forest.filter((t) => !t.near), 1.45);
+      const placeFir = (spots, H) => {
+        A.firGeos.forEach((pair, pi) => {
+          const list = spots.filter((_, k) => k % 3 === pi);
+          if (!list.length) return;
+          const fol = new THREE.InstancedMesh(pair.foliage, A.fir.foliage, list.length);
+          const tr = new THREE.InstancedMesh(pair.trunk, A.fir.trunk, list.length);
+          list.forEach((t, k) => {
+            q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
+            const s = t.s * H / 10;
+            sc.set(s, s * (0.92 + (k % 5) * 0.04), s);
+            m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.2, t.z), q, sc);
+            fol.setMatrixAt(k, m4); tr.setMatrixAt(k, m4);
+          });
+          fol.castShadow = true; fol.receiveShadow = true; tr.castShadow = true;
+          g.add(fol); g.add(tr);
+        });
+      };
+      placeFir(near, 10.7 * 1.45);
+      placeFir(obstTrees, 10.7);
+      this._firCount = near.length + obstTrees.length;
+    } else {
+      place(forest, 1.45);
+      place(obstTrees, 1.0);
+    }
     if (rocks.length) {
       // kaya türleri: her biri ayrı renk ve biçim, karla örtülmez (kolay görünsün)
       if (!this.rockKindMats) {
@@ -742,7 +768,7 @@ export class World {
       const lat = side * (half + 5 + Math.pow(r(), 1.6) * 110);
       const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
       if (nearLift(lift, x, z, 9)) continue; // telesiyej hattı ağaçsız
-      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6 });
+      forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 42 });
     }
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     const rocks = track.obstacles.filter((o) => o.rock);
@@ -1886,6 +1912,7 @@ export class World {
       this.rumX = j * (Math.sin(tt * 21.0) * 0.6 + Math.sin(tt * 33.7) * 0.4);
       this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4);
       cp.x += this.rumX; cp.y += this.rumY;
+      if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
         const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
         this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
