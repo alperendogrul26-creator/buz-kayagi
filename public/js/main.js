@@ -123,7 +123,7 @@ $('joinBtn').onclick = async () => {
 $('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
 if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) $('code').value = location.hash.slice(1).toUpperCase();
 
-$('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); if (gfxPending()) location.reload(); };
+$('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); };
 $('shareBtn').onclick = async () => {
   const url = location.origin + location.pathname + '#' + socket.code;
   const text = `Buz Kayağı odama gel! Oda kodu: ${socket.code}\n${url}`;
@@ -403,33 +403,41 @@ const GFX_INFO = {
   high: 'En iyi görüntü. Güçlü telefonlar için.',
 };
 const gfxChoice = () => (settings.gfx in GFX_INFO ? settings.gfx : 'high');
-// grafik ayarı 3D sahne kurulurken okunur: seçim çalışan sahneden farklıysa sayfa yenilenmeli
-const gfxPending = () => gfxChoice() !== world.quality || lowMem() !== world.lowMem;
+let gfxPick = null; // dokunulan ama henüz uygulanmayan seviye
+let gfxDone = false;
 function markSeg(id, val) {
   for (const b of $(id).children) { const on = b.dataset.v === val; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
 }
 function renderSettings() {
-  markSeg('gfxSeg', gfxChoice());
+  const cur = gfxPick || gfxChoice();
+  markSeg('gfxSeg', cur);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
-  $('gfxInfo').textContent = GFX_INFO[gfxChoice()] + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e bas.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
-  const pending = gfxPending();
-  $('gfxApply').classList.toggle('hidden', !pending || joined);
-  $('gfxLater').classList.toggle('hidden', !pending || !joined);
+  $('gfxInfo').textContent = GFX_INFO[cur] + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
+  // çökme sonrası tasarruf açıkken Yüksek'e yeniden dokunmak da bir değişikliktir
+  const pending = !!gfxPick && (gfxPick !== gfxChoice() || (gfxPick === 'high' && crashSafe()));
+  $('gfxApply').classList.toggle('hidden', !pending);
+  $('gfxDone').classList.toggle('hidden', pending || !gfxDone);
   const inRace = settingsReturn === 'hud' && !!race;
   $('abortBtn').classList.toggle('hidden', !inRace || !isHost());
   $('closeSettings').textContent = inRace ? 'Devam' : 'Geri';
 }
-function openSettings() { show('settings'); renderSettings(); }
+function openSettings() { gfxPick = null; gfxDone = false; show('settings'); renderSettings(); }
 $('gfxSeg').onclick = (e) => {
   const v = e.target.dataset.v;
   if (!v) return;
-  settings.gfx = v; saveSettings();
-  if (v === 'high') clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
+  gfxPick = v; gfxDone = false;
   renderSettings();
 };
 $('gfxApply').onclick = () => {
-  settings.name = $('name').value.trim().slice(0, 14); saveSettings();
-  location.reload();
+  const b = $('gfxApply');
+  if (b.disabled || !gfxPick) return;
+  b.disabled = true; b.textContent = 'Uygulanıyor…';
+  setTimeout(() => { // önce yazı görünsün, sonra sahne değişsin
+    settings.gfx = gfxPick; saveSettings();
+    if (gfxPick === 'high') clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
+    gfxPick = null;
+    try { world.setQuality(!!race); gfxDone = true; } finally { b.disabled = false; b.textContent = 'Uygula'; renderSettings(); }
+  }, 60);
 };
 $('soundSeg').onclick = (e) => {
   const v = e.target.dataset.v;
@@ -701,7 +709,7 @@ function leaveSolo() {
   soloMode = null; room = null; myId = null; joined = false;
 }
 $('soloBtn').onclick = () => { show('solo'); renderLevels(); };
-$('soloClose').onclick = () => { if (gfxPending()) location.reload(); else show('menu'); };
+$('soloClose').onclick = () => { show('menu'); };
 $('nextLevel').onclick = () => {
   const i = LEVELS.indexOf(soloMode);
   const nx = LEVELS[i + 1];

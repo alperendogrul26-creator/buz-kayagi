@@ -181,11 +181,7 @@ function snowNormalTex() {
 export class World {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.quality = gfxQuality();
-    this.lowMem = lowMem();
-    const prCap = { low: 1, mid: this.lowMem ? 1.25 : 1.5, high: this.lowMem ? 1.5 : 2 }[this.quality];
-    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, prCap);
-    this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
+    this._readQuality();
     this.renderer.setPixelRatio(this.maxPR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -208,14 +204,11 @@ export class World {
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
     sun.position.set(60, 100, 40);
     sun.castShadow = true;
-    const SM = { low: 1024, mid: 1536, high: 2048 }[this.quality];
-    sun.shadow.mapSize.set(SM, SM);
-    const sc = sun.shadow.camera;
-    const SE = this.quality === 'low' ? 45 : 32; this.shadowTexel = 2 * SE / SM; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.4;
     this.scene.add(sun, sun.target);
     this.sun = sun;
+    this._sizeShadow();
     this.sunDir = new THREE.Vector3(0.45, 0.75, 0.35).normalize();
 
     // gökyüzü kubbesi: tepede koyu mavi, ufukta açık, güneş parıltısı
@@ -258,6 +251,34 @@ export class World {
 
     this.assets = new Assets(this.renderer);
     this.baseSunI = 2.7;
+    this._initComposer();
+
+    this._initParticles();
+    this._initSnowfall();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  _readQuality() {
+    this.quality = gfxQuality();
+    this.lowMem = lowMem();
+    const prCap = { low: 1, mid: this.lowMem ? 1.25 : 1.5, high: this.lowMem ? 1.5 : 2 }[this.quality];
+    this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, prCap);
+    this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
+  }
+
+  _sizeShadow() {
+    const s = this.sun.shadow, sc = s.camera, low = this.quality === 'low';
+    const SM = { low: 1024, mid: 1536, high: 2048 }[this.quality], SE = low ? 45 : 32;
+    s.mapSize.set(SM, SM);
+    if (s.map) { s.map.dispose(); s.map = null; } // yeni boyda yeniden oluşturulur
+    this.shadowTexel = 2 * SE / SM; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
+    sc.updateProjectionMatrix();
+  }
+
+  _initComposer() {
+    if (this.composer) { for (const p of this.composer.passes) p.dispose(); this.composer.dispose(); }
+    this.composer = this.bloom = this.blur = null;
     // son işlem: renk ayarı orta ve yüksekte; parlama (güneş, buz parıltısı) en pahalı geçiş, yalnız yüksekte
     if (this.quality !== 'low' && !location.search.includes('nobloom')) {
       this.composer = new EffectComposer(this.renderer);
@@ -290,11 +311,26 @@ export class World {
           }`);
       this.composer.addPass(out);
     }
+  }
 
-    this._initParticles();
+  // Grafik seviyesini oyun açıkken değiştirir. Yarışta (inRace) çözünürlük, gölge, efekt, gökyüzü ve kar hemen değişir;
+  // haritanın ağaç/kaya sıklığı donma olmasın diye sonraki harita yüklemesinde değişir. Yarış dışında harita da hemen kurulur.
+  setQuality(inRace) {
+    this._readQuality();
+    this._sizeShadow();
+    this._initComposer();
+    this.scene.remove(this.snow); this.snow.geometry.dispose(); this.snow.material.dispose();
     this._initSnowfall();
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
+    this._setPR(this.maxPR);
+    this._ar = null; this._mapT = performance.now(); // gölgelendiriciler yeniden derlenirken takılma sayılmaz
+    const A = this.assets;
+    if (A.firGeos) A.buildFirs();
+    A.dropOldSkies();
+    if (!this.track) return;
+    if (!inRace) { this.loadTrack(this.track); return; }
+    if (this.scene.fog) this.scene.fog.density = this.quality === 'low' ? 0.0011 : 0.00125;
+    const id = SKIES[this.track.map.id], g = this.mapGroup;
+    if (id) A.promise.then(() => A.sky(id)).then((tex) => { if (tex && this.mapGroup === g) this.scene.background = tex; });
   }
 
   // Temas gölgesi (ortam gölgesi): ağaç ve kayaların dibinde yumuşak koyulaşma.
@@ -839,7 +875,11 @@ export class World {
   loadTrack(track) {
     if (this.mapGroup) {
       this.scene.remove(this.mapGroup);
-      this.mapGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.mapGroup.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        // haritaya özel çizilmiş dokular (pano, çit vb.) bellekte birikmesin; ortak olan varsa kullanılınca yeniden yüklenir
+        for (const m of [].concat(o.material || [])) if (m.map && m.map.isCanvasTexture) m.map.dispose();
+      });
     }
     this.track = track;
     const hAt = track.heightAt;

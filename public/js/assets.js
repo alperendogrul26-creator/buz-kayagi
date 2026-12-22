@@ -99,7 +99,7 @@ export class Assets {
       glb('rocks.glb'),
       this._t('skier_shade.jpg', false, false), this._t('skier_nor.jpg', false, false),
     ]);
-    if (skier && (lowMem() || gfxQuality() !== 'high')) {
+    if (skier && lowMem()) {
       // kayakçı dokuları 2048 -> 1024 (telefon ekranında fark edilmez, bellek 4'te 1)
       skier.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) shrinkTex(o.material[k], 1024); });
     }
@@ -167,19 +167,28 @@ export class Assets {
     if (firBranch && firBark) {
       firBranch.generateMipmaps = true; firBranch.minFilter = THREE.LinearMipmapLinearFilter;
       this.fir = firMaterials(firBranch, firBark);
-      this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, gfxQuality() === 'low' ? 0.75 : 1));
+      this.buildFirs();
     }
     this.ready = true;
     return this;
   }
 
+  buildFirs() { this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, gfxQuality() === 'low' ? 0.75 : 1)); }
+
+  // gökyüzü çözünürlüğü değişince eski boydaki fotoğraflar bellekten atılır
+  dropOldSkies() {
+    const tail = this._skyRes();
+    for (const [key, p] of this.skyCache) if (!key.endsWith(tail)) { this.skyCache.delete(key); p.then((t) => t && t.dispose()); }
+  }
+  _skyRes() { return gfxQuality() !== 'high' || lowMem() ? '_2k' : '_4k'; }
+
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
   sky(id) {
-    const q = gfxQuality();
-    const key = id + q + (lowMem() ? 'm' : '');
+    const res2 = this._skyRes();
+    const key = id + res2;
     if (!this.skyCache.has(key)) {
       this.skyCache.set(key, new Promise((res) => {
-        this.tex.load(`${BASE}sky_${id}${q !== 'high' || lowMem() ? '_2k' : ''}.jpg`, (t) => {
+        this.tex.load(`${BASE}sky_${id}${res2 === '_2k' ? '_2k' : ''}.jpg`, (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.mapping = THREE.EquirectangularReflectionMapping;
           res(t);
