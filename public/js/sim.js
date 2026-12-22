@@ -174,11 +174,17 @@ export function useBoost(p, ev) {
 
 // Sol/sağ tuşuyla direksiyon: dir -1 | 0 | 1. Basınca hemen hafif dönüş, basılı tuttukça sertleşir;
 // bırakınca hızla ortalanır. Ters tuşa geçince önceki yön beklenmeden silinir.
-export const BTN_STEER = { first: 0.3, rise: 1.8, release: 10 };
-export function stepButtonSteer(cur, dir, dt) {
-  if (!dir) return Math.sign(cur) * Math.max(0, Math.abs(cur) - BTN_STEER.release * dt);
+// first: ilk dönüş, rise: saniyede artış, max: basılı tutunca en sert dönüş (1 = tam direksiyon)
+export const BTN_STEER = {
+  soft: { first: 0.1, rise: 0.8, max: 0.65, release: 8 },
+  normal: { first: 0.16, rise: 1.1, max: 0.75, release: 9 },
+  sharp: { first: 0.3, rise: 1.8, max: 1, release: 10 },
+};
+export function stepButtonSteer(cur, dir, dt, feel = 'normal') {
+  const B = BTN_STEER[feel] || BTN_STEER.normal;
+  if (!dir) return Math.sign(cur) * Math.max(0, Math.abs(cur) - B.release * dt);
   const m = cur * dir > 0 ? Math.abs(cur) : 0;
-  return dir * Math.min(1, Math.max(BTN_STEER.first, m) + BTN_STEER.rise * dt);
+  return dir * Math.min(B.max, Math.max(B.first, m) + B.rise * dt);
 }
 
 // inp: {steer:-1..1, brake:bool, tap:bool, boost:bool, item:bool}

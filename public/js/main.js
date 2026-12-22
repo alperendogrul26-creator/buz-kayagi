@@ -18,7 +18,7 @@ const ITEM_COLOR = { speed: 0xffc531, ghost: 0x9fe8ff, bullet: 0xff4d4d };
 const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
 
 // ---------------- Ayarlar ----------------
-const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0, autoCenter: true },
+const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0, autoCenter: true, btnFeel: 'normal' },
   JSON.parse(localStorage.getItem('buzkayagi') || '{}'));
 const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
 
@@ -416,7 +416,7 @@ document.body.classList.toggle('btnMode', btnMode());
 // Kısa dokunuş küçük düzeltme, basılı tutmak giderek sertleşen dönüş; bırakınca hızla ortalanır.
 function buttonSteer(dt) {
   const dirs = new Set(steerHeld.values());
-  input.btnSteer = stepButtonSteer(input.btnSteer, dirs.size === 1 ? [...dirs][0] : 0, dt);
+  input.btnSteer = stepButtonSteer(input.btnSteer, dirs.size === 1 ? [...dirs][0] : 0, dt, settings.btnFeel);
   return input.btnSteer;
 }
 
@@ -465,6 +465,7 @@ function renderSettings() {
   markSeg('gfxSeg', cur);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
   markSeg('ctrlSeg', btnMode() ? 'btn' : 'tilt');
+  markSeg('feelSeg', settings.btnFeel);
   $('gfxInfo').textContent = GFX_INFO[cur] + (cur === 'auto' ? ` Şu an: ${GFX_NAME[autoLevel()]}.` : '') + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
   // çökme sonrası tasarruf açıkken Yüksek'e yeniden dokunmak da bir değişikliktir
   const pending = !!gfxPick && (gfxPick !== gfxChoice() || (gfxPick === 'high' && crashSafe()));
@@ -505,6 +506,12 @@ $('ctrlSeg').onclick = (e) => {
   if (!v) return;
   setControl(v);
   if (!btnMode()) requestTilt();
+  renderSettings();
+};
+$('feelSeg').onclick = (e) => {
+  const v = e.target.dataset.v;
+  if (!v) return;
+  settings.btnFeel = v; saveSettings();
   renderSettings();
 };
 $('sens').oninput = () => { settings.sens = Number($('sens').value); $('sensVal').textContent = `(${settings.sens}°)`; saveSettings(); };
