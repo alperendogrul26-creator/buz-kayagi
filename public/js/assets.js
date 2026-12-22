@@ -55,13 +55,14 @@ export class Assets {
 
   async _loadAll() {
     const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark] = await Promise.all([
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier.glb')),
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
+      glb('rocks.glb'),
     ]);
     if (skier) {
       const mh = !!skier.scene.getObjectByName('Skin');
@@ -92,6 +93,32 @@ export class Assets {
     this.treeGeos = trees ? [0, 1, 2].map((i) => treeGeometry(i)) : null;
     // görseller ışıklı olarak hazırlandı; sahne ışığına göre hafif ayarlanır
     this.treeMat = trees ? new THREE.MeshBasicMaterial({ map: trees, alphaTest: 0.45, alphaToCoverage: true, color: new THREE.Color(1.08, 1.1, 1.14) }) : null;
+    // taranmış kayalar (Poly Haven CC0, tools/rock_build.py ile ~1400 üçgene indirildi)
+    if (rockSet) {
+      this.rocks = [];
+      rockSet.scene.updateMatrixWorld(true);
+      rockSet.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+        geo.translate(-c.x, -bb.min.y, -c.z);
+        const k = 2 / Math.max(sz.x, sz.z); geo.scale(k, k, k);
+        geo.computeBoundingBox();
+        // kar örtüsü için köşe başına 'yukarı bakma' değeri (kaya yalnız yatayda döndürülür)
+        const nA = geo.attributes.normal, pA = geo.attributes.position, up = new Float32Array(nA.count);
+        const yMax = geo.boundingBox.max.y;
+        for (let i = 0; i < nA.count; i++) {
+          // yukarı bakan yüzler + kayanın üst kısmı (ayrıştırılmış ağdaki gürültülü normallere karşı yükseklik de sayılır)
+          const hy = pA.getY(i) / yMax;
+          up[i] = Math.max(nA.getY(i), (hy - 0.5) * 2.4 * Math.max(0, nA.getY(i) + 0.4)) + Math.sin(pA.getX(i) * 7.1 + pA.getZ(i) * 5.3) * 0.08;
+        }
+        geo.setAttribute('aUp', new THREE.BufferAttribute(up, 1));
+        const m = o.material;
+        this.rocks.push({ geo, map: m.map, normalMap: m.normalMap, name: o.name });
+      });
+      this.rocks.sort((a, b) => a.name.localeCompare(b.name));
+    }
     // gerçek 3D ladinler (yakındaki ağaçlar); uzaktakiler görsel kartlarla kalır
     if (firBranch && firBark) {
       firBranch.generateMipmaps = true; firBranch.minFilter = THREE.LinearMipmapLinearFilter;
@@ -166,13 +193,41 @@ function addWorldVaryings(sh) {
 }
 
 // kayaların üstüne kar
-export function addSnowCap(mat) {
+export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
   mat.onBeforeCompile = (sh) => {
     addWorldVaryings(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float capX = smoothstep(0.5, 0.78, normalize(vWNrmX).y);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), capX);`);
+    if (useAttr) {
+      sh.vertexShader = '#define SNOW_UP\nattribute float aUp;\nvarying float vUpX;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvUpX = aUp;');
+      sh.fragmentShader = '#define SNOW_UP\nvarying float vUpX;\n' + sh.fragmentShader;
+    }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+        // taranmış kaya dokusunu soğuk dağ granitine çevir (kaynak dokular çöl kayası, kırmızımsı)
+        float lmX = dot(sampledDiffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        sampledDiffuseColor.rgb = mix(vec3(lmX), sampledDiffuseColor.rgb, ${sat.toFixed(2)});
+        diffuseColor *= sampledDiffuseColor;
+      #endif
+      {
+        // kar örtüsü: düz/üst yüzeylerde birikir; kenarı dokunun girintilerine göre düzensiz (gerçek kar gibi)
+        #ifdef SNOW_UP
+          float ny = vUpX;
+        #else
+          float ny = normalize(vWNrmX).y;
+        #endif
+        #ifdef USE_MAP
+          float rough = lmX - 0.35; // dokunun açık/koyu yerleri: kar kenarı düzensiz
+        #else
+          float rough = 0.0;
+        #endif
+        float th = mix(0.95, 0.1, ${amount.toFixed(2)});
+        float capX = smoothstep(th, th + 0.12, ny + rough * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), capX);
+      }`);
   };
+  // aynı kaynak kodlu onBeforeCompile'lar program önbelleğini paylaşmasın (miktar farklı)
+  mat.customProgramCacheKey = () => `snowcap${amount}_${sat}_${useAttr}`;
+  return mat;
 }
 
 // Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı

@@ -1,7 +1,7 @@
 // 3D dünya: pist, çevre, kayakçılar, efektler ve kamera
 import * as THREE from 'three';
 import { vnoise, fbm } from './tracks.js';
-import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality } from './assets.js';
+import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap } from './assets.js';
 import { createRealSkier } from './skier.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion();
@@ -457,21 +457,27 @@ export class World {
     }
     if (rocks.length) {
       // kaya türleri: her biri ayrı renk ve biçim, karla örtülmez (kolay görünsün)
+      const R = A.rocks && A.rocks.length ? A.rocks : null;
       if (!this.rockKindMats) {
+        // taranmış kaya dokusu + türün rengi (oyunda ayırt edilsin) + üstte ince kar örtüsü
+        const mk = (color, src, o = {}, snow = 0.6, sat = 0.15) => addSnowCap(new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap, color, roughness: 0.85, metalness: 0, ...o }), snow, sat, !!R);
         const base = A.rockMat;
-        const mk = (color, o = {}) => new THREE.MeshStandardMaterial({ map: base.map, normalMap: base.normalMap, color, roughness: 0.85, metalness: 0, ...o });
         this.rockKindMats = {
-          boulder: mk(0x8c8f98),
-          spire: mk(0x4b4f5a, { roughness: 0.7 }),
-          slab: mk(0xb07a4f, { roughness: 0.9 }),
-          ice: new THREE.MeshPhysicalMaterial({ color: 0x7fd3ff, roughness: 0.08, metalness: 0, transmission: 0.25, thickness: 1.5, clearcoat: 1, emissive: 0x0b3550, emissiveIntensity: 0.6 }),
+          boulder: R ? R.map((r) => mk(0xb4bccb, r)) : [mk(0x8c8f98, base)],
+          spire: R ? R.map((r) => mk(0x6a7080, r, { roughness: 0.7 }, 0.45)) : [mk(0x4b4f5a, base, { roughness: 0.7 })],
+          slab: R ? R.map((r) => mk(0xd09060, r, { roughness: 0.9 }, 0.35, 1)) : [mk(0xb07a4f, base)],
+          ice: [new THREE.MeshPhysicalMaterial({ color: 0x7fd3ff, roughness: 0.08, metalness: 0, transmission: 0.25, thickness: 1.5, clearcoat: 1, emissive: 0x0b3550, emissiveIntensity: 0.6 })],
         };
       }
       for (const kind of ['boulder', 'spire', 'slab', 'ice']) {
-        const list = rocks.filter((o) => (o.kind || 'boulder') === kind);
+        const all = rocks.filter((o) => (o.kind || 'boulder') === kind);
+        if (!all.length) continue;
+        const mats = this.rockKindMats[kind];
+        for (let vi = 0; vi < mats.length; vi++) {
+        const list = all.filter((_, k) => k % mats.length === vi);
         if (!list.length) continue;
-        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : A.rockGeo;
-        const im = new THREE.InstancedMesh(geo, this.rockKindMats[kind], list.length);
+        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : R ? R[vi].geo : A.rockGeo;
+        const im = new THREE.InstancedMesh(geo, mats[vi], list.length);
         list.forEach((o, k) => {
           q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.1));
           // görünen yükseklik çarpışma yüksekliğiyle (o.h) aynı: üstünden atlayınca değmiş gibi görünmesin
@@ -504,7 +510,26 @@ export class World {
           });
           g.add(arr);
         }
+        }
       }
+    }
+    // dekor: orman içinde yarı gömülü, üstü karla örtülü taranmış kayalar (yalnız görsel, rota dışında)
+    if (A.rocks && A.rocks.length && this.decoRocks) {
+      const R = A.rocks;
+      this.decoMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x9aa2b0, roughness: 0.9, metalness: 0 }), 0.9, 0.1, true));
+      R.forEach((r, vi) => {
+        const list = this.decoRocks.filter((_, k) => k % R.length === vi);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(r.geo, this.decoMats[vi], list.length);
+        list.forEach((o, k) => {
+          q.setFromEuler(new THREE.Euler((k % 3 - 1) * 0.15, o.rot, (k % 2 - 0.5) * 0.2));
+          sc.set(o.s, o.s * (0.6 + (k % 4) * 0.12), o.s);
+          m4.compose(_v.set(o.x, hAt(o.x, o.z) - o.s * 0.3, o.z), q, sc);
+          im.setMatrixAt(k, m4);
+        });
+        im.castShadow = this.quality !== 'low'; im.receiveShadow = true;
+        g.add(im);
+      });
     }
   }
 
@@ -818,6 +843,15 @@ export class World {
       forest.push({ x, z, s: 0.8 + r() * 1.1, rot: r() * 6, near: Math.abs(lat) - half < 42 });
     }
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
+    this.decoRocks = [];
+    for (let k = 0; k < Math.round(N / 9); k++) {
+      const s = samples[Math.floor(r() * N)];
+      const side = r() < 0.5 ? -1 : 1;
+      const lat = side * (half + 7 + Math.pow(r(), 1.4) * 60);
+      const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
+      if (nearLift(lift, x, z, 6)) continue;
+      this.decoRocks.push({ x, z, s: 0.7 + Math.pow(r(), 2) * 2.6, rot: r() * 6 });
+    }
     const rocks = track.obstacles.filter((o) => o.rock);
     const placeNature = () => {
       if (this.mapGroup !== g) return;
