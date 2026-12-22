@@ -314,6 +314,70 @@ export class World {
     g.add(im);
   }
 
+  // Ufukta katman katman sıradağlar: kameraya bağlı (gökyüzü gibi çok uzak), her katman havada biraz daha
+  // mavimsi ve soluk (hava perspektifi). Zirveler karlı, sırtlarda güneş/gölge kabartması.
+  _buildRanges(g, th) {
+    const LAYERS = [
+      { R: 1360, base: -260, h: [220, 520], haze: 0.74, seed: 5.1, sharp: 1.6 },
+      { R: 1300, base: -240, h: [150, 380], haze: 0.58, seed: 11.7, sharp: 1.9 },
+      { R: 1240, base: -230, h: [90, 260], haze: 0.42, seed: 23.3, sharp: 2.2 },
+    ];
+    const SEG = this.quality === 'low' ? 360 : 640, ROWS = 7;
+    const hz = new THREE.Color(th.fog);
+    const grp = new THREE.Group();
+    LAYERS.forEach((L, li) => {
+      const P = [], C = [], I = [], NRM = [];
+      const ridge = (a) => {
+        // çok oktavlı sırt + seyrek sivri zirveler
+        let h = 0, amp = 1, f = 1;
+        for (let o = 0; o < 5; o++) { h += (1 - Math.abs(Math.sin(a * f * 3.1 + L.seed * (o + 1)) * Math.cos(a * f * 1.7 + L.seed))) * amp; amp *= 0.5; f *= 2.3; }
+        h = Math.pow(h / 1.9, L.sharp);
+        return L.h[0] + (L.h[1] - L.h[0]) * Math.min(1, h);
+      };
+      for (let i = 0; i <= SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2;
+        const top = ridge(a);
+        // alt kısımlar sırtın yumuşatılmış hali: zirveler yalnız tepede sivri, etekler geniş (perde gibi dik duvar olmasın)
+        let smooth = 0; for (let q = -4; q <= 4; q++) smooth += ridge(a + q * 0.012); smooth /= 9;
+        const slope = (ridge(a + 0.01) - ridge(a - 0.01)) / (0.02 * L.R); // sırtın yan eğimi: kabartma ışığı için
+        for (let j = 0; j < ROWS; j++) {
+          const v = j / (ROWS - 1);
+          // dağ yüzü: sırttan aşağı düzensiz yarıklar (kar oluğu / kaya kaburgası)
+          const prof = smooth + (top - smooth) * Math.pow(v, 1.5);
+          const y = L.base + v * prof;
+          // kar olukları ve kaya kaburgaları: yalnız renkte, yumuşak (dikey perde çizgisi olmasın)
+          const rib = (Math.sin(a * 140 + Math.sin(a * 23 + L.seed) * 2.5) * 0.6 + Math.sin(a * 61 + L.seed * 2) * 0.4) * (1 - v) * 0.5;
+          const rr = L.R;
+          P.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
+          // renk: kar çizgisi zirve yüksekliğine göre, kaburgalarda kaya
+          const snowLine = 0.55 + Math.sin(a * 23 + L.seed) * 0.08 - (top - L.h[0]) / (L.h[1] - L.h[0]) * 0.18;
+          const isSnow = Math.min(1, Math.max(0, (v - snowLine - rib * 0.3) * 6));
+          const lit = 0.78 + Math.max(-0.3, Math.min(0.3, -slope * 1.2 * v + rib * 0.3));
+          const rock = [0.36, 0.4, 0.48], snw = [0.94, 0.96, 1.0];
+          for (let c = 0; c < 3; c++) {
+            const base = (rock[c] + (snw[c] - rock[c]) * isSnow) * lit;
+            const hzK = L.haze * (0.75 + (1 - v) * 0.25);
+            C.push(base * (1 - hzK) + [hz.r, hz.g, hz.b][c] * hzK);
+          }
+          NRM.push(-Math.cos(a), 0, -Math.sin(a));
+        }
+      }
+      for (let i = 0; i < SEG; i++) for (let j = 0; j < ROWS - 1; j++) {
+        const a0 = i * ROWS + j, b0 = (i + 1) * ROWS + j;
+        I.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      geo.setIndex(I);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
+      m.renderOrder = -10 + li; m.frustumCulled = false;
+      grp.add(m);
+    });
+    g.add(grp);
+    this.ranges = grp;
+  }
+
   // Çit dışında, ratrağın pist kenarına ittiği kar yığınları: dalgalı, kesintili tümsek şerit
   _buildSnowBanks(g, samples, half, hAt, N) {
     const OFF = [0.7, 1.2, 2.0, 3.0, 4.3, 6.2], PRO = [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
@@ -758,6 +822,7 @@ export class World {
     this.skyUni.top.value.set(th.skyTop || 0x2f7fe0);
     this.skyUni.horizon.value.set(th.fog);
     const { samples, N, half } = track;
+    this._buildRanges(g, th);
 
     // ----- karlı arazi -----
     const snowTex = canvasTex(256, 256, (c, w, h) => {
@@ -1761,27 +1826,55 @@ export class World {
     C.geo.attributes.aSize.needsUpdate = true;
   }
 
+  // Havada süzülen ince kar: farklı boyda tanecikler, rüzgârla yana savrulur, kendi etrafında döner gibi
+  // parıldar (güneşe bakan an ışıldar). Kameranın çevresinde 80 m'lik kutuda dolaşır.
   _initSnowfall() {
-    const n = 700;
-    const pos = new Float32Array(n * 3);
+    const n = this.quality === 'low' ? 600 : 1100;
+    const pos = new Float32Array(n * 3), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 80;
       pos[i * 3 + 1] = Math.random() * 30;
       pos[i * 3 + 2] = (Math.random() - 0.5) * 80;
+      seed[i] = Math.random();
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.snow = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.25, map: this.dotTex, color: 0xffffff, transparent: true, depthWrite: false }));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    this.snowUni = { uTime: { value: 0 }, uScale: { value: 400 }, uSun: { value: this.sunDir } };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.snowUni, transparent: true, depthWrite: false,
+      vertexShader: `attribute float aSeed; uniform float uTime; uniform float uScale; uniform vec3 uSun; varying float vA; varying float vTw;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float d = -mv.z;
+          float sz = mix(0.025, 0.09, aSeed * aSeed);                  // çoğu toz kadar ince, birkaçı iri lapa
+          vTw = pow(0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 5.0) + aSeed * 40.0), 8.0); // dönerken güneşi yakalama anı
+          gl_PointSize = clamp(sz * (1.0 + vTw * 1.5) * uScale / max(0.3, d), 1.0, 26.0);
+          vA = smoothstep(0.6, 2.5, d) * (1.0 - smoothstep(26.0, 40.0, d)) * (0.45 + 0.55 * aSeed);
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying float vA; varying float vTw;
+        void main(){ vec2 pc = gl_PointCoord - 0.5; float r = length(pc);
+          float a = smoothstep(0.5, 0.0, r);
+          a = a * a * vA * (0.7 + vTw * 0.8); if (a < 0.01) discard;
+          gl_FragColor = vec4(vec3(1.0) + vTw * 0.3, a);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.snow = new THREE.Points(geo, mat);
     this.snow.frustumCulled = false;
     this.scene.add(this.snow);
   }
 
   _stepSnow(dt) {
-    const p = this.snow.geometry.attributes.position.array;
-    const c = this.camera.position;
-    for (let i = 0; i < p.length; i += 3) {
-      p[i + 1] -= dt * 3;
-      p[i] += Math.sin(this.time + i) * dt * 0.6;
+    const p = this.snow.geometry.attributes.position.array, sd = this.snow.geometry.attributes.aSeed.array;
+    const c = this.camera.position, t = this.time;
+    if (this.snowUni) { this.snowUni.uTime.value = t; if (this.pUni) this.snowUni.uScale.value = this.pUni.uScale.value; }
+    // rüzgâr: yavaş değişen esinti, tanecikler süzülerek iner (kar yağışı değil, havada asılı ince kar)
+    const wx = Math.sin(t * 0.13) * 1.6 + 0.8, wz = Math.cos(t * 0.09) * 1.1;
+    for (let i = 0, k = 0; i < p.length; i += 3, k++) {
+      const s = sd[k];
+      p[i + 1] -= dt * (0.5 + s * 1.3);
+      p[i] += (wx + Math.sin(t * (0.7 + s) + k) * 0.9) * dt;
+      p[i + 2] += (wz + Math.cos(t * (0.6 + s) + k * 1.3) * 0.9) * dt;
       const dx = p[i] - c.x, dz = p[i + 2] - c.z, dy = p[i + 1] - c.y;
       if (dx > 40) p[i] -= 80; else if (dx < -40) p[i] += 80;
       if (dz > 40) p[i + 2] -= 80; else if (dz < -40) p[i + 2] += 80;
@@ -1994,6 +2087,7 @@ export class World {
       this.rumX = j * (Math.sin(tt * 21.0) * 0.6 + Math.sin(tt * 33.7) * 0.4);
       this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4);
       cp.x += this.rumX; cp.y += this.rumY;
+      if (this.ranges) this.ranges.position.set(cp.x, cp.y, cp.z);
       if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
         const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
