@@ -1,7 +1,7 @@
 // Tek oyunculu bölümler: her birinin haritası, rakipleri ve görevi var.
 // Görev türleri: race (ilk N'de bitir), tricks (N hareket), hits (N isabet), coins (N altın),
 // time (süre altında bitir), clean (kazasız bitir), turbo (N drift turbosu), trickGold (taklalardan N altın)
-import { registerVariant } from './tracks.js';
+import { MAPS, bendRoute, registerVariant } from './tracks.js';
 
 const L = (id, chap, name, base, over, bots, mission, reward) => ({ id, chap, name, base, over, bots, mission, reward });
 
@@ -9,12 +9,12 @@ export const LEVELS = [
   // 1. Bölüm: Kartalkaya — tanışma
   L('k1', 'Kartalkaya', 'İlk İniş', 'kartal', {}, 3, { type: 'race', n: 3 }, 60),
   L('k2', 'Kartalkaya', 'Altın Avcısı', 'kartal', { coinGap: 35 }, 2, { type: 'coins', n: 60 }, 80),
-  L('k3', 'Kartalkaya', 'İlk Taklalar', 'kartal', { ramps: 4.5, bigRamps: 0.5 }, 2, { type: 'tricks', n: 5 }, 90),
+  L('k3', 'Kartalkaya', 'İlk Taklalar', 'kartal', { ramps: 7.5, bigRamps: 0.5 }, 2, { type: 'tricks', n: 5 }, 90),
   L('k4', 'Kartalkaya', 'Kartal Kupası', 'kartal', {}, 5, { type: 'race', n: 1 }, 120),
   // 2. Bölüm: Kar Parkı — serbest stil
-  L('p1', 'Kar Parkı', 'Park Isınması', 'park', {}, 2, { type: 'tricks', n: 8 }, 110),
-  L('p2', 'Kar Parkı', '15 Takla', 'park', { ramps: 7, bigRamps: 0.8 }, 3, { type: 'tricks', n: 15 }, 180),
-  L('p3', 'Kar Parkı', 'Büyük Hava', 'park', { ramps: 6, bigRamps: 1 }, 2, { type: 'trickGold', n: 250 }, 200),
+  L('p1', 'Kar Parkı', 'Park Isınması', 'park', { ramps: 7.5 }, 2, { type: 'tricks', n: 8 }, 110),
+  L('p2', 'Kar Parkı', '15 Takla', 'park', { ramps: 10, bigRamps: 0.8 }, 3, { type: 'tricks', n: 15 }, 180),
+  L('p3', 'Kar Parkı', 'Büyük Hava', 'park', { ramps: 9, bigRamps: 1 }, 2, { type: 'trickGold', n: 120 }, 200),
   L('p4', 'Kar Parkı', 'Altın Yağmuru', 'park', { coinGap: 28 }, 3, { type: 'coins', n: 140 }, 170),
   // 3. Bölüm: Sarıkamış — atış
   L('s1', 'Sarıkamış', 'Nişancı', 'orman', { items: ['bullet'], boxGap: 45 }, 5, { type: 'hits', n: 5 }, 140),
@@ -29,19 +29,33 @@ export const LEVELS = [
   L('c2', 'Gün Batımı Kanyonu', 'Yassı Kayalar', 'kanyon', { rockShare: 0.85 }, 2, { type: 'clean' }, 230),
   L('c3', 'Gün Batımı Kanyonu', 'Kanyon Nişancısı', 'kanyon', { items: ['bullet', 'speed'], boxGap: 40 }, 6, { type: 'hits', n: 6 }, 240),
   // 6. Bölüm: Uludağ
-  L('u1', 'Uludağ', 'Uludağ Taklaları', 'yilan', { ramps: 4, bigRamps: 0.7 }, 3, { type: 'tricks', n: 10 }, 220),
-  L('u2', 'Uludağ', 'Hız Rekoru', 'yilan', {}, 0, { type: 'time', n: 50 }, 250),
+  L('u1', 'Uludağ', 'Uludağ Taklaları', 'yilan', { ramps: 9, bigRamps: 0.7 }, 3, { type: 'tricks', n: 10 }, 220),
+  L('u2', 'Uludağ', 'Hız Rekoru', 'yilan', {}, 0, { type: 'time', n: 48 }, 250),
   L('u3', 'Uludağ', 'Uludağ Kupası', 'yilan', {}, 7, { type: 'race', n: 1 }, 280),
   // 7. Bölüm: Tipi Vadisi
   L('t1', 'Tipi Vadisi', 'Tipide Altın', 'firtina', { coinGap: 30 }, 4, { type: 'coins', n: 120 }, 260),
-  L('t2', 'Tipi Vadisi', 'Vadi Akrobatı', 'firtina', { ramps: 5, bigRamps: 0.9 }, 4, { type: 'trickGold', n: 350 }, 300),
+  L('t2', 'Tipi Vadisi', 'Vadi Akrobatı', 'firtina', { ramps: 6.5, bigRamps: 0.9 }, 4, { type: 'trickGold', n: 230 }, 300),
   // 8. Bölüm: Erciyes — final
   L('e1', 'Erciyes', 'Uzun Yol', 'buzul', {}, 5, { type: 'race', n: 3 }, 300),
   L('e2', 'Erciyes', 'Usta Turbo', 'buzul', {}, 4, { type: 'turbo', n: 8 }, 320),
   L('e3', 'Erciyes', 'Büyük Final', 'buzul', { ramps: 2.5 }, 7, { type: 'race', n: 1 }, 500),
 ];
 
-export function levelMapId(lv) { return registerVariant('lv_' + lv.id, lv.base, lv.over); }
+// Kademeli zorluk: ilk bölüm yavaş, az engelli ve yumuşak virajlı; her bölümde biraz artar.
+// speed: hız çarpanı, obst: engel çarpanı, bend: viraj sertliği, bot: rakiplerin gücü (1 = oyuncuyla aynı)
+export function levelDifficulty(lv) {
+  const t = LEVELS.indexOf(lv) / (LEVELS.length - 1);
+  const mix = (a, b) => a + (b - a) * t;
+  return { stars: Math.min(5, 1 + Math.floor(t * 5)), speed: mix(0.8, 1.15), obst: mix(0.45, 1.5), bend: mix(0.8, 1.1), bot: mix(0.78, 0.96) };
+}
+export const STAR_NAME = ['', 'Kolay', 'Orta', 'Zor', 'Usta', 'Efsane'];
+
+export function levelMapId(lv) {
+  const base = MAPS.find((m) => m.id === lv.base), df = levelDifficulty(lv);
+  return registerVariant('lv_' + lv.id, lv.base, {
+    ...lv.over, speedK: df.speed, obstacles: (lv.over.obstacles ?? base.obstacles) * df.obst, pts: bendRoute(base.pts, df.bend),
+  });
+}
 
 export function missionText(m) {
   switch (m.type) {

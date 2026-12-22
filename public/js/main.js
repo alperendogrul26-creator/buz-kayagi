@@ -8,7 +8,7 @@ import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
-import { LEVELS, levelMapId, missionText, missionProgress, evalMission } from './levels.js';
+import { LEVELS, levelMapId, levelDifficulty, STAR_NAME, missionText, missionProgress, evalMission } from './levels.js';
 import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -571,7 +571,7 @@ function startRace(r) {
   for (const ro of r.roster) {
     const local = ro.id === myId || (ro.bot && ro.owner === myId);
     const st = createPlayer(ro.id, track, ro.grid);
-    if (ro.bot) st.skill = 0.9 + Math.random() * 0.08;
+    if (ro.bot) st.skill = (soloMode ? levelDifficulty(soloMode).bot : 0.9) + Math.random() * (soloMode ? 0.04 : 0.08);
     const e = { ro, local, bot: ro.bot ? {} : null, st, view: null, net: null };
     race.entries.set(ro.id, e);
     world.addSkier(ro.id, ro.color, ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
@@ -751,9 +751,10 @@ function renderLevels() {
   LEVELS.forEach((lv, i) => {
     const done = profile.levels[lv.id] && profile.levels[lv.id].done;
     const open = levelUnlocked(i);
+    const df = levelDifficulty(lv);
     const b = document.createElement('button');
     b.className = 'lvl' + (done ? ' done' : '') + (open ? '' : ' locked');
-    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div>`;
+    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div><div class="diff d${df.stars}"><i>${'●'.repeat(df.stars)}<s>${'●'.repeat(5 - df.stars)}</s></i> ${STAR_NAME[df.stars]} · hız %${Math.round(df.speed * 100)}</div>`;
     b.onclick = () => { if (open) startSolo(lv); else flashMsg('Önce önceki bölümü tamamla'); };
     box.appendChild(b);
   });

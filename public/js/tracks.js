@@ -148,6 +148,24 @@ const pick = (list, id) => list.find((x) => x.id === id) || list.find((x) => x.i
 export function tuneMap(map, speed, obst) {
   return { ...map, speedK: (map.speedK || 1) * pick(SPEEDS, speed).k, obstacles: map.obstacles * pick(OBSTACLES, obst).k };
 }
+// Rotanın virajlarını sertleştirir (k > 1) ya da yumuşatır (k < 1): uzunluk aynı kalır,
+// her parçanın yönü rotanın ortalama yönüne göre k oranında açılır.
+export function bendRoute(pts, k) {
+  const segs = [];
+  let a = 0, sum = 0, total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i][0] - pts[i - 1][0], dz = pts[i][1] - pts[i - 1][1], len = Math.hypot(dx, dz);
+    let da = Math.atan2(dx, dz) - a;
+    da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2; // yön sürekli kalsın
+    a += da;
+    segs.push([a, len]); sum += a * len; total += len;
+  }
+  const mean = sum / total;
+  let [x, z] = pts[0];
+  const out = [[x, z]];
+  for (const [h, len] of segs) { const b = mean + (h - mean) * k; x += Math.sin(b) * len; z += Math.cos(b) * len; out.push([x, z]); }
+  return out;
+}
 export function getMap(id) { return VARIANTS.get(id) || MAPS.find((m) => m.id === id) || MAPS[0]; }
 function hashStr(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }
 function seedC(map, k) { return map.seed ? (hashStr(map.seed + k) % 997) + 1 : map.id.charCodeAt(k); }

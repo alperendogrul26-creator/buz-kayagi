@@ -223,3 +223,9 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
 .seg button:disabled { cursor: default; opacity: .55; }
 .seg button.on:disabled { opacity: 1; }
 #raceSetNote { margin: 2px 0 10px; }
+
+/* bölüm zorluğu */
+.lvl .diff { font-size: 12px; margin-top: 3px; font-weight: 700; }
+.lvl .diff i { font-style: normal; letter-spacing: 1px; }
+.lvl .diff s { text-decoration: none; opacity: .25; color: #fff; }
+.d1 { color: #7dffb5; } .d2 { color: #a5e86a; } .d3 { color: #ffd24a; } .d4 { color: #ff9f45; } .d5 { color: #ff7575; }
