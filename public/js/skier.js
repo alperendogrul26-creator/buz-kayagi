@@ -374,7 +374,7 @@ export function createRealSkier(asset, color, look = null) {
     const k = body.matrixWorld.getMaxScaleOnAxis();
     body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0).applyMatrix4(body.matrixWorld.clone().invert()), 1.9 / k);
     body.frustumCulled = true;
-    useLod(body, addLodIndex(body.geometry, 72), 60);
+    useLod(body, addLodIndex(body.geometry, [120, 72]), [18, 36], 1);
   }
 
 

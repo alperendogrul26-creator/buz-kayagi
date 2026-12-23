@@ -1,10 +1,11 @@
-// Akıcılık: görüntüyü değiştirmeden yapılan hızlandırmalar.
+// Akıcılık: görüntüyü değiştirmeden yükü azaltan parçalar.
 // 1) optimizeMap: haritanın ekranda görünmeyen parçaları ekran kartına hiç gönderilmez.
 // 2) warmUp: gölgelendirici, doku ve tamponlar perde kapalıyken hazırlanır; yarışta ilk kez görünen şey takılma yapmaz.
 // 3) Post: son işlem tek ekran geçişinde birleşir (aynı hesap, daha az bellek trafiği).
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const _v = new THREE.Vector3();
 
@@ -36,30 +37,48 @@ export function splitMesh(mesh, key) {
   mesh.parent.remove(mesh);
 }
 
+// Küre, güneşin gölge kutusuna değebilir mi? (kutunun eksenine uzaklık; kutudan biraz geniş tutulur, hiçbir gölge eksilmez)
+function sunNear(sun, s) {
+  const t = sun.target.position, a = sun.position, dx = a.x - t.x, dy = a.y - t.y, dz = a.z - t.z, L = Math.hypot(dx, dy, dz) || 1;
+  const x = s.center.x - t.x, y = s.center.y - t.y, z = s.center.z - t.z, k = (x * dx + y * dy + z * dz) / L;
+  return Math.sqrt(Math.max(0, x * x + y * y + z * z - k * k)) < sun.shadow.camera.right * 1.415 + s.radius;
+}
+
 // Aynı ağ ve malzemeyi kullanan çok kopyalı parçaları tek çizimde toplar; yalnız görüş içindeki öbekler tampona yazılır.
 class CullBatch {
   constructor(g, parts) {
     const p0 = parts[0], cap = parts.reduce((n, p) => n + p.count, 0), color = !!p0.instanceColor;
-    this.cells = parts.map((src) => ({ src, on: false, sphere: (src.computeBoundingSphere(), src.boundingSphere) }));
+    this.cells = parts.map((src) => ({ src, on: 0, sphere: (src.computeBoundingSphere(), src.boundingSphere) }));
     const m = this.mesh = new THREE.InstancedMesh(p0.geometry, p0.material, cap);
     if (color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.receiveShadow = p0.receiveShadow; m.name = p0.name; m.frustumCulled = false; m.count = 0; m.visible = false;
+    // gölge atanlar: tamponun başında gölge kutusuna girenler durur, gölge geçişi yalnız onları çizer
+    this.n = this.nS = 0;
+    if (m.castShadow = p0.castShadow) {
+      m.customDepthMaterial = p0.customDepthMaterial;
+      m.onBeforeShadow = () => { m.count = this.nS; };
+      m.onBeforeRender = () => { m.count = this.n; };
+    }
     for (const p of parts) g.remove(p);
     g.add(m);
   }
-  update(fr) {
+  update(fr, sun) {
     let changed = false;
-    for (const c of this.cells) { const on = c.src.visible && fr.intersectsSphere(c.sphere); if (on !== c.on) { c.on = on; changed = true; } }
+    const cast = this.mesh.castShadow;
+    for (const c of this.cells) { const on = !c.src.visible ? 0 : cast && sunNear(sun, c.sphere) ? 2 : fr.intersectsSphere(c.sphere) ? 1 : 0; if (on !== c.on) { c.on = on; changed = true; } }
     if (!changed) return;
     const m = this.mesh, M = m.instanceMatrix, C = m.instanceColor;
     let n = 0;
-    for (const c of this.cells) if (c.on) {
-      M.array.set(c.src.instanceMatrix.array, n * 16);
-      if (C) C.array.set(c.src.instanceColor.array, n * 3);
-      n += c.src.count;
+    for (const k of [2, 1]) {
+      for (const c of this.cells) if (c.on === k) {
+        M.array.set(c.src.instanceMatrix.array, n * 16);
+        if (C) C.array.set(c.src.instanceColor.array, n * 3);
+        n += c.src.count;
+      }
+      if (k === 2) this.nS = n;
     }
-    m.count = n; m.visible = n > 0;
+    m.count = this.n = n; m.visible = n > 0;
     for (const [a, k] of [[M, 16], [C, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
   }
 }
@@ -100,6 +119,92 @@ function eachInstance(im) {
   });
 }
 
+// Aynı malzemeli, yerinden oynamayan yapı parçaları (direk, ev, tribün) bölge bölge tek ağda birleşir: daha az çizim çağrısı
+function mergeStatic(g) {
+  const groups = new Map();
+  for (const m of g.children) {
+    if (!m.isMesh || m.isInstancedMesh || !BIRLES.has(m.name) || Array.isArray(m.material) || m.material.transparent || m.children.length || !m.visible) continue;
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    m.updateMatrix(); const c = _v.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrix);
+    const k = [m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, !!m.geometry.index, Object.keys(m.geometry.attributes).sort(), Math.floor(c.x / 300), Math.floor(c.z / 300)].join();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  for (const l of groups.values()) {
+    if (l.length < 2) continue;
+    const geos = l.map((m) => m.geometry.clone().applyMatrix4(m.matrix)), geo = mergeGeometries(geos);
+    if (!geo) continue;
+    const o = new THREE.Mesh(geo, l[0].material);
+    o.name = l[0].name; o.castShadow = l[0].castShadow; o.receiveShadow = l[0].receiveShadow; o.renderOrder = l[0].renderOrder;
+    o.matrixAutoUpdate = false;
+    for (const m of l) { g.remove(m); m.geometry.dispose(); }
+    g.add(o);
+  }
+}
+
+// ---------------- kayakçı takımları ----------------
+// Kayak, bağlama ve batonlar her kayakçıda aynı biçimdedir: hepsi tek çok kopyalı çizimde toplanır, renk kopyaya yazılır.
+// Hayalet olan ya da gizlenen kayakçının parçaları kendi ağıyla çizilmeye devam eder.
+const matKey = (m) => {
+  const out = [m.type];
+  for (const k of Object.keys(m).sort()) {
+    const v = m[k];
+    if (k === 'uuid' || k === 'color' || k === 'name' || k === 'version' || k === 'userData' || k[0] === '_') continue;
+    out.push(k + ':' + (v && v.isTexture ? v.uuid : v && typeof v === 'object' ? JSON.stringify(v) : v));
+  }
+  return out.join('|');
+};
+const geoKey = (g) => { // içerik özeti: her kayakçı kendi kopyasını kursa da aynı biçim aynı kümeye düşer
+  if (g.userData.ozet) return g.userData.ozet;
+  let h = 2166136261;
+  const F = new Float32Array(1), U = new Uint32Array(F.buffer), add = (a) => { for (let i = 0; i < a.length; i++) { F[0] = a[i]; h = Math.imul(h ^ U[0], 16777619); } };
+  for (const n of Object.keys(g.attributes).sort()) { add(g.attributes[n].array); h = Math.imul(h ^ n.length, 16777619); }
+  if (g.index) add(g.index.array);
+  return (g.userData.ozet = g.attributes.position.count + '_' + h);
+};
+export class GearBatch {
+  constructor(scene, skiers) {
+    this.scene = scene; this.sets = []; this.src = [];
+    const groups = new Map();
+    for (const sk of skiers.values()) sk.root.traverse((o) => {
+      const m = o.material;
+      if (!o.isMesh || o.isSkinnedMesh || !shown(o, sk.root) || Array.isArray(m) || m.transparent || Object.hasOwn(m, 'onBeforeCompile') || Object.hasOwn(o, 'onBeforeRender') || o.children.length) return;
+      o.updateWorldMatrix(true, false);
+      if (o.matrixWorld.determinant() < 0) return;
+      const k = [geoKey(o.geometry), matKey(m), o.castShadow, o.receiveShadow, o.renderOrder].join('#');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({ o, sk });
+    });
+    for (const l of groups.values()) {
+      if (l.length < 2) continue;
+      const a = l[0].o, mat = a.material.clone(); mat.color.set(0xffffff);
+      const im = new THREE.InstancedMesh(a.geometry.clone(), mat, l.length);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = 'takim';
+      im.castShadow = a.castShadow; im.receiveShadow = a.receiveShadow; im.renderOrder = a.renderOrder; im.frustumCulled = false; im.matrixAutoUpdate = false;
+      l.forEach((e, i) => im.setColorAt(i, e.o.material.color));
+      this.sets.push({ im, l }); scene.add(im);
+      classifyMaterials(im, false);
+    }
+  }
+  // sahnenin dünya konumları güncellendikten sonra çağrılır
+  update() {
+    for (const { im, l } of this.sets) {
+      let n = 0;
+      for (const { o, sk } of l) {
+        const on = !sk.ghost && !o.material.transparent && shown(o, sk.root);
+        o.layers.mask = on ? 0 : 1;
+        if (!on) continue;
+        im.instanceMatrix.array.set(o.matrixWorld.elements, n * 16);
+        o.material.color.toArray(im.instanceColor.array, n * 3); n++;
+      }
+      im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+    }
+  }
+  release() { for (const { l } of this.sets) for (const { o } of l) o.layers.mask = 1; }
+  dispose() { this.release(); for (const { im } of this.sets) { this.scene.remove(im); im.geometry.dispose(); im.material.dispose(); im.dispose(); } this.sets = []; }
+}
+function shown(o, root) { for (let q = o; q; q = q.parent) { if (!q.visible) return false; if (q === root) return true; } return true; }
+
 // Harita kurulup gökyüzü ve gölge pişirmesi bittikten sonra bir kez çağrılır.
 export function optimizeMap(g) {
   const one = (name) => g.getObjectsByProperty('name', name).filter((m) => m.isMesh && m.geometry.index);
@@ -108,10 +213,11 @@ export function optimizeMap(g) {
   for (const m of one('siradag')) splitMesh(m, (x, y, z) => Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 3)));
   // yerinden hiç oynamayan ağların konumu her karede yeniden hesaplanmasın
   for (const m of g.children) if (m.isInstancedMesh || SABIT.has(m.name)) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+  mergeStatic(g);
   const groups = new Map();
   for (const m of [...g.children]) {
-    if (!m.isInstancedMesh || m.castShadow || !BATCH.has(m.name) || m.material.transparent) continue;
-    const k = m.geometry.uuid + m.material.uuid + m.receiveShadow + !!m.instanceColor;
+    if (!m.isInstancedMesh || !BATCH.has(m.name) || m.material.transparent) continue;
+    const k = m.geometry.uuid + m.material.uuid + m.receiveShadow + m.castShadow + !!m.instanceColor;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
@@ -123,7 +229,8 @@ export function optimizeMap(g) {
   return out;
 }
 const SABIT = new Set(['arazi', 'karYigini', 'cit', 'dagEvi', 'liftDirek', 'panoCerceve', 'reklamPano', 'tribun', 'istasyon', 'boya']);
-const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'tasUcu', 'ortaDag']);
+const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari']);
+const BIRLES = new Set(['liftDirek', 'dagEvi', 'istasyon', 'tribun', 'panoCerceve']);
 
 // ---------------- malzeme sınıfları ----------------
 // three.js bir malzemeyi hem çok kopyalı hem tek ağda görünce programını her karede yeniden arar.
@@ -157,6 +264,7 @@ export function warmUp(world) {
     undo.push(() => { o.visible = v; o.frustumCulled = f; });
     o.visible = true; o.frustumCulled = false;
   });
+  scene.updateMatrixWorld();
   show(mapGroup);
   for (const o of world.warmExtras()) show(o);
   for (const sk of world.skiers.values()) sk.root.traverse((o) => { if (o.frustumCulled) { undo.push(() => { o.frustumCulled = true; }); o.frustumCulled = false; } });
@@ -230,14 +338,19 @@ export class Post {
       fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tBloom; uniform float strength, uVig, uSat; uniform vec2 center; varying vec2 vUv;
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
-        vec3 src(vec2 u){ vec3 c = texture2D(tDiffuse, u).rgb;
+        vec3 glow(vec2 u){
           #ifdef BLOOM
-            vec4 b = texture2D(tBloom, u); c += b.rgb * b.a;
+            vec4 b = texture2D(tBloom, u); return b.rgb * b.a;
+          #else
+            return vec3(0.0);
           #endif
-          return c; }
+        }
         void main(){
-          vec2 dB = vUv - center; float k = strength * smoothstep(0.12, 0.6, length(dB)); vec3 c = src(vUv);
-          if (k > 0.0) { for (int i = 1; i < 8; i++) c += src(vUv - dB * k * float(i) / 8.0); c /= 8.0; } // hız bulanıklığı
+          vec2 dB = vUv - center; float k = strength * smoothstep(0.12, 0.6, length(dB)); vec3 c = texture2D(tDiffuse, vUv).rgb;
+          if (k > 0.0) { // hız bulanıklığı; parlama zaten yumuşak olduğundan 8 yerine 2 okuma aynı sonucu verir
+            for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - dB * k * float(i) / 8.0).rgb;
+            c = c / 8.0 + 0.5 * (glow(vUv - dB * k * 0.1875) + glow(vUv - dB * k * 0.6875));
+          } else c += glow(vUv);
           c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.0)).rgb;
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(l), c, uSat);
@@ -271,27 +384,38 @@ export class Post {
 }
 
 // ---------------- uzaktaki ağın sade hâli ----------------
-// Birbirine ekranda bir pikselden yakın köşeler birleşir. Sade üçgen listesi aynı tamponun sonuna eklenir;
-// hangisinin çizileceği çizim anında seçilir. Dönüş: { full: [baş, adet], lod: [baş, adet] }
-export function addLodIndex(geo, div) {
+// Birbirine ekranda bir pikselden yakın köşeler birleşir. Sade üçgen listeleri aynı tamponun sonuna eklenir;
+// hangisinin çizileceği çizim anında seçilir. divs: boyun kaça bölüneceği. Dönüş: her kademe için [baş, adet], ilki tam hâli
+export function addLodIndex(geo, divs) {
   if (geo.userData.lod) return geo.userData.lod;
-  const P = geo.attributes.position, U = geo.attributes.uv, I = geo.index.array;
+  const P = geo.attributes.position, U = geo.attributes.uv, I = geo.index.array, lists = [I], out = [[0, I.length]];
   geo.computeBoundingBox();
-  const s = geo.boundingBox.getSize(new THREE.Vector3()), cell = Math.max(s.x, s.y, s.z) / div, rep = new Map(), map = new Uint32Array(P.count);
-  for (let i = 0; i < P.count; i++) {
-    const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v / cell)).join() + (U ? ',' + Math.floor(U.getX(i) * 24) + ',' + Math.floor(U.getY(i) * 24) : '');
-    if (!rep.has(k)) rep.set(k, i);
-    map[i] = rep.get(k);
+  const s = geo.boundingBox.getSize(new THREE.Vector3());
+  let end = I.length;
+  for (const div of divs) {
+    const cell = Math.max(s.x, s.y, s.z) / div, rep = new Map(), map = new Uint32Array(P.count);
+    for (let i = 0; i < P.count; i++) {
+      const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v / cell)).join() + (U ? ',' + Math.floor(U.getX(i) * 24) + ',' + Math.floor(U.getY(i) * 24) : '');
+      if (!rep.has(k)) rep.set(k, i);
+      map[i] = rep.get(k);
+    }
+    const L = [];
+    for (let t = 0; t < I.length; t += 3) { const a = map[I[t]], b = map[I[t + 1]], c = map[I[t + 2]]; if (a !== b && b !== c && a !== c) L.push(a, b, c); }
+    lists.push(L); out.push([end, L.length]); end += L.length;
   }
-  const L = [];
-  for (let t = 0; t < I.length; t += 3) { const a = map[I[t]], b = map[I[t + 1]], c = map[I[t + 2]]; if (a !== b && b !== c && a !== c) L.push(a, b, c); }
-  const all = new (P.count > 65535 ? Uint32Array : Uint16Array)(I.length + L.length); all.set(I); all.set(L, I.length);
+  const all = new (P.count > 65535 ? Uint32Array : Uint16Array)(end);
+  lists.forEach((l, k) => all.set(l, out[k][0]));
   geo.setIndex(new THREE.BufferAttribute(all, 1)); geo.setDrawRange(0, I.length);
-  return (geo.userData.lod = { full: [0, I.length], lod: [I.length, L.length] });
+  return (geo.userData.lod = out);
 }
-// Kameradan `far` metreden uzaktaki ağ (ve gölgesi) sade hâliyle çizilir
-export function useLod(mesh, L, far) {
-  const pick = (cam, geo) => { const m = mesh.matrixWorld.elements, c = cam.matrixWorld.elements, d = (m[12] - c[12]) ** 2 + (m[13] - c[13]) ** 2 + (m[14] - c[14]) ** 2; geo.setDrawRange(...(d > far * far ? L.lod : L.full)); };
-  mesh.onBeforeRender = (r, s, cam, geo) => pick(cam, geo);
-  mesh.onBeforeShadow = (r, o, cam, sc, geo) => pick(cam, geo);
+// Kameradan far[k] metreden uzaktaki ağ k+1. sade hâliyle çizilir. Gölge, gölge haritasının bir noktasından ince olan
+// `shadow` kademesinden daha ayrıntılı çizilmez.
+export function useLod(mesh, L, far, shadow = 0) {
+  const pick = (cam, geo, min) => {
+    const m = mesh.matrixWorld.elements, c = cam.matrixWorld.elements, d = Math.hypot(m[12] - c[12], m[13] - c[13], m[14] - c[14]);
+    let k = 0; while (k < far.length && d > far[k]) k++;
+    geo.setDrawRange(...L[Math.max(k, min)]);
+  };
+  mesh.onBeforeRender = (r, s, cam, geo) => pick(cam, geo, 0);
+  mesh.onBeforeShadow = (r, o, cam, sc, geo) => pick(cam, geo, shadow);
 }

@@ -13,7 +13,7 @@ import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, optimizeMap, classifyMaterials, warmUp } from './perf.js';
+import { Post, RangeBatch, GearBatch, optimizeMap, classifyMaterials, warmUp } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function canvasTex(w, h, draw, repeat = true) {
@@ -184,6 +184,7 @@ export class World {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
+    this.scene.matrixWorldAutoUpdate = false; // render() çizimden önce bir kez kendisi günceller
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.3, 1400);
     this.skiers = new Map();
     this.boxMeshes = [];
@@ -1081,6 +1082,7 @@ export class World {
     if (this._warmed !== g) {
       this._warmed = g;
       classifyMaterials(g);
+      this._dropGear(); this.gear = new GearBatch(this.scene, this.skiers);
       try { warmUp(this); } catch (e) { console.warn('hazırlık', e); }
       this._mapT = Math.max(this._mapT, performance.now() + 2000);
     }
@@ -1841,9 +1843,11 @@ export class World {
     this.addSkier('__preview', color, '', true, look);
   }
 
+  _dropGear() { if (this.gear) { this.gear.dispose(); this.gear = null; } }
   removeSkier(id) {
     const sk = this.skiers.get(id);
     if (!sk) return;
+    this._dropGear();
     this.scene.remove(sk.root);
     this.scene.remove(sk.trail);
     sk.trail.geometry.dispose();
@@ -2673,9 +2677,11 @@ export class World {
     if (this.rays && this.track) this.rays.step(dt, this.camera, this.track.visualH || this.track.heightAt, this.roofed);
     this._stepFx(dt);
     if (this.coinT) this.coinT.value = this.time;
+    this.scene.updateMatrixWorld();
+    if (this.gear) this.gear.update();
     this.camera.updateMatrixWorld();
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-    if (this.batches) for (const b of this.batches) b.update(_fr);
+    if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);
     if (this.coinMesh) this.coins.update(_fr);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
@@ -2691,7 +2697,7 @@ export class World {
     if (now - A.t0 < 1500) return;
     A.t0 = now;
     const pr = this.renderer.getPixelRatio();
-    if (A.ema > 19.5) A.bad = (A.bad || 0) + 1; else A.bad = 0;
+    if (A.ema > 19.5) A.bad = (A.bad || 0) + (A.ema > 23 || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
     // otomatik grafik için yarış ölçümü; 30 kare/sn sabit ise telefon düşük güç modundadır, grafikle ilgisi yok
     if (A.ema < 32.3 || A.ema > 34.5) {
@@ -2704,7 +2710,7 @@ export class World {
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
       A.bad = 0;
       A.cap = Math.min(A.cap, pr - 0.01); A.capT = now; // bu kademede takıldı: bir süre buraya çıkma
-      A.wait = A.up && now - A.up < 6000 ? Math.min(32000, (A.wait || 8000) * 2) : A.wait || 8000; // çıkar çıkmaz takıldıysa daha seyrek dene: her değişim küçük bir takılmadır
+      A.wait = A.up && now - A.up < 6000 ? Math.min(64000, (A.wait || 8000) * 3) : A.wait || 8000; // çıkar çıkmaz takıldıysa daha seyrek dene: her değişim küçük bir takılmadır
       this._setPR(Math.max(this.minPR, pr - 0.25));
       A.ban = now + 4000; A.good = 0;
     } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
