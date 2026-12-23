@@ -60,7 +60,7 @@ function rangeGeos() {
     return { g, hz: l.hz };
   }));
 }
-export function buildRanges(uni, seed, storm) { // storm: tipi göğü de kaplar
+export function buildRanges(uni, seed, pus = [0.13, 0.4]) { // pus: ufuk pusunun başlayıp bittiği yükseklik (tipide göğü de kaplar)
   const grp = new THREE.Group(), tail = '\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n';
   const turn = new THREE.Group(); turn.rotation.y = seed * 1.7; grp.add(turn);
   rangeGeos().forEach((r, li) => {
@@ -80,9 +80,9 @@ export function buildRanges(uni, seed, storm) { // storm: tipi göğü de kaplar
     m.renderOrder = 5 - li; m.frustumCulled = false; m.name = 'siradag'; turn.add(m);
   });
   // fotoğraf gökyüzünün yer kısmı sıradağların arkasında pusa karışır
-  const hz = new THREE.Mesh(new THREE.CylinderGeometry(1330, 1330, storm ? 1900 : 760, 48, 1, true).translate(0, storm ? 750 : 180, 0), new THREE.ShaderMaterial({ uniforms: uni, side: THREE.BackSide, transparent: true, depthWrite: false,
+  const hz = new THREE.Mesh(new THREE.CylinderGeometry(1330, 1330, 1330 * pus[1] + 230, 48, 1, true).translate(0, (1330 * pus[1] - 170) / 2, 0), new THREE.ShaderMaterial({ uniforms: uni, side: THREE.BackSide, transparent: true, depthWrite: false,
     vertexShader: 'varying float vY; void main(){ vY = position.y / 1330.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
-    fragmentShader: `uniform vec3 uHz; varying float vY; void main(){ gl_FragColor = vec4(uHz, 1.0 - smoothstep(${storm ? '0.45, 1.2' : '0.13, 0.40'}, vY));${tail} }` }));
+    fragmentShader: `uniform vec3 uHz; varying float vY; void main(){ gl_FragColor = vec4(uHz, 1.0 - smoothstep(${pus[0].toFixed(2)}, ${pus[1].toFixed(2)}, vY));${tail} }` }));
   hz.renderOrder = 2; hz.frustumCulled = false; hz.name = 'ufukPusu'; grp.add(hz);
   // sis denizi: ufkun altını tamamen kapatır (fotoğraf gökyüzünün yer kısmı görünmez), üstü bulut gibi dalgalı
   const P = [], E = [], I = [], NA = 72, el = [-1.5, -0.5, -0.12, -0.03, 0.02, 0.07, 0.12, 0.17];

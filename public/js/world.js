@@ -1169,7 +1169,8 @@ export class World {
     fogValley.x = yeni('vadisis') ? 0.45 : 0;
     if (track.map.id === 'firtina' && yeni('karyagisi')) this.scene.fog.density *= 1.5; // tipide görüş kısalır
     const vista = yeni('manzara');
-    if (vista) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, track.map.id === 'firtina'); g.add(this.ranges); }
+    if (vista) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, { firtina: [0.45, 1.2], orman: [0.34, 0.9] }[track.map.id]); // ormanın gökyüzü fotoğrafında ağaçlı yamaç var: pus daha yüksek
+      g.add(this.ranges); }
     else this._buildRanges(g, th);
     if (!this.snow || this.snow.userData.key !== this._snowKey()) this._initSnowfall();
 
