@@ -1090,7 +1090,7 @@ function updateHud(dt, now) {
   const cd = $('countdown');
   if (left > 0) {
     const n = Math.ceil(left / 1000);
-    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); if (n === 1) autoCalibrate('reset'); } } else cd.textContent = '';
+    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); world.startCount(n); if (n === 1) autoCalibrate('reset'); } } else cd.textContent = '';
     if (n === 1) autoCalibrate('sample');
   } else if (left > -900) {
     if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); autoCalibrate('apply'); }
@@ -1314,7 +1314,7 @@ function frame(now) {
   const me = race.entries.get(myId);
   if (me) {
     const s = me.st, ip = me.local ? ipos(me) : s;
-    world.render(dt, { x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
+    world.render(dt, { ready: startIn > 0, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;

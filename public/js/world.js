@@ -361,7 +361,7 @@ export class World {
       const at = (d) => track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
       if (yeni('evler')) for (const [d, lat, o] of track._houses || []) { const p = at(d), w = (o.w || 11) + 7, e = (o.d || 9) + 7; items.push([p.x + p.nx * lat, p.z + p.nz * lat, w * 1.25, e * 1.25, Math.atan2(p.tx, p.tz) - Math.PI / 2 * Math.sign(lat)]); }
       if (yeni('teles')) for (const t of (planLift(track).towers || []).slice(1, -1)) items.push([t.x, t.z, 6.5]);
-      if (yeni('kapi')) for (const [d, q, w, e] of [[track.startD - START.back, START_X, 2.4, 8], [track.finishD, track.half + 1.9, 5, 5]]) for (const sd of [-1, 1]) { const p = at(d); items.push([p.x + p.nx * sd * q, p.z + p.nz * sd * q, w, e, Math.atan2(p.tx, p.tz)]); }
+      if (yeni('kapi')) for (const [d, q, w, e] of [[track.startD - START.back - 1.2, START_X, 2.4, 11], [track.finishD, track.half + 1.9, 5, 5]]) for (const sd of [-1, 1]) { const p = at(d); items.push([p.x + p.nx * sd * q, p.z + p.nz * sd * q, w, e, Math.atan2(p.tx, p.tz)]); }
     }
     if (!items.length) return;
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -822,6 +822,7 @@ export class World {
 
   // yarışçı bitişi geçince konfeti
   celebrate() { if (this.gate) this.gate.celebrate(); }
+  startCount(n) { if (this.gate) this.gate.count(n); } // 3-2-1: çıkış lambaları tek tek kırmızı yanar
   openGates() { if (this.gate) this.gate.open(); } // yarış başlayınca kapaklar devrilir
 
   // Çok kopyalı ağı bölge bölge ayırır: görüş dışındaki bölge hiç çizilmez (görüntü aynı kalır)
@@ -2561,7 +2562,12 @@ export class World {
       const fx = Math.sin(this.camYaw), fz = Math.cos(this.camYaw);
       const fast = Math.min(1, focus.speed / 60);
       // hızlandıkça ve nitroda biraz geri çekilir (yakın takip korunur)
-      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25; // yakın takip: kayakçı ekranda büyük
+      // geri sayımda kamera çıkış yapısının içinde: alçak ve ileri bakar, tavan görünür; "başla"dan sonra 0,8 sn'de takip kamerasına döner
+      this.gateT = focus.ready && this.gate ? 0 : (this.gateT ?? 1) + dt;
+      const gs = 1 - THREE.MathUtils.smoothstep(this.gateT, 0, 0.8);
+      if (this.snow.userData.uni) this.snow.userData.uni.uIn.value = gs; // çatının altına kar yağmaz
+      this.roofed = gs;
+      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -2575,7 +2581,7 @@ export class World {
       else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
       this.landDip *= Math.exp(-dt * 6);
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
-      const ty = Math.max(py + 3.1 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.2);
+      const ty = Math.max(py + 3.1 - gs * 0.35 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.2 - gs * 0.7);
       const cp = this.camera.position;
       if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
       // hızla geride kalmasın: kamera oyuncuya sıkı bağlı (yön zaten yumuşatılıyor)
@@ -2587,7 +2593,7 @@ export class World {
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
-      this.camera.lookAt(lx, Math.min(py, hAt(lx, lz) + this.camAir * 0.6) + 1.0, lz);
+      this.camera.lookAt(lx, THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, lz);
       // keskin dönüşte ve driftte hafif yatış (virajın içine)
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
       const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
@@ -2640,7 +2646,7 @@ export class World {
     firWind.value = this.time;
     this._stepFirLod();
     this._stepSnow(dt);
-    if (this.rays && this.track) this.rays.step(dt, this.camera, this.track.visualH || this.track.heightAt);
+    if (this.rays && this.track) this.rays.step(dt, this.camera, this.track.visualH || this.track.heightAt, this.roofed);
     this._stepFx(dt);
     if (this.coinT) this.coinT.value = this.time;
     if (this.composer) this.composer.render(dt);
