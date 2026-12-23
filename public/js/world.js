@@ -9,6 +9,7 @@ const _qI = new THREE.Quaternion();
 import { yeni } from './features.js';
 import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
+import { resortZones } from './village.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1289,6 +1290,10 @@ export class World {
         this.cliffRocks.push({ x, z, s: 3 + Math.pow(r(), 1.8) * 7, rot: r() * 6 });
       }
     }
+    { // evlerin, tribünün ve istasyonların içinde ağaç ya da taş kalmasın
+      const inside = resortZones(track, lift, yeni), keep = (l) => { let n = 0; for (const t of l) if (!inside(t.x, t.z)) l[n++] = t; l.length = n; };
+      keep(forest); keep(this.decoRocks);
+    }
     const rocks = track.obstacles.filter((o) => o.rock);
     const placeNature = () => {
       if (this.mapGroup !== g) return;
@@ -1533,7 +1538,7 @@ export class World {
     makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true);
 
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
-    this.resort = buildResort(g, track, lift);
+    this.resort = buildResort(g, track, lift, this.quality, this.assets, (gg, im, sz) => this._addCells(gg, im, sz));
 
     // ----- uzaktaki dağlar (sırtlı, kayalık, karlı zirveler) -----
     const mProtos = [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
@@ -2430,7 +2435,7 @@ export class World {
 
   render(dt, focus) {
     this.time += dt;
-    if (this.resort) this.resort.update(dt, this.time, this.camera.position);
+    if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
     this._snowGuns(dt);
     if (focus && focus.preview) {
       // mağaza önizlemesi: kayakçının etrafında yavaşça dönen yakın kamera

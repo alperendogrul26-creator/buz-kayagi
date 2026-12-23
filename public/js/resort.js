@@ -20,6 +20,9 @@ function rand(seed) {
 }
 
 // Telesiyej hattı: pistin bir yanında, pisti izleyen direkler (keskin virajda katlanmaz)
+import { yeni } from './features.js';
+import { buildLift, buildHouses, buildGuns, buildStands } from './village.js';
+
 export function planLift(track) {
   const { samples, N, half } = track;
   const side = track.map.liftSide || 1;
@@ -128,7 +131,7 @@ function chalet(r, opts = {}) {
   return grp;
 }
 
-export function buildResort(g, track, lift, quality) {
+export function buildResort(g, track, lift, quality, A, addCells) {
   const { samples, N, half } = track;
   const hAt = track.visualH || track.heightAt;
   const r = rand(track.map.id.length * 131 + 7);
@@ -139,7 +142,9 @@ export function buildResort(g, track, lift, quality) {
 
   // ---------------- telesiyej ----------------
   const T = lift.towers;
-  if (T.length > 2) {
+  const hi = quality === 'high', newLift = yeni('teles');
+  if (newLift) buildLift(g, track, lift, hAt, A, updaters, hi);
+  if (!newLift && T.length > 2) {
     // direk: konik çelik gövde + T kolu + makara grupları
     const pole = new THREE.CylinderGeometry(0.28, 0.42, 1, 10); pole.translate(0, 0.5, 0);
     const arm = new THREE.BoxGeometry(5.4, 0.35, 0.4);
@@ -249,8 +254,10 @@ export function buildResort(g, track, lift, quality) {
   }
 
   // ---------------- dağ evleri ----------------
-  const other = -(lift.side || 1);
+  const other = -(lift.side || 1), oldHouse = !yeni('evler');
+  if (!oldHouse) buildHouses(g, track, lift, hAt, A, sAt, hi);
   const placeHouse = (d, lat, opts) => {
+    if (!oldHouse) return;
     const s = sAt(d);
     const x = s.x + s.nx * lat, z = s.z + s.nz * lat;
     const hsn = chalet(r, opts);
@@ -267,7 +274,8 @@ export function buildResort(g, track, lift, quality) {
   placeHouse(track.finishD + 10, (lift.side || 1) * (half + 40), {});
 
   // ---------------- kar topu makineleri (fan tipi) ----------------
-  {
+  if (yeni('makine')) buildGuns(g, track, lift, hAt, A, sAt, addCells, hi);
+  else {
     const body = new THREE.CylinderGeometry(0.75, 0.9, 1.6, 14); body.rotateX(Math.PI / 2 - 0.35); body.translate(0, 2.3, 0);
     const legs = new THREE.CylinderGeometry(0.08, 0.12, 2.0, 5); legs.translate(0, 1, 0);
     const mBody = new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.45, metalness: 0.2 });
@@ -290,7 +298,8 @@ export function buildResort(g, track, lift, quality) {
   }
 
   // ---------------- bitiş alanı: tribün, seyirci, panolar ----------------
-  {
+  if (yeni('tribun')) buildStands(g, track, hAt, A, sAt, hi);
+  else {
     const s = sAt(track.finishD + 18);
     const yaw = Math.atan2(s.tx, s.tz);
     const crowdMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
@@ -393,6 +402,6 @@ export function buildResort(g, track, lift, quality) {
   }
 
   return {
-    update(dt, time, cam) { for (const u of updaters) u(dt, time, cam); },
+    update(dt, time, cam, camera) { for (const u of updaters) u(dt, time, cam, camera); },
   };
 }
