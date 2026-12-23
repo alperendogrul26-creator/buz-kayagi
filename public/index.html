@@ -1,17 +1,36 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
+  <!-- DENEME sürümü: canlı oyunun kaydına dokunmaz (anahtarların önüne "deneme_" gelir), ilk açılışta altın ve ayarları kopyalar.
+       Bu dosyadaki fark yalnız `deneme` dalındadır, canlıya alınmaz. -->
+  <script>
+    (() => { try {
+      const P = 'deneme_', S = Storage.prototype, L = window.localStorage, get = S.getItem, set = S.setItem, del = S.removeItem;
+      for (const k of ['buzkayagi', 'buzkayagi_profile']) if (get.call(L, P + k) === null && get.call(L, k) !== null) set.call(L, P + k, get.call(L, k));
+      S.getItem = function (k) { return get.call(this, this === L ? P + k : k); };
+      S.setItem = function (k, v) { return set.call(this, this === L ? P + k : k, v); };
+      S.removeItem = function (k) { return del.call(this, this === L ? P + k : k); };
+    } catch (e) { /* özel gezinme */ } })();
+    addEventListener('load', () => { // kare hızı ve etkin grafik seviyesi
+      const b = document.createElement('div'); b.id = 'denemeBilgi';
+      b.style.cssText = 'position:fixed;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px system-ui;color:#fff;background:rgba(10,30,60,.6);padding:1px 8px;border-radius:8px;white-space:nowrap';
+      b.textContent = 'DENEME'; document.body.appendChild(b);
+      let n = 0, t0 = performance.now(); const AD = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
+      const f = (t) => { n++; if (t - t0 >= 1000) { const q = window.__game && __game.world && __game.world.quality; b.textContent = 'DENEME · ' + Math.round(n * 1000 / (t - t0)) + ' fps' + (AD[q] ? ' · ' + AD[q] : ''); n = 0; t0 = t; } requestAnimationFrame(f); };
+      requestAnimationFrame(f);
+    });
+  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Buz Kayağı">
+  <meta name="apple-mobile-web-app-title" content="Buz Kayağı Deneme">
   <meta name="theme-color" content="#0b2447">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-512.png">
   <link rel="icon" href="icon-192.png">
-  <title>Buz Kayağı Yarışı</title>
+  <title>Buz Kayağı (Deneme)</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
@@ -34,7 +53,7 @@
   <!-- Giriş ekranı -->
   <div id="menu" class="screen">
     <div class="panel">
-      <div class="menuHead"><h1>❄️ Buz Kayağı</h1><button id="settingsBtn" class="ghostBtn">⚙️ Ayarlar</button></div>
+      <div class="menuHead"><h1>❄️ Buz Kayağı <small>Deneme</small></h1><button id="settingsBtn" class="ghostBtn">⚙️ Ayarlar</button></div>
       <p class="sub">Zirveden aşağı, arkadaşlarınla drift yarışı</p>
       <label>Adın</label>
       <input id="name" maxlength="14" placeholder="Kayakçı" autocomplete="off">

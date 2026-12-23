@@ -1,6 +1,6 @@
 {
-  "name": "Buz Kayağı Yarışı",
-  "short_name": "Buz Kayağı",
+  "name": "Buz Kayağı Deneme",
+  "short_name": "BK Deneme",
   "start_url": "./",
   "display": "standalone",
   "orientation": "landscape",
