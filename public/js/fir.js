@@ -8,11 +8,13 @@ function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-// H: ağaç boyu (m). Dönen: { foliage, trunk } BufferGeometry
-export function buildFir(seed, H = 10, detail = 1) {
+// H: ağaç boyu (m). kind: 'fir' ladin (dipten tepeye konik), 'pine' sarıçam (altı çıplak gövde, yayvan ve
+// seyrek taç, dallar yukarı kalkık), 'young' genç fidan (dar, sık, karı bol). Dönen: { foliage, trunk } BufferGeometry
+export function buildFir(seed, H = 10, detail = 1, kind = 'fir', snowUp = 0) {
+  const pine = kind === 'pine', young = kind === 'young';
   const r = rng(seed * 7919 + 13);
   const P = [], N = [], U = [], S = [], I = [];
-  const R0 = H * 0.3; // dip dal uzunluğu
+  const R0 = H * (pine ? 0.25 : young ? 0.24 : 0.3); // dip dal uzunluğu
   const quad = (o, dir, side, len, wid, row, snow, nrm) => {
     // o: dal kökü, dir: dal yönü (birim), side: kartın genişlik ekseni (birim)
     // atlas: üst yarı dal 0, alt yarı dal 1 (doku yukarıdan aşağı); s=-1 kartın alt kenarı
@@ -24,24 +26,26 @@ export function buildFir(seed, H = 10, detail = 1) {
     I.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), sd = new THREE.Vector3(), hs = new THREE.Vector3(), nn = new THREE.Vector3(), o = new THREE.Vector3();
-  const step = 0.42 / detail;
-  let y = H * 0.14;
+  const step = (pine ? 0.62 : young ? 0.95 : 0.42) / detail;
+  let y = H * (pine ? 0.42 : young ? 0.05 : 0.14);
   while (y < H * 0.97) {
     const f = (y - H * 0.1) / (H * 0.9); // 0 dip, 1 tepe
     const nb = Math.max(3, Math.round((7 - f * 3) * Math.min(1, detail)));
     const off = r() * 6.28;
     for (let k = 0; k < nb; k++) {
       const a = off + (k / nb) * 6.28 + (r() - 0.5) * 0.5;
-      const len = (R0 * Math.pow(1 - f, 0.95) + 0.35) * (0.85 + r() * 0.3);
-      const droop = -0.18 - f * 0.05 - r() * 0.15 + (f > 0.85 ? 0.5 : 0);
+      // çam tacı ortada en geniş, üstte yuvarlak ve düzensiz; ladin dipten uca daralır
+      const cr = pine ? Math.sqrt(Math.max(0.05, Math.sin(Math.min(1, (f - 0.33) / 0.67 + 0.18) * 2.85))) * (0.6 + r() * 0.55) : Math.pow(1 - f, 0.95);
+      const len = (R0 * cr + 0.35) * (0.85 + r() * 0.3);
+      const droop = pine ? 0.12 + r() * 0.35 + (f > 0.85 ? 0.5 : 0) : -0.18 - f * 0.05 - r() * 0.15 + (f > 0.85 ? 0.5 : 0);
       d.set(Math.cos(a), droop, Math.sin(a)).normalize();
       sd.crossVectors(d, up).normalize();               // yatay, dala dik
       hs.crossVectors(sd, d).normalize();               // dala dik, yukarı yakın
       nn.copy(d).multiplyScalar(0.6).add(up).normalize(); // yumuşak hacim ışığı: dışa + yukarı
       o.set(Math.cos(a) * 0.08, y, Math.sin(a) * 0.08);
-      const row = r() < 0.5 ? 0 : 1, w = len * 0.33;
-      quad(o, d, hs, len, w, row, 0.0, nn);                // dikey kart (karlı uçlar dokuda)
-      quad(o, d, sd, len, w * 1.15, 1 - row, 0.75 + r() * 0.35, nn); // yatay kart: üstü karla örtülü
+      const row = r() < 0.5 ? 0 : 1, w = len * (pine ? 0.44 : 0.33) * (detail < 0.75 && snowUp ? 1.35 : 1); // seyrek ağaçta kartlar geniş: siluet dolu kalır
+      quad(o, d, hs, len, w, row, snowUp, nn);                // dikey kart (karlı uçlar dokuda)
+      quad(o, d, sd, len, w * 1.15, 1 - row, (young ? 1.0 : 0.75) + snowUp * 0.6 + r() * 0.35, nn); // yatay kart: üstü karla örtülü
     }
     y += step * (0.85 + r() * 0.3) * (1 - f * 0.35);
   }
@@ -60,19 +64,82 @@ export function buildFir(seed, H = 10, detail = 1) {
   foliage.setAttribute('aSnow', new THREE.Float32BufferAttribute(S, 1));
   foliage.setIndex(I);
   foliage.computeBoundingSphere();
-  const trunk = new THREE.CylinderGeometry(0.03, H * 0.018, H * 0.95, 7, 1, true).translate(0, H * 0.475 - 0.3, 0);
+  const trunk = new THREE.CylinderGeometry(pine ? 0.07 : 0.03, H * (pine ? 0.022 : 0.018), H * 0.95, 7, 1, true).translate(0, H * 0.475 - 0.3, 0);
   const tu = trunk.attributes.uv; for (let i = 0; i < tu.count; i++) tu.setXY(i, tu.getX(i) * 2, tu.getY(i) * H * 0.4);
   return { foliage, trunk };
 }
 
+// kuru ağaç: yapraksız gövde ve kırık dallar (tek geometri, alfa kesmesi yok, çok ucuz); dalların üstü karlı
+export function buildDeadTree(seed, H = 10) {
+  const r = rng(seed * 104729 + 7);
+  const P = [], N = [], U = [], I = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), ax = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  const limb = (p0, p1, r0, r1, seg) => {
+    ax.subVectors(p1, p0).normalize();
+    e1.set(Math.abs(ax.y) > 0.9 ? 1 : 0, Math.abs(ax.y) > 0.9 ? 0 : 1, 0).cross(ax).normalize(); e2.crossVectors(ax, e1);
+    const base = P.length / 3, L = p0.distanceTo(p1);
+    for (let i = 0; i <= seg; i++) {
+      const t = (i / seg) * 6.2832; n.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(e2, Math.sin(t));
+      P.push(p0.x + n.x * r0, p0.y + n.y * r0, p0.z + n.z * r0, p1.x + n.x * r1, p1.y + n.y * r1, p1.z + n.z * r1);
+      N.push(n.x, n.y, n.z, n.x, n.y, n.z); U.push(i / seg * 2, 0, i / seg * 2, L);
+      if (i < seg) { const q = base + i * 2; I.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    }
+  };
+  const lx = (r() - 0.5) * H * 0.08, lz = (r() - 0.5) * H * 0.08;
+  limb(a.set(0, -0.3, 0), b.set(lx, H * 0.8, lz), H * 0.019, H * 0.006, 7);
+  for (let k = 0; k < 20; k++) {
+    const f = 0.22 + 0.56 * (k / 19), t = k * 2.4 + r(), L = H * (0.2 - f * 0.13) * (0.35 + r() * 0.85);
+    a.set(lx * f, H * f, lz * f); b.set(a.x + Math.cos(t) * L, a.y + L * (0.05 + r() * 0.45), a.z + Math.sin(t) * L);
+    limb(a, b, H * 0.006 * (1.2 - f), 0.012, 3);
+    if (L > H * 0.08) { const m = a.clone().lerp(b, 0.55), c = m.clone().add(new THREE.Vector3(Math.cos(t + 0.8) * L * 0.4, L * 0.25, Math.sin(t + 0.8) * L * 0.4)); limb(m, c, H * 0.0025, 0.008, 3); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
+  return g;
+}
+
+// ağaç ve kaya dibindeki kar halkası: içte çukur, çevrede kabarık kenar, dışta yerle bir (yarıçap 1 birim)
+export function buildSnowCollar(pit = 0.12) {
+  const PR = [[0.6, -pit], [0.86, 0.08], [1.02, 0.13], [1.2, 0.085], [1.42, 0.025], [1.7, -0.05]], K = 20, P = [], U = [], I = [];
+  for (let k = 0; k <= K; k++) {
+    const t = (k % K) / K * 6.2832, w = 1 + 0.12 * Math.sin(t * 3 + 1) + 0.07 * Math.sin(t * 5), hh = 1 + 0.35 * Math.sin(t * 2 + 0.6);
+    for (const [q, y] of PR) { P.push(Math.cos(t) * q * w, y > 0 ? y * hh : y, Math.sin(t) * q * w); U.push(Math.cos(t) * q * 0.4, Math.sin(t) * q * 0.4); }
+  }
+  // dış kenar saydamlaşarak kara karışır (köşe rengi alfası)
+  const C = [], AL = [1, 1, 1, 0.8, 0.3, 0];
+  for (let k = 0; k <= K; k++) for (const a of AL) C.push(1, 1, 1, a);
+  const M = PR.length;
+  for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a = k * M + j, b = a + M; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
+  g.setIndex(I); g.computeVertexNormals();
+  if (g.attributes.normal.getY(M + 3) < 0) { I.reverse(); g.setIndex(I); g.computeVertexNormals(); }
+  // dış kenarın normali düz: halka çevresindeki karla aynı ışığı alır, kenar çizgisi görünmez
+  const nr = g.attributes.normal;
+  for (let k = 0; k <= K; k++) for (const j of [M - 2, M - 1]) nr.setXYZ(k * M + j, 0, 1, 0);
+  return g;
+}
+
 // dal kartı malzemesi: alfa kesmeli, çift yüzlü; yatay kartların üstü karla örtülür,
 // arka yüz (gölge tarafı) hafif koyu ve mavimsi
-export function firMaterials(branchTex, barkTex) {
+// sway: rüzgârda hafif sallanma (köşe gölgelendiricisinde, yüke etkisi yok denecek kadar az)
+export const firWind = { value: 0 };
+export function firMaterials(branchTex, barkTex, sway = false) {
   const foliage = new THREE.MeshStandardMaterial({ map: branchTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, color: new THREE.Color(0.9, 0.95, 0.9) });
+  if (sway) foliage.defines = { ...foliage.defines, FIR_SWAY: '' };
   foliage.onBeforeCompile = (sh) => {
+    sh.uniforms.uWind = firWind;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSnow; varying float vSnow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnow = aSnow;');
+      .replace('#include <common>', '#include <common>\nattribute float aSnow; varying float vSnow; uniform float uWind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vSnow = aSnow;
+#if defined(FIR_SWAY) && defined(USE_INSTANCING)
+  { float ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.09, hh = position.y * 0.1;
+    float rr = length(position.xz);
+    transformed.xz += vec2(0.8, 0.6) * (sin(uWind * 1.3 + ph) + 0.4 * sin(uWind * 3.1 + ph * 2.0)) * 0.11 * hh * hh;
+    transformed.y += sin(uWind * 2.2 + ph + position.x * 1.7 + position.z * 1.3) * 0.035 * rr; }
+#endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnow;')
       .replace('#include <map_fragment>', `#include <map_fragment>

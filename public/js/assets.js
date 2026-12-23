@@ -1,7 +1,7 @@
 // Gerçekçi görseller: Poly Haven'dan (CC0) fotoğraf dokuları, 360° gökyüzü,
 // taranmış kaya modeli ve gerçek ladin modelinden hazırlanmış ağaç görselleri.
 import * as THREE from 'three';
-import { buildFir, firMaterials } from './fir.js';
+import { buildFir, buildDeadTree, firMaterials } from './fir.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareSkierAsset } from './skier.js';
 
@@ -148,7 +148,8 @@ export class Assets {
     }
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor });
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
-    for (const t of [cliffDiff, cliffNor]) if (t) t.anisotropy = 2; // dik yüzde yeterli, telefonda ucuz
+    if (cliffNor) cliffNor.anisotropy = 2;
+    if (cliffDiff) cliffDiff.anisotropy = gfxQuality() === 'high' ? 8 : 2; // yandan bakılan yakın yüz bulanık kalmasın (yalnız kaya pikselinde okunur)
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }
     if (rock) {
       let mesh = null;
@@ -208,7 +209,19 @@ export class Assets {
     return this;
   }
 
-  buildFirs() { this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, gfxQuality() === 'low' ? 0.75 : 1)); }
+  buildFirs() {
+    const q = gfxQuality(), hi = q === 'high';
+    this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, q === 'low' ? 0.75 : 1, 'fir', hi ? 0.3 : 0));
+    // Yüksek: başka türler
+    this.treeKinds = hi ? {
+      pine: [6, 7].map((i) => buildFir(i, 10, 1, 'pine', 0.3)),
+      young: [8, 9].map((i) => buildFir(i, 10, 1, 'young', 0.3)),
+      dead: [1, 2].map((i) => buildDeadTree(i, 10)),
+    } : null;
+    const f = this.fir.foliage, on = 'FIR_SWAY' in f.defines;
+    if (hi !== on) { if (hi) f.defines.FIR_SWAY = ''; else delete f.defines.FIR_SWAY; f.needsUpdate = true; }
+    this.deadMat ||= addSnowCap(new THREE.MeshStandardMaterial({ map: this.fir.trunk.map, color: 0x9a948c, roughness: 0.95, metalness: 0 }), 0.7);
+  }
 
   // gökyüzü çözünürlüğü değişince eski boydaki fotoğraflar bellekten atılır
   dropOldSkies() {
@@ -359,7 +372,8 @@ vLat = plat;
           // kayanın çıkıntılarında kar tutunur. Doku iki ölçekte ve kıvrılarak örnek alınır (tekrar deseni görünmez).
           vec3 nW = normalize(vWNrmX);
           const float TSC = 1.0 / 23.0;
-          vec3 wp = vWPosX + vec3(vNz.x * 9.0, (vNz.z - 0.5) * 14.0 + vNz.y * 3.0, vNz.y * 9.0);
+          // kıvrım, konumun kendisinden yavaş değişmeli; yoksa doku yer yer uzayıp bulanıklaşır
+          vec3 wp = vWPosX + vec3(vNz.x * 9.0, (vNz.z - 0.5) * 6.0 + vNz.y * 2.0, vNz.y * 3.0);
           vec3 wdx = dFdx(wp) * TSC, wdy = dFdy(wp) * TSC;
           vec3 an = abs(nW);
           bool axY = an.y > max(an.x, an.z), axX = an.x > an.z;
@@ -379,6 +393,9 @@ vLat = plat;
               float m1 = max(an.y, max(an.x, an.z)), m2 = axY ? max(an.x, an.z) : min(an.x, an.z);
               float k2 = smoothstep(0.75, 1.0, m2 / m1) * 0.5;
               if (k2 > 0.0) rockC = mix(rockC, textureGrad(cliffMap, h2 * TSC, h2x, h2y).rgb, k2);
+              // yakın kayada ikinci, ince ölçek: piste yakın yüzler bulanık kalmasın
+              float dR = length(cameraPosition - vWPosX);
+              if (dR < 70.0) rockC = mix(rockC, rockC * (0.45 + 1.5 * textureGrad(cliffMap, ruv * 5.3 + 0.37, rdx * 5.3, rdy * 5.3).g), smoothstep(70.0, 25.0, dR) * 0.8);
             #endif
             rockC *= mix(0.8, 1.12, vNz.x);
             expo -= dot(rockC, vec3(0.3, 0.55, 0.15)) * 1.4;

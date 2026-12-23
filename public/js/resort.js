@@ -39,7 +39,7 @@ export function planLift(track) {
     towers.push(last);
   }
   // direk yükseklikleri: halat yamaca çok yaklaşırsa direği yükselt
-  const h = track.heightAt;
+  const h = track.visualH || track.heightAt;
   for (const t of towers) { t.y = h(t.x, t.z); t.H = 10; }
   for (let pass = 0; pass < 3; pass++) {
     for (let k = 0; k < towers.length - 1; k++) {
@@ -130,7 +130,7 @@ function chalet(r, opts = {}) {
 
 export function buildResort(g, track, lift, quality) {
   const { samples, N, half } = track;
-  const hAt = track.heightAt;
+  const hAt = track.visualH || track.heightAt;
   const r = rand(track.map.id.length * 131 + 7);
   const sAt = (d) => samples[Math.max(0, Math.min(N - 1, Math.round(d / 2)))];
   const updaters = [];
