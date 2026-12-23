@@ -434,6 +434,13 @@ function personGeo(up) {
     [new THREE.SphereGeometry(0.125, 8, 6).scale(1, 1.12, 1.04).translate(0, 1.63, 0), 0xd9a283, 0], [bx(0.21, 0.075, 0.06, 0, 1.66, 0.105), 0x17191e, 0],
     [new THREE.SphereGeometry(0.143, 8, 3, 0, 6.2832, 0, 1.5).scale(1, 1.1, 1.05).translate(0, 1.665, -0.008), 0xffffff, 2], [new THREE.IcosahedronGeometry(0.045, 0).translate(0, 1.84, 0), 0xf3f3f3, 0]]);
 }
+// uzaktan görünen sade seyirci: aynı siluet ve renkler, az üçgen
+function personGeoLo(up) {
+  const bx = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), w = (x, y) => (up ? Math.max(0, (y - 1.36) / 0.6) : 0);
+  const arm = (s) => { const c = new THREE.CylinderGeometry(up ? 0.062 : 0.085, up ? 0.088 : 0.066, 0.72, 3, 1, true).translate(0, up ? 0.34 : -0.34, 0); c.rotateZ(up ? -s * 0.38 : s * 0.22); c.rotateX(up ? 0.12 : -0.12); c.translate(s * 0.235, 1.36, 0); return c; };
+  return tinted([[bx(0.4, 0.82, 0.19, 0, 0.42, 0), 0x2b2f38, 0], [new THREE.CylinderGeometry(0.17, 0.25, 0.72, 6, 1).scale(1, 1, 0.74).translate(0, 1.14, 0), 0xffffff, 1], [arm(-1), 0xffffff, 1, w], [arm(1), 0xffffff, 1, w],
+    [new THREE.OctahedronGeometry(0.15, 0).translate(0, 1.6, 0), 0xd9a283, 0], [new THREE.ConeGeometry(0.16, 0.2, 5, 1).translate(0, 1.78, 0), 0xffffff, 2]]);
+}
 const JACKET = [0x1d2f55, 0x1b1d22, 0x3a3f47, 0xb3232a, 0x7a1f2c, 0xc9962e, 0x2f5a3c, 0x1f6f78, 0xe6e1d6, 0xd0602a, 0x5d3560, 0x6f9fc4, 0x24447e, 0xd8d9dc, 0x9a2f5e, 0x4c6b2f].map((c) => new THREE.Color(c));
 export function buildStands(g, track, hAt, A, sAt, hi) {
   const { half } = track, r = rand(track.map.id.length * 19 + 11), W = 12.6, ROWS = 6, crowd = [], S = 0xb4bcc5;
@@ -465,7 +472,12 @@ export function buildStands(g, track, hAt, A, sAt, hi) {
   for (const up of [true, false]) for (const sd of [-1, 1]) {
     const list = crowd.filter((c, k) => c.sd === sd && (k % 5 < 3) === up);
     if (!list.length) continue;
-    const im = new THREE.InstancedMesh(personGeo(up), mat, list.length), c = new THREE.Color();
+    const full = personGeo(up), nF = full.attributes.position.count, geo = mergeGeometries([full, personGeoLo(up)]), nL = geo.attributes.position.count - nF;
+    geo.setDrawRange(0, nF);
+    const im = new THREE.InstancedMesh(geo, mat, list.length), c = new THREE.Color();
+    // 130 m'den uzaktaki seyirci ekranda 8 pikselden kısa: sade ağ çizilir
+    im.onBeforeRender = (r2, s2, cam) => { const b = im.boundingSphere, far = cam.position.distanceTo(b.center) - b.radius > 130; geo.setDrawRange(far ? nF : 0, far ? nL : nF); };
+    im.onBeforeShadow = () => geo.setDrawRange(0, nF);
     list.forEach((p, k) => {
       if (p.w) V.set(...p.w); else V.set(p.x, p.y, p.z).applyMatrix4(p.g);
       const yw = p.w ? p.ry : ry0(p.g) + p.ry, sc = 0.92 + r() * 0.16; q.setFromAxisAngle(UP, yw);

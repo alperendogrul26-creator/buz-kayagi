@@ -1316,10 +1316,13 @@ function frame(now) {
   // sayım başlayana kadar kayakçılar önden görünür, "3" ile kamera arkaya geçer. İlk iki kare perde kapalıyken arkadan
   // çizilir ki pistin görüntüleri hazır olsun, "3" anında takılma olmasın.
   const wait = startIn - 3;
-  if (race.frame < 3 && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); }
+  // Perde, her şey hazır olana kadar kalkmaz (en geç 3-2-1'den az önce); o sürede sahne çizilmez.
+  const hazir = race.frame >= 3 || world.prepare() || wait < 0.4;
+  if (race.frame < 3 && hazir && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); }
   const intro = race.introLen && wait > 0 ? 1 - wait / race.introLen : null;
   $('hud').classList.toggle('intro', intro !== null || race.frame < 3);
   const me = race.entries.get(myId);
+  if (!hazir) return;
   if (me) {
     const s = me.st, ip = me.local ? ipos(me) : s;
     world.render(dt, { ready: startIn > 0, intro, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
