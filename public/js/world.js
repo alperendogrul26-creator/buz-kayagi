@@ -6,6 +6,8 @@ import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCa
 import { createRealSkier } from './skier.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion();
+import { yeni } from './features.js';
+import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -870,10 +872,13 @@ export class World {
     return Math.atan2(S[best].tx, S[best].tz);
   }
 
+  _paintMat() { return (this.paintMat ||= paintMaterial(this.assets)); }
+
   // ---------------- Rampalar ----------------
   _buildRamps(g, track) {
     const A = this.assets;
     const base = track.groundAt || track.heightAt;
+    if (yeni('rampa')) { buildRampSet(g, track, A, base, this._paintMat(), this.quality === 'high'); return; }
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xf6f9ff, roughness: 0.85, metalness: 0, map: A.snowDiff || null, normalMap: A.snowNor || null });
     // yan duvarlar gölgede kalmış sıkışık kar tonunda (mavimsi): rampa beyaz pistten ayrışır
     const sideMat = new THREE.MeshStandardMaterial({ color: 0x8fb0d6, roughness: 0.95, metalness: 0, map: A.snowDiff || null });
@@ -984,10 +989,10 @@ export class World {
     const coins = track.coins || [];
     this.coinMesh = null;
     if (!coins.length) return;
-    const geo = new THREE.CylinderGeometry(0.6, 0.6, 0.14, 22).rotateX(Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffc228, metalness: 0.9, roughness: 0.22, emissive: 0x6a4300, emissiveIntensity: 0.9 });
-    const uT = { value: 0 };
-    mat.onBeforeCompile = (sh) => {
+    const hi = yeni('altin'), uT = { value: 0 };
+    const geo = hi ? (this.coinGeo ||= coinGeometry()) : new THREE.CylinderGeometry(0.6, 0.6, 0.14, 22).rotateX(Math.PI / 2);
+    const mat = hi ? coinMaterial(uT) : new THREE.MeshStandardMaterial({ color: 0xffc228, metalness: 0.9, roughness: 0.22, emissive: 0x6a4300, emissiveIntensity: 0.9 });
+    if (!hi) mat.onBeforeCompile = (sh) => {
       sh.uniforms.uT = uT;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uT;\nmat3 coinRot(){ float a = uT * 3.0 + float(gl_InstanceID) * 0.37; float c = cos(a), s = sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }')
@@ -1313,11 +1318,13 @@ export class World {
       c.fillStyle = 'rgba(255,110,20,0.95)'; c.fillRect(0, 0, w, 7); // üst bant
     });
     const fenceMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
+    const hiFence = yeni('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
+    if (hiFence) buildFences(g, track, hAt, (gg, im, sz) => this._addCells(gg, im, sz), this.quality === 'high');
     const postGeo2 = new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5); postGeo2.translate(0, 0.8, 0);
     const postMat2 = new THREE.MeshLambertMaterial({ color: 0x334055 });
     const postSpots = [];
     const FH = 1.4;
-    for (const side of [-1, 1]) {
+    if (!hiFence) for (const side of [-1, 1]) {
       // keskin iç virajlarda geriye katlanan noktaları at
       const pts = [];
       for (let i = 0; i < N; i++) {
@@ -1349,13 +1356,16 @@ export class World {
       fence.castShadow = true;
       g.add(fence);
     }
-    const posts = new THREE.InstancedMesh(postGeo2, postMat2, postSpots.length);
-    postSpots.forEach((pt, k) => { m4.makeTranslation(pt.x, hAt(pt.x, pt.z), pt.z); posts.setMatrixAt(k, m4); });
-    g.add(posts);
+    if (!hiFence) {
+      const posts = new THREE.InstancedMesh(postGeo2, postMat2, postSpots.length);
+      postSpots.forEach((pt, k) => { m4.makeTranslation(pt.x, hAt(pt.x, pt.z), pt.z); posts.setMatrixAt(k, m4); });
+      g.add(posts);
+    }
 
     // ----- yolun kenar çizgileri (karın üstüne boyalı mavi şerit) -----
     const lineMat = new THREE.MeshBasicMaterial({ color: 0x1f6fff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, fog: true });
-    for (const side of [-1, 1]) {
+    if (hiPaint) for (const m of buildPaint(track, hAt, this._paintMat())) g.add(m);
+    else for (const side of [-1, 1]) {
       const lp = [], li = [];
       let n = 0, lastX = null, lastZ = null;
       for (let i = 0; i < N; i++) {
@@ -1385,7 +1395,7 @@ export class World {
     arGeo.rotateX(-Math.PI / 2); // +y -> -z ; ileri yönü +z olsun diye çevir
     arGeo.rotateY(Math.PI);
     const arrows = [];
-    for (let d = track.startD + 14; d < track.finishD - 6; d += 9) {
+    if (!hiPaint) for (let d = track.startD + 14; d < track.finishD - 6; d += 9) {
       const sm = samples[Math.min(N - 1, Math.round(d / 2))];
       arrows.push(sm);
     }
@@ -1401,7 +1411,7 @@ export class World {
       arIm.setMatrixAt(j, m4);
     });
     arIm.renderOrder = -1;
-    g.add(arIm);
+    if (arrows.length) g.add(arIm);
 
     // ----- viraj yön levhaları (dış kenarda, virajı gösteren oklar) -----
     const chevTex = canvasTex(128, 96, (c, w, h) => {
@@ -1415,7 +1425,8 @@ export class World {
     const signGeo = new THREE.PlaneGeometry(3.2, 2.2); signGeo.translate(0, 2.4, 0);
     const signs = { L: [], R: [] };
     let lastSign = -1e9;
-    for (let i = 0; i < N; i++) {
+    if (hiSign) buildSigns(g, track, hAt, (gg, im, sz) => this._addCells(gg, im, sz));
+    else for (let i = 0; i < N; i++) {
       const sm = samples[i];
       if (sm.d < track.startD + 20 || sm.d > track.finishD) continue;
       if (Math.abs(sm.curv) < 0.011 || sm.d - lastSign < 16) continue;
@@ -1450,12 +1461,13 @@ export class World {
     const poleGeo = new THREE.CylinderGeometry(0.1, 0.1, 2.6, 6); poleGeo.translate(0, 1.3, 0);
     const flagGeo = new THREE.BoxGeometry(0.05, 0.7, 1.1); flagGeo.translate(0, 2.2, 0.55);
     const poles = [];
-    for (let d = track.startD + 60; d < track.finishD - 20; d += 34) {
+    if (!hiSign) for (let d = track.startD + 60; d < track.finishD - 20; d += 34) {
       const s = samples[Math.min(N - 1, Math.round(d / 2))];
       for (const side of [-1, 1]) poles.push({ x: s.x + s.nx * side * (half - 0.3), z: s.z + s.nz * side * (half - 0.3), red: Math.round(d / 34) % 2 === 0, yaw: Math.atan2(s.tx, s.tz) });
     }
     for (const red of [true, false]) {
       const list = poles.filter((p) => p.red === red);
+      if (!list.length) continue;
       const mat = new THREE.MeshLambertMaterial({ color: red ? 0xe23b3b : 0x2a6fdb });
       for (const geo of [poleGeo, flagGeo]) {
         const im = new THREE.InstancedMesh(geo, mat, list.length);
@@ -1555,7 +1567,8 @@ export class World {
     // ----- güçler: her biri kendi simgesi ve rengiyle -----
     const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
     const iconTex = {};
-    for (const [k, [icon, color]] of Object.entries(ITEM)) {
+    const makeBox = yeni('guc') ? boxFactory(ITEM, this.dotTex) : null;
+    if (!makeBox) for (const [k, [icon, color]] of Object.entries(ITEM)) {
       iconTex[k] = canvasTex(128, 128, (c, w, h) => {
         const gr = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
         gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, color); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1567,6 +1580,13 @@ export class World {
     const ringGeo = new THREE.TorusGeometry(1.35, 0.13, 8, 28);
     const beamGeo = new THREE.CylinderGeometry(0.35, 0.6, 14, 10, 1, true);
     this.boxMeshes = track.boxes.map((b) => {
+      if (makeBox) {
+        const { grp, ring, disc } = makeBox(b.type);
+        grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, shadow: disc };
+        grp.position.set(b.x, grp.userData.baseY, b.z); disc.position.set(b.x, hAt(b.x, b.z) + 0.16, b.z);
+        g.add(disc, grp);
+        return grp;
+      }
       const grp = new THREE.Group();
       const col = new THREE.Color(ITEM[b.type][1]);
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: col }));
