@@ -460,7 +460,7 @@ export function buildStands(g, track, hAt, A, sAt, hi) {
     for (const m of kit.build(A, 'tribun')) g.add(m);
   }
   // bitiş düzlüğünde çit ardında da küçük gruplar
-  for (const sd of [-1, 1]) for (let d = track.finishD - 58; d < track.finishD + 2; d += 1.1) if (vnoise(d * 0.16, sd * 5 + 9) > 0.52 && r() < 0.8) { const p = sAt(d), lat = sd * (half + 1.9 + r() * 0.9), x = p.x + p.nx * lat, z = p.z + p.nz * lat; crowd.push({ w: [x, hAt(x, z) + 0.45, z], ry: Math.atan2(-p.nx * sd, -p.nz * sd) + (r() - 0.5) * 0.8, sd }); }
+  for (const sd of [-1, 1]) for (let d = track.finishD - 58; d < track.finishD - 2.6; d += 1.1) if (vnoise(d * 0.16, sd * 5 + 9) > 0.52 && r() < 0.8) { const p = sAt(d), lat = sd * (half + 1.9 + r() * 0.9), x = p.x + p.nx * lat, z = p.z + p.nz * lat; crowd.push({ w: [x, hAt(x, z) + 0.45, z], ry: Math.atan2(-p.nx * sd, -p.nz * sd) + (r() - 0.5) * 0.8, sd }); }
   const mat = tintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), hi), ry0 = (M) => Math.atan2(M.elements[8], M.elements[10]), flags = [];
   for (const up of [true, false]) for (const sd of [-1, 1]) {
     const list = crowd.filter((c, k) => c.sd === sd && (k % 5 < 3) === up);

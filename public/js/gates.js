@@ -1,8 +1,9 @@
-// Başlangıç kapısı (metal kafes + kumaş pankart + çıkış kulübesi), bitiş kapısı (şişme kemer), süre ekranı,
+// Başlangıç kapısı (alüminyum kafes + baskılı alın + çıkış kulübesi), bitiş kapısı (levha kaplı kuleler), süre ekranı,
 // bitiş çizgisi, bayraklar, konfeti ve reklam panoları. Düşük seviye world.js/resort.js'teki sade hâli kullanır.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './kit.js';
+import { drawText, flake3D, plate, text3D, textWidth } from './lettering.js';
 import { canvas, clothMaterial, paintedMerge } from './gear.js';
 import { lowMem } from './assets.js';
 import { firWind } from './fir.js';
@@ -22,44 +23,6 @@ function peaks(c, x, y, w, h, a, b) {
   c.fillStyle = a; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w * 0.32, y - h); c.lineTo(x + w * 0.5, y - h * 0.55); c.lineTo(x + w * 0.68, y - h * 0.82); c.lineTo(x + w, y); c.closePath(); c.fill();
   c.fillStyle = b; c.beginPath(); c.moveTo(x + w * 0.32, y - h); c.lineTo(x + w * 0.21, y - h * 0.66); c.lineTo(x + w * 0.29, y - h * 0.72); c.lineTo(x + w * 0.34, y - h * 0.6); c.lineTo(x + w * 0.42, y - h * 0.74); c.closePath(); c.fill();
 }
-const checks = (c, x, y, w, h, n) => { const s = h / n; for (let i = 0; i * s < w; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? '#0c0d10' : '#fff'; c.fillRect(x + i * s, y + j * s, s + 0.5, s + 0.5); } };
-
-// iki yüzü de doğru okunan pankart (yerel -z'den gelen yarışçı ön yüzü görür)
-function bannerGeo(w, h, nx, ny, weight) {
-  const mk = (front) => {
-    const P = [], U = [], W = [], I = [];
-    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny; P.push((u - 0.5) * w, (v - 0.5) * h, front ? -0.012 : 0.012); U.push(front ? 1 - u : u, v); W.push(weight(u, v)); }
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; if (front) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, a + 1, b, b, a + 1, b + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 1)); g.setIndex(I); g.computeVertexNormals(); return g;
-  };
-  return mergeGeometries([mk(true), mk(false)]);
-}
-
-function startArt(name) {
-  return canvas(lowMem() ? 1024 : 2048, lowMem() ? 128 : 256, (c, W, H) => {
-    c.scale(H / 256, H / 256); const w = W * 256 / H, h = 256, g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#0b2f7a'); g.addColorStop(0.55, '#1660c9'); g.addColorStop(1, '#0a2a6c');
-    c.fillStyle = g; c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(255,255,255,.07)'; for (let x = -200; x < w; x += 150) { c.beginPath(); c.moveTo(x, h); c.lineTo(x + 70, h); c.lineTo(x + 190, 0); c.lineTo(x + 120, 0); c.fill(); }
-    peaks(c, 30, h, 420, 190, 'rgba(255,255,255,.16)', 'rgba(255,255,255,.35)'); peaks(c, w - 460, h, 420, 170, 'rgba(255,255,255,.12)', 'rgba(255,255,255,.3)');
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; fit(c, name, 'italic 900', 142, w * 0.62); c.fillText(name, w * 0.42, h * 0.5);
-    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(w * 0.745, 46); c.lineTo(w * 0.965, 46); c.lineTo(w * 0.945, 210); c.lineTo(w * 0.725, 210); c.closePath(); c.fill();
-    c.fillStyle = '#0f4fae'; fit(c, 'BAŞLANGIÇ', 'italic 900', 88, w * 0.19); c.fillText('BAŞLANGIÇ', w * 0.845, 131);
-    flake(c, w * 0.075, 126, 70, '#fff');
-    c.fillStyle = '#ffb51f'; c.fillRect(0, h - 14, w, 14); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(0, 0, w, 8);
-    c.fillStyle = 'rgba(0,0,0,.25)'; for (let x = 24; x < w; x += 58) { c.beginPath(); c.arc(x, 15, 4, 0, 7); c.fill(); } // kuşgözleri
-  });
-}
-function finishArt(name) {
-  return canvas(lowMem() ? 1024 : 2048, lowMem() ? 128 : 256, (c, W, H) => {
-    c.scale(H / 256, H / 256); const w = W * 256 / H, h = 256; c.fillStyle = '#f7f8fa'; c.fillRect(0, 0, w, h);
-    checks(c, 0, 0, 300, h, 5); checks(c, w - 300, 0, 300, h, 5);
-    c.fillStyle = '#d5202b'; c.beginPath(); c.moveTo(270, 0); c.lineTo(w - 230, 0); c.lineTo(w - 270, h); c.lineTo(230, h); c.closePath(); c.fill();
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = F('italic 900', 196); c.fillText('BİTİŞ', w * 0.31, h * 0.54);
-    fit(c, name, 'italic 800', 104, w * 0.34); c.fillText(name, w * 0.68, h * 0.42);
-    c.font = F('700', 44); c.fillStyle = '#ffd9a0'; c.fillText('BUZ KAYAĞI KUPASI', w * 0.68, h * 0.76);
-  });
-}
-
 // ---- yere oturan şerit: kara püskürtülmüş boya gibi, kenarı aşınmış ----
 function lineOnSnow(g, track, hAt, A, d, len, draw, name) {
   const S = track.samples, s = S[Math.min(track.N - 1, Math.round(d / 2))], W = track.half * 2, NX = 44, NZ = 5, P = [], U = [], I = [];
@@ -76,13 +39,65 @@ function lineOnSnow(g, track, hAt, A, d, len, draw, name) {
   const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = name; m.renderOrder = 1; g.add(m);
 }
 
-// kare kesitli kafes kiriş (a → b), genişlik t
-function truss(kit, a, b, t, col, seg = 0.95) {
+// kare kesitli alüminyum kafes kiriş (a → b), genişlik t: yuvarlak boylar, çaprazlar, her bölmede çerçeve, 3 m'de bir bağlantı bileziği
+function truss(kit, a, b, t, col, seg = 0.95, r = 0.05, key = 'alu') {
   const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), L = D.length(), n = Math.max(1, Math.round(L / seg)), vert = Math.abs(D.y) > Math.abs(D.x);
   D.divideScalar(L); const u = vert ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), w = new THREE.Vector3(0, 0, 1), C4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   const P = (f, k) => { const c = C4[k % 4], p = A.clone().addScaledVector(D, f * L).addScaledVector(u, c[0] * t / 2).addScaledVector(w, c[1] * t / 2); return [p.x, p.y, p.z]; };
-  for (let k = 0; k < 4; k++) kit.bar('metal', P(0, k), P(1, k), 0.09, col);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) kit.bar('metal', P(i / n, i % 2 ? k : k + 1), P((i + 1) / n, i % 2 ? k + 1 : k), 0.04, col);
+  const tube = (p0, p1, rr, sg) => { const d = V.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), l = d.length(), g = new THREE.CylinderGeometry(rr, rr, l, sg, 1, true); g.applyQuaternion(q.setFromUnitVectors(UP, d.divideScalar(l))); kit.add(key, g, col, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2); };
+  for (let k = 0; k < 4; k++) tube(P(0, k), P(1, k), r, 8);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { kit.bar(key, P(i / n, i % 2 ? k : k + 1), P((i + 1) / n, i % 2 ? k + 1 : k), r * 0.8, col); if (i && i % 3) kit.bar(key, P(i / n, k), P(i / n, k + 1), r * 0.8, col); }
+  for (let i = 3; i < n; i += 3) for (let k = 0; k < 4; k++) { const p0 = P(i / n - 0.09 / L, k), p1 = P(i / n + 0.09 / L, k); tube(p0, p1, r * 1.7, 8); kit.bar(key, P(i / n, k), P(i / n, k + 1), r * 1.5, col); }
+}
+
+// Kapı alnı: iki yüzü de okunan, 2,4 m'lik baskılı levhalar, ortada eğik beyaz taç ve kabartma yazılar.
+// u bakan kişinin sağına, y yukarı; levhalar gövdenin önünde (z0) durur.
+function sign(kit, o) {
+  const { HX, y0, y1, z0, K: C, word, name } = o, H = y1 - y0, sl = 0.21; // sl: yazıyla aynı eğim
+  const wordCap = o.wordCap, ww = textWidth(word, wordCap, 0.03), cw = ww / 2 + 0.95, cy0 = y0 - 0.32, cy1 = y1 + 0.42;
+  const slant = (u0, u1, a, b) => [[u0 + (a - y0) * sl, a], [u1 + (a - y0) * sl, a], [u1 + (b - y0) * sl, b], [u0 + (b - y0) * sl, b]];
+  const parts = [];
+  // zemin levhaları: aralarında ince derz, tonları çok az farklı
+  const n = Math.round(HX * 2 / 2.4), pw = HX * 2 / n;
+  for (let i = 0; i < n; i++) { const u = -HX + i * pw, k = 0.95 + 0.1 * vnoise(i * 3.7, 2), c = (h) => new THREE.Color(h).multiplyScalar(k); parts.push(plate([[u + 0.012, y0], [u + pw - 0.012, y0], [u + pw - 0.012, y1], [u + 0.012, y1]], z0, 0.05, c(C.dark), c(C.main), 0x14171c)); }
+  const z1 = z0 + 0.1;
+  // uçlar: damalı ya da çapraz şeritler, taca doğru incelen vurgu şeritleri
+  const eW = Math.min(2.6, HX * 0.13);
+  if (o.checks) { const s = H / 5; for (const e of [-1, 1]) for (let i = 0; i * s < eW - 0.01; i++) for (let j = 0; j < 5; j++) { const u = e < 0 ? -HX + i * s : HX - (i + 1) * s; parts.push(plate([[u, y0 + j * s], [u + s, y0 + j * s], [u + s, y0 + (j + 1) * s], [u, y0 + (j + 1) * s]], z0 + 0.05, 0.02, (i + j) % 2 ? 0x101216 : 0xf6f7f9)); } }
+  else for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const u = e * (HX - 0.75 - i * 0.62) - 0.2; parts.push(plate(slant(u - H * sl / 2, u + 0.34 - H * sl / 2, y0, y1), z0 + 0.05, 0.03, C.acc2, C.acc2)); }
+  for (const e of [-1, 1]) for (const [d, w, c] of [[0.42, 0.26, 0xf4f6f9], [0.95, 0.12, C.acc]]) { const u = e * (cw + d) - w / 2 - H * sl / 2; parts.push(plate(slant(u, u + w, y0, y1), z0 + 0.05, 0.04, c)); }
+  // taç: kalın beyaz levha, koyu çerçeve, altında ışık şeridi
+  parts.push(plate(slant(-cw - H * sl / 2 - 0.09, cw - H * sl / 2 + 0.09, cy0 - 0.09, cy1 + 0.09), z0, 0.2, C.frame, C.frame, C.frame));
+  parts.push(plate(slant(-cw - H * sl / 2, cw - H * sl / 2, cy0, cy1), z0 + 0.2, 0.07, 0xd3dbe6, 0xffffff, 0x9aa5b4));
+  parts.push(plate(slant(-cw - H * sl / 2, cw - H * sl / 2, cy0, cy0 + 0.16), z0 + 0.27, 0.03, C.acc, C.acc, C.acc));
+  parts.push(text3D(word, wordCap, 0.2, C.word0, C.word1, C.wordS, { y: (cy0 + 0.16 + cy1 - wordCap * (1 + (o.dot ? 0.28 : 0) - 0.26)) / 2, z0: z0 + 0.26, track: 0.03, bevel: 0.05, u: -0.06 }));
+  // yanlar: solda amblem ve pist adı, sağda kupa adı
+  const free = HX - eW - cw - 2.3, mid = cw + 1.55 + free / 2, yc = (y0 + y1) / 2;
+  { const fr = Math.min(0.78, H * 0.33), avail = free - fr * 2 - 0.5; let cap = Math.min(1.24, H * 0.5); cap = Math.min(cap, cap * avail / textWidth(name, cap)); const tw = textWidth(name, cap), L = fr * 2 + 0.45 + tw, u0 = -mid - L / 2;
+    parts.push(flake3D(fr, 0.09, 0xffffff, 0x9aa5b4, { u: u0 + fr, y: yc, z0: z1 - 0.05 }), text3D(name, cap, 0.12, 0xe9eef5, 0xffffff, C.side, { u: u0 + fr * 2 + 0.45, y: yc - cap / 2, z0: z1 - 0.05, align: 'left' })); }
+  { let cap = Math.min(0.84, H * 0.33); cap = Math.min(cap, cap * (free - 0.3) / textWidth('BUZ KAYAĞI', cap)); const w = textWidth('BUZ KAYAĞI', cap), cap2 = cap * 0.94, g = cap * 0.4, hh = cap + g + cap2, w2 = textWidth('KUPASI', cap2);
+    parts.push(text3D('BUZ KAYAĞI', cap, 0.1, 0xe9eef5, 0xffffff, C.side, { u: mid - w / 2 - 0.15 + (cap2 + g) * sl, y: yc + hh / 2 - cap, z0: z1 - 0.05, align: 'left' }), text3D('KUPASI', cap2, 0.1, C.acc, C.acc, C.side, { u: mid - w / 2, y: yc - hh / 2, z0: z1 - 0.05, align: 'left' }));
+    for (const k of [0.24, 0.58]) { const a = yc - hh / 2 + cap2 * k, u = mid - w / 2 + w2 + 0.3; if (w - w2 > 0.9) parts.push(plate([[u + cap2 * k * sl, a], [mid + w / 2 + cap2 * k * sl, a], [mid + w / 2 + cap2 * (k + 0.15) * sl, a + cap2 * 0.15], [u + cap2 * (k + 0.15) * sl, a + cap2 * 0.15]], z1 - 0.05, 0.05, k < 0.4 ? C.acc : 0xffffff)); } }
+  for (const g of parts) for (const ry of o.back ? [Math.PI, 0] : [Math.PI]) kit.add('print', g, null, 0, 0, 0, 0, ry, 0);
+  // çerçeve profilleri ve alt ışık şeridi (tacın iki yanında)
+  for (const f of o.back ? [-1, 1] : [-1]) {
+    for (const y of [y0 - 0.05, y1 + 0.05]) kit.box('alu', HX * 2, 0.12, 0.16, 0, y, f * (z0 + 0.04), 0xc4ccd4);
+    for (const e of [-1, 1]) kit.box('glow', HX - cw - 0.7, 0.05, 0.06, e * (HX + cw + 0.3) / 2, y0 - 0.14, f * (z0 + 0.05), C.glow);
+  }
+  // tacın üstü ve alnın üstü karlı
+  kit.snowSlab(cw * 2 - 0.2, z0 * 2 + 0.4, 0.26, -(cy1 - y0 - H / 2) * sl, cy1 + 0.07, 0, 5);
+  for (const e of [-1, 1]) kit.snowSlab(HX - cw - 0.8, z0 * 2 + 0.1, 0.24, e * (HX + cw + 0.5) / 2, y1 + 0.1, 0, 9 + e);
+}
+// tacın arkasını dolduran gövde
+const crestCore = (kit, cw, y0, y1, z0, col) => kit.box('paint', cw * 2, y1 - y0 + 0.62, z0 * 2, 0, (y0 + y1) / 2 + 0.05, 0, col);
+
+// ayağı saran çarpma minderi: üst üste iki kat, yuvarlak köşeli, beyaz kuşaklı
+function padding(kit, x, y, w, d, c0, c1) {
+  const r = 0.22, s = new THREE.Shape(), a = w / 2, b = d / 2;
+  s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
+  for (const [k, c] of [[0, c0], [1, c1]]) kit.add('print', new THREE.ExtrudeGeometry(s, { depth: 0.86, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 2, curveSegments: 3 }), c, x, y + 0.08 + k * 1.01 + 0.86, 0, Math.PI / 2);
+  for (const k of [0, 1]) kit.box('print', w + 0.18, 0.09, d + 0.18, x, y + 0.5 + k * 1.01, 0, 0xf2f4f7);
+  kit.snowSlab(w + 1.1, d + 1.3, 0.42, x, y - 0.12, 0, x + 3);
 }
 
 export function buildGates(g, track, hAt, A, updaters, hi) {
@@ -93,70 +108,64 @@ export function buildGates(g, track, hAt, A, updaters, hi) {
     return { s, yaw, y0, W: (x, z) => [s.x + s.nx * x + s.tx * z, s.z + s.nz * x + s.tz * z], gy: (x, z) => hAt(s.x + s.nx * x + s.tx * z, s.z + s.nz * x + s.tz * z) - y0 };
   };
 
-  // ---- BAŞLANGIÇ: metal kafes kapı, altında gerilmiş kumaş pankart ----
+  // ---- BAŞLANGIÇ: çift kirişli alüminyum kafes, arada gergin baskılı alın ----
   {
-    const p = place(track.startD), kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), X = half + 1.7, top = 9.2, C = 0xb9c1c9;
+    const p = place(track.startD), kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), X = half + 2.0, T = 0.9, y0 = 7.0, y1 = 9.3, AL = 0xc9d0d7;
+    const col = { main: 0x1a66dc, dark: 0x0b338c, acc: 0xffb31a, acc2: 0x0a2a72, frame: 0x0a2358, word0: 0x0b3a9c, word1: 0x1554cc, wordS: 0x071f57, side: 0x8fa3c4, glow: 0xbfe0ff }, wordCap = Math.min(1.42, 1.42 * half * 0.62 / textWidth('BAŞLANGIÇ', 1.42));
     for (const sd of [-1, 1]) {
-      const y = p.gy(sd * X, 0); truss(kit, [sd * X, y - 0.3, 0], [sd * X, top + 0.35, 0], 0.62, C);
-      kit.box('paint', 1.9, 0.75, 1.7, sd * X, y + 0.2, 0, 0x1a56b8).snowSlab(1.95, 1.75, 0.3, sd * X, y + 0.55, 0, sd + 2); // su dolu ağırlık
-      for (const z of [-1, 1]) kit.bar('metal', [sd * X, 4.6, 0], [sd * (X + 1.1), y + 0.1, z * 1.9], 0.05, C);
-      kit.snowSlab(0.8, 0.8, 0.24, sd * X, top + 0.66, 0, 7);
+      const y = p.gy(sd * X, 0); truss(kit, [sd * X, y - 0.3, 0], [sd * X, y1 + 1.0, 0], T, AL, 0.95, 0.055);
+      for (const yy of [y0 - 0.2, y1 + 1.0]) kit.box('alu', T + 0.16, 0.14, T + 0.16, sd * X, yy, 0, 0xaeb6bf); // köşe plakaları
+      kit.box('paint', 2.7, 0.7, 0.95, sd * (X + 0.1), y + 0.15, -1.35, 0x8d9399).box('paint', 2.7, 0.7, 0.95, sd * (X + 0.1), y + 0.15, 1.35, 0x8d9399); // beton ağırlıklar
+      for (const z of [-1, 1]) { kit.bar('alu', [sd * (X + 0.4), 5.6, z * 0.4], [sd * (X + 0.9), y + 0.4, z * 1.5], 0.07, AL); kit.box('paint', 0.1, 0.74, 1.0, sd * (X - 0.5), y + 0.16, z * 1.35, 0xf0a818); }
+      padding(kit, sd * X, y, T + 0.62, T + 0.62, 0x1a58c4, 0x1a58c4);
+      kit.snowSlab(1.2, 1.2, 0.26, sd * X, y1 + 1.06, 0, 7);
+      // asılı hoparlör dizisi
+      for (let k = 0; k < 4; k++) kit.box('paint', 0.92, 0.32, 0.6, sd * (X - 1.35), y0 - 0.42 - k * 0.34, -0.1 - k * 0.03, 0x16181c, 0.05 + k * 0.09).box('metal', 0.84, 0.26, 0.02, sd * (X - 1.35), y0 - 0.43 - k * 0.34, -0.42 - k * 0.06, 0x3a3f46, 0.05 + k * 0.09);
     }
-    truss(kit, [-X, top, 0], [X, top, 0], 0.62, C, 0.85); kit.snowSlab(X * 2 - 0.6, 0.72, 0.2, 0, top + 0.31, 0, 11);
-    const bw = X * 2 - 1.3, bh = 2.05, by = top - 0.5 - bh / 2;
-    for (let x = -bw / 2 + 0.15; x <= bw / 2; x += 1.32) kit.bar('metal', [x, by + bh / 2 - 0.03, 0], [x, top - 0.28, 0], 0.025, 0xe8e8e8); // askı ipleri
-    for (const sd of [-1, 1]) kit.bar('metal', [sd * bw / 2, by - bh / 2, 0], [sd * X, by - bh / 2 - 0.5, 0], 0.025, 0xe8e8e8);
+    const HX = X - T / 2 - 0.05;
+    truss(kit, [-X, y1 + 0.62, 0], [X, y1 + 0.62, 0], 0.7, AL, 0.9, 0.045); truss(kit, [-X, y0 + 0.12, 0], [X, y0 + 0.12, 0], 0.4, AL, 0.9, 0.035);
+    kit.box('paint', HX * 2, y1 - y0 - 0.1, 0.3, 0, (y0 + y1) / 2, 0, 0x14171c); crestCore(kit, textWidth('BAŞLANGIÇ', wordCap, 0.03) / 2 + 0.7, y0, y1, 0.3, 0x14171c);
+    sign(kit, { HX, y0, y1, z0: 0.38, K: col, word: 'BAŞLANGIÇ', wordCap, name, back: hi });
+    for (let k = -2; k <= 2; k++) if (k) { const x = k * HX * 0.36; kit.cyl('paint', 0.17, 0.2, 0.4, 10, x, y0 - 0.4, -0.35, 0x14161a, 0.6).cyl('glow', 0.15, 0.15, 0.03, 12, x, y0 - 0.57, -0.47, 0xfff1d0, 0.6); } // sahne ışıkları
     for (const m of kit.build(A, 'baslangicKapi')) g.add(m);
-    const mat = new THREE.MeshStandardMaterial({ map: startArt(name), roughness: 0.72 }); if (hi) clothMaterial(mat, 0.13, 2.6);
-    const b = new THREE.Mesh(bannerGeo(bw, bh, 48, 6, (u, v) => (1 - v) * Math.min(1, Math.min(u, 1 - u) * 9) * 1.15), mat);
-    b.position.set(p.s.x, p.y0 + by, p.s.z); b.rotation.y = p.yaw; b.castShadow = true; b.name = 'pankart'; g.add(b);
     lineOnSnow(g, track, hAt, A, track.startD, 0.9, (c, w, h) => { c.fillStyle = '#c91f2b'; c.fillRect(0, 0, w, h); }, 'baslangicCizgi');
     startHut(g, track, place(track.startD - 5), A, track.map.liftSide || 1);
   }
 
-  // ---- BİTİŞ: şişme kemer ----
+  // ---- BİTİŞ: baskılı levha kaplı iki kule, arada derin alın ve kabartma BİTİŞ ----
   {
-    const p = place(track.finishD), X = half + 2.1, R = 1.0, top = 9.3, kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), yL = p.gy(X, 0), yR = p.gy(-X, 0);
-    // eksen eğrisi: iki ayak, köşeleri kırık (gerçek şişme kemerler gibi üç dik kesim)
-    const c3 = [[X, yL - 0.4], [X, 5.4], [X - 0.75, 7.6], [X - 3.0, top], [-X + 3.0, top], [-X + 0.75, 7.6], [-X, 5.4], [-X, yR - 0.4]].map((v) => new THREE.Vector3(v[0], v[1], 0));
-    const pts = []; for (let i = 0; i < c3.length - 1; i++) { const n = i === 3 ? 26 : i === 0 || i === 6 ? 7 : 3; for (let k = 0; k < n; k++) pts.push(c3[i].clone().lerp(c3[i + 1], k / n)); } pts.push(c3[c3.length - 1]);
-    const NR = 14, P = [], C = [], I = [], W = [], red = new THREE.Color(0xd8202c), wh = new THREE.Color(0xf4f5f7), dk = new THREE.Color(0x15181e), total = pts.length - 1; let acc = 0; const col = new THREE.Color();
-    for (let i = 0; i <= total; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(total, i + 1)], t = b.clone().sub(a).normalize(), n = new THREE.Vector3(t.y, -t.x, 0); if (i) acc += pts[i].distanceTo(pts[i - 1]);
-      const seam = Math.abs(((acc / 2.4) % 1) - 0.5) > 0.42 ? 0.965 : 1.02, foot = Math.min(1, 0.92 + 0.3 * Math.min(i, total - i) / 6); // dikiş yerleri hafif boğumlu
-      for (let j = 0; j <= NR; j++) { const an = j / NR * Math.PI * 2, r = R * seam * foot; P.push(pts[i].x + n.x * Math.cos(an) * r, pts[i].y + n.y * Math.cos(an) * r, Math.sin(an) * r); W.push(Math.max(0, Math.min(1, pts[i].y / top)) * 0.55); const leg = Math.min(i, total - i); col.copy(leg < 1 ? dk : Math.floor(acc / 2.4) % 2 ? wh : red); C.push(col.r, col.g, col.b); }
-    }
-    for (let i = 0; i < total; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
-    // renk geçişi yumuşamasın: halkalar ayrı yüzlerle
-    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); tg.setAttribute('aW', new THREE.Float32BufferAttribute(W, 1)); tg.setIndex(I); tg.computeVertexNormals();
-    const ng = tg.toNonIndexed(), nc = ng.attributes.color, np = ng.attributes.position; for (let i = 0; i < np.count; i += 6) { const k = i; for (let j = 0; j < 6; j++) nc.setXYZ(i + j, C[I[k] * 3], C[I[k] * 3 + 1], C[I[k] * 3 + 2]); }
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }); if (hi) swayMaterial(mat);
-    const arch = new THREE.Mesh(ng, mat); arch.position.set(p.s.x, p.y0, p.s.z); arch.rotation.y = p.yaw; arch.castShadow = arch.receiveShadow = true; arch.name = 'sismeKemer'; g.add(arch);
-    // kemere bağlı kumaş pankart (iki yüz)
-    const bw = (X - 3.4) * 2, bh = 2.3, art = finishArt(name);
-    for (const f of [-1, 1]) {
-      const bg = new THREE.PlaneGeometry(bw, bh, 40, 5), bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const y = bp.getY(i) / (bh / 2), e = Math.abs(bp.getX(i)) / (bw / 2); bp.setZ(i, R * (1.06 - 0.14 * y * y) + (e > 0.97 ? -0.12 : 0) + 0.02 * vnoise(bp.getX(i) * 0.8, y * 2)); }
-      bg.setAttribute('aW', new THREE.Float32BufferAttribute(new Float32Array(bp.count).fill(0.55), 1)); bg.computeVertexNormals(); if (f < 0) bg.rotateY(Math.PI); bg.translate(0, top - 0.02, 0);
-      const bm = new THREE.MeshStandardMaterial({ map: art, roughness: 0.6 }); if (hi) swayMaterial(bm); const m = new THREE.Mesh(bg, bm); m.position.copy(arch.position); m.rotation.y = p.yaw; m.name = 'pankart'; g.add(m);
-    }
-    // kemerin sırtında kar, gergi ipleri, kum torbaları, hava pompası
-    kit.snowSlab((X - 3.2) * 2, 1.0, 0.26, 0, top + R * 0.9, 0, 21);
+    const p = place(track.finishD), X = half + 2.45, kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), y0 = 7.4, y1 = 10.0, top = y1 + 0.95, TD = 1.5, HX = X - 1.0;
+    const col = { main: 0xdc1a26, dark: 0x8d0c16, acc: 0xffc02e, acc2: 0xffffff, frame: 0x15181d, word0: 0xb30f1a, word1: 0xe21c28, wordS: 0x5c070d, side: 0xc79a9e, glow: 0xfff0d8 }, wordCap = 1.72;
     for (const sd of [-1, 1]) {
-      const y = sd > 0 ? yL : yR;
-      for (const z of [-1, 1]) { kit.bar('paint', [sd * (X - 0.2), 6.4, z * 0.8], [sd * (X + 2.4), p.gy(sd * (X + 2.4), z * 4.2) + 0.1, z * 4.2], 0.03, 0xf2d21c); kit.box('paint', 0.7, 0.34, 0.45, sd * (X + 2.4), p.gy(sd * (X + 2.4), z * 4.2) + 0.12, z * 4.2, 0x2b2f36); }
-      kit.snowSlab(2.6, 2.8, 0.34, sd * X, y - 0.05, 0, 31 + sd);
-      kit.box('paint', 0.75, 0.75, 0.75, sd * (X + 1.75), y + 0.38, 0.9, 0xe0a315).cyl('paint', 0.28, 0.28, 0.06, 12, sd * (X + 1.75), y + 0.4, 1.29, 0x1b1e23, Math.PI / 2).cyl('paint', 0.2, 0.24, 0.9, 8, sd * (X + 1.2), y + 0.4, 0.6, 0x2a2e35, 0, 0, Math.PI / 2);
+      const y = p.gy(sd * X, 0), xi = -sd; // xi: iç yön
+      // kule: içi düz, dışı aşağı doğru genişleyen gövde
+      const body = [[-1.0, y - 0.5], [1.55, y - 0.5], [1.0, top], [-1.0, top]].map(([u, yy]) => [u * sd, yy]); if (sd < 0) body.reverse();
+      kit.add('print', plate(body, -TD / 2, TD, 0xccd4df, 0xfafbfd, 0x23272e), null, sd * X, 0, 0);
+      for (const ry of [Math.PI, 0]) {
+        const m = ry ? -1 : 1, F = (poly, z, d, ...c) => { const q2 = poly.map(([u, yy]) => [u * m * sd, yy]); if (m * sd < 0) q2.reverse(); kit.add('print', plate(q2, TD / 2 + z, d, ...c), null, sd * X, 0, 0, 0, ry, 0); };
+        const out = (yy) => 1.55 - 0.55 * (yy - y + 0.5) / (top - y + 0.5) - 0.02;
+        const h = (y0 - 0.15 - y - 2.1) / 5.4, Y = (v) => y + 2.1 + v * h, band = (a, b, a1, b1, ...c) => F([[-1, Y(a)], [out(Y(b)), Y(b)], [out(Y(b1)), Y(b1)], [-1, Y(a1)]], 0, 0.05, ...c); // zemin yüksekse desen kısalır
+        band(0, 0, 1.6, 2.9, col.dark, col.main); band(1.8, 3.1, 2.04, 3.34, 0x15181d); band(2.18, 3.48, 2.28, 3.58, col.acc);
+        F([[-1, y0 - 0.15], [out(y0 - 0.15), y0 - 0.15], [out(top), top], [-1, top]], 0, 0.05, 0x15181d, 0x2a2f37); // üst koyu blok
+        kit.add('print', flake3D(0.74, 0.08, 0xffffff, 0x9aa5b4, { u: 0.04 * m * sd, y: (y0 - 0.15 + top) / 2, z0: TD / 2 + 0.04 }), null, sd * X, 0, 0, 0, ry, 0);
+        kit.box('alu', 0.12, top - y + 0.4, 0.12, sd * (X - 1.0), (top + y - 0.4) / 2, m * (TD / 2 + 0.02), 0xc4ccd4);
+      }
+      kit.box('glow', 0.05, y0 - y - 2.6, 0.07, sd * (X - 1.03), (y0 + y + 2.2) / 2, 0, col.glow); // iç yüzde dikey ışık
+      // alınla kule arasında köşe takviyesi
+      const gus = [[0, y0 - 0.1], [0, y0 - 1.7], [1.7, y0 - 0.1]].map(([u, yy]) => [u * xi, yy]); if (xi > 0) gus.reverse(); if (sd > 0) gus.reverse(); if (sd > 0) gus.reverse();
+      kit.add('print', plate(gus, -0.45, 0.9, 0x15181d, 0x2a2f37, 0x0e1014), null, sd * (X - 1.0), 0, 0);
+      kit.box('alu', 2.2, 0.14, TD + 0.16, sd * X, top + 0.05, 0, 0xaeb6bf).snowSlab(2.2, TD + 0.1, 0.36, sd * X, top + 0.11, 0, 17 + sd);
+      padding(kit, sd * (X + 0.2), y, 2.75, TD + 0.5, 0xd01b26, 0xd01b26);
+      kit.cyl('paint', 0.05, 0.05, 0.7, 6, sd * X, top + 0.5, 0, 0x2a2f37).cyl('glow', 0.13, 0.13, 0.24, 10, sd * X, top + 0.92, 0, 0xff5a3a);
     }
+    kit.box('paint', HX * 2, y1 - y0, 0.9, 0, (y0 + y1) / 2, 0, 0x171a1f).box('paint', HX * 2, 0.16, 1.0, 0, y1 + 0.16, 0, 0x22262d); crestCore(kit, textWidth('BİTİŞ', wordCap, 0.03) / 2 + 0.7, y0, y1, 0.42, 0x14171c);
+    sign(kit, { HX, y0, y1, z0: 0.46, K: col, word: 'BİTİŞ', wordCap, name, checks: true, dot: true, back: hi });
+    for (let x = -Math.floor(HX / 3) * 3; x <= HX - 1; x += 3) kit.cyl('metal', 0.24, 0.24, 0.05, 14, x, y0 - 0.02, 0, 0x5a616a).cyl('glow', 0.17, 0.17, 0.04, 12, x, y0 - 0.04, 0, 0xfff3dc); // alttan aydınlatma
     for (const m of kit.build(A, 'bitisKapi')) g.add(m);
     lineOnSnow(g, track, hAt, A, track.finishD, 2.6, (c, w, h) => { const n = 4, sz = h / n; for (let i = 0; i * sz < w; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? '#15171b' : '#f3f5f8'; c.fillRect(i * sz, j * sz, sz, sz); } }, 'bitisCizgi');
     finishFlags(g, track, hAt, at, hi);
     return { clock: ledClock(g, place(track.finishD - 15.5), track, A, updaters), celebrate: hi ? confetti(g, p, X, updaters) : confetti(g, p, X, updaters, 0.4) };
   }
-}
-// şişme kemer: hafif nefes alır gibi salınır
-function swayMaterial(mat) {
-  mat.onBeforeCompile = (sh) => { sh.uniforms.uWind = firWind; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aW; uniform float uWind;').replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.z += aW * (sin(uWind * 1.1) * 0.16 + sin(uWind * 2.7 + position.x * 0.25) * 0.07); transformed.y += aW * sin(uWind * 1.7 + position.x * 0.3) * 0.05;'); };
-  mat.customProgramCacheKey = () => 'kemer';
 }
 
 function startHut(g, track, p, A, sd) { // çıkış kulübesi: üstü karlı küçük ahşap kabin, önü açık, içinde bank ve duvarda kayaklar
@@ -197,7 +206,7 @@ function ledClock(g, p, track, A, updaters) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 174; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
   const grid = document.createElement('canvas'); grid.width = 512; grid.height = 174; { const k = grid.getContext('2d'); k.fillStyle = 'rgba(0,0,0,.42)'; for (let i = 0; i < 512; i += 5) k.fillRect(i, 0, 1.4, 174); for (let i = 0; i < 174; i += 5) k.fillRect(0, i, 512, 1.4); } // LED noktaları
   let last = ''; const st = { ms: 0 };
-  const draw = (txt) => { last = txt; c.fillStyle = '#06080b'; c.fillRect(0, 0, 512, 174); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace'; c.fillText(txt, 256, 100); c.font = F('800', 26); c.fillStyle = '#59d0ff'; c.fillText('SÜRE', 256, 24); c.drawImage(grid, 0, 0); t.needsUpdate = true; };
+  const draw = (txt) => { last = txt; c.fillStyle = '#06080b'; c.fillRect(0, 0, 512, 174); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace'; c.fillText(txt, 256, 104); c.fillStyle = '#59d0ff'; drawText(c, 'SÜRE', 256, 32, 18, 'center', 0.15); c.drawImage(grid, 0, 0); t.needsUpdate = true; };
   draw('0:00.0');
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.set(wx, p.y0 + Y, wz); m.rotation.y = yaw; m.name = 'sureEkrani'; g.add(m);
   updaters.push((dt, time, cam) => { if (!cam || (cam.x - wx) ** 2 + (cam.z - wz) ** 2 > 150 * 150) return; const ds = Math.floor(st.ms / 100), txt = `${Math.floor(ds / 600)}:${String(Math.floor(ds / 10) % 60).padStart(2, '0')}.${ds % 10}`; if (txt !== last) draw(txt); });
@@ -237,10 +246,10 @@ export function buildBoards(g, track, hAt, A) {
       if (art === 'peaks') peaks(c, 34, 200, 210, 140, ac, ink === '#fff' ? c2 : '#fff'); else if (art === 'flake') flake(c, 138, 128, 82, ac);
       else if (art === 'cross') { c.fillStyle = '#fff'; c.beginPath(); c.arc(138, 128, 84, 0, 7); c.fill(); c.fillStyle = '#c8201f'; c.fillRect(114, 72, 48, 112); c.fillRect(82, 104, 112, 48); }
       else { c.strokeStyle = ac; c.lineWidth = 22; for (const o of [0, 44, 88]) { c.beginPath(); c.moveTo(46 + o, 206); c.quadraticCurveTo(80 + o, 120, 140 + o, 50); c.stroke(); } }
-      c.fillStyle = ink; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillStyle = ink;
       const parts = t.length > 14 && t.includes(' ') ? (() => { const w = t.split(' '), h = Math.ceil(w.length / 2); return [w.slice(0, h).join(' '), w.slice(h).join(' ')]; })() : [t];
-      let px = 999; for (const s of parts) { fit(c, s, 'italic 900', parts.length > 1 ? 104 : 142, 700); px = Math.min(px, parseFloat(c.font.match(/([\d.]+)px/)[1])); } c.font = F('italic 900', px);
-      parts.forEach((s, j) => c.fillText(s, 282, parts.length > 1 ? 78 + j * 104 : 134));
+      const cap = Math.min(parts.length > 1 ? 74 : 92, ...parts.map((s) => 690 / textWidth(s, 1)));
+      parts.forEach((s, j) => drawText(c, s, 284, parts.length > 1 ? 114 + j * 98 : 128 + cap / 2, cap));
       c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(0, 0, 1024, 5); c.fillRect(0, 251, 1024, 5);
       c.fillStyle = 'rgba(225,228,232,.95)'; for (let x = 18; x < 1024; x += 141) for (const y of [15, 241]) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); }
       c.restore();
