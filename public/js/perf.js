@@ -186,6 +186,13 @@ export function warmUp(world) {
 // ---------------- son işlem ----------------
 // UnrealBloomPass'ın aynısı; yalnız sonucu sahneye ayrı geçişte eklemez, dokuyu Post'a bırakır.
 class BloomTex extends UnrealBloomPass {
+  constructor(...a) {
+    super(...a);
+    // sayı olmayan ya da sonsuz tek bir piksel bulanıklıkla bütün ekrana yayılıp onu bir an karartır: parlamaya sokma
+    const m = this.materialHighPassFilter, t = 'vec4 texel = texture2D( tDiffuse, vUv );';
+    if (!m.fragmentShader.includes(t)) console.warn('parlama süzgeci eklenemedi');
+    m.fragmentShader = m.fragmentShader.replace(t, t + ' if (!(abs(texel.r) + abs(texel.g) + abs(texel.b) < 190000.0)) texel = vec4(0.0, 0.0, 0.0, 1.0);');
+  }
   run(R, src) {
     R.getClearColor(this._oldClearColor); const a = R.getClearAlpha(), ac = R.autoClear;
     R.autoClear = false; R.setClearColor(this.clearColor, 0);
@@ -251,11 +258,9 @@ export class Post {
     if (this.bloom) this.bloom.setSize(w * this.pr, h * this.pr);
   }
   render() {
-    const R = this.renderer, U = this.mat.uniforms, gl = R.getContext();
+    const R = this.renderer, U = this.mat.uniforms;
     R.setRenderTarget(this.rt);
     R.render(this.scene, this.camera);
-    R.setRenderTarget(this.rt); // derinlik bundan sonra okunmaz: telefon onu belleğe yazmasın
-    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     if (this.bloom) U.tBloom.value = this.bloom.run(R, this.rt.texture);
     U.toneMappingExposure.value = R.toneMappingExposure;
     if (!this.blur.enabled) U.strength.value = 0;

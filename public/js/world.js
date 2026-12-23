@@ -251,7 +251,7 @@ export class World {
     this._initParticles();
     this._initSnowfall();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => { this._sizeDirty = true; }); // render() uygular
   }
 
   _readQuality() {
@@ -1132,6 +1132,7 @@ export class World {
   }
 
   resize() {
+    this._sizeDirty = false;
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     if (this.composer) {
@@ -2528,6 +2529,9 @@ export class World {
   shake(a) { this.camShake = Math.max(this.camShake, a); }
 
   render(dt, focus) {
+    // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
+    if (this._sizeDirty) this.resize();
+    this._adaptRes();
     this.time += dt;
     if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
@@ -2675,7 +2679,6 @@ export class World {
     if (this.coinMesh) this.coins.update(_fr);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
-    this._adaptRes();
   }
 
   // Otomatik çözünürlük: kare süresi uzarsa görüntü çözünürlüğü kademeli düşer (akıcılık önce),
