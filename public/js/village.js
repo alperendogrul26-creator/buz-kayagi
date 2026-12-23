@@ -282,6 +282,8 @@ export function resortZones(track, lift, on) {
   const Z = [], S = track.samples, at = (d) => S[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))], add = (d, lat, r) => { const s = at(d); Z.push([s.x + s.nx * lat, s.z + s.nz * lat, r * r]); };
   if (on('evler')) for (const [d, lat, o] of houseSpots(track, lift)) { const w = (o.w || 13) / 2; add(d, lat, w + 4); if (o.terrace) add(d, lat - Math.sign(lat) * 8, 8); else if (o.sign) add(d, lat - Math.sign(lat) * 7, 6); }
   if (on('tribun')) for (const sd of [-1, 1]) for (const k of [-9, 0, 9]) for (const q of [5, 11]) add(track.finishD + 18 + k, sd * (track.half + q), 7);
+  if (on('kapi')) for (const [d, q, rad] of [[track.startD, 2, 5], [track.finishD, 3, 6]]) for (const sd of [-1, 1]) add(d, sd * (track.half + q), rad);
+  if (on('kapi')) { add(track.startD - 5, (lift.side || 1) * (track.half + 5), 6); add(track.finishD - 15, -(lift.side || 1) * (track.half + 3.4), 5); for (let d = track.finishD - 50; d < track.finishD - 8; d += 8) for (const sd of [-1, 1]) add(d, sd * (track.half + 2), 5); }
   const T = lift.towers; if (on('teles') && T.length > 2) for (const [a, b] of [[T[0], T[1]], [T[T.length - 1], T[T.length - 2]]]) { const l = Math.hypot(a.x - b.x, a.z - b.z); for (const k of [0, 9]) Z.push([a.x + (a.x - b.x) / l * k, a.z + (a.z - b.z) / l * k, 100]); }
   return (x, z) => Z.some((c) => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2]);
 }

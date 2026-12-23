@@ -10,6 +10,7 @@ import { yeni } from './features.js';
 import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
+import { buildGates } from './gates.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -804,6 +805,9 @@ export class World {
     }
   }
 
+  // yarışçı bitişi geçince konfeti
+  celebrate() { if (this.gate) this.gate.celebrate(); }
+
   // Çok kopyalı ağı bölge bölge ayırır: görüş dışındaki bölge hiç çizilmez (görüntü aynı kalır)
   _addCells(g, im, size = 250) {
     const cells = new Map(), M = im.instanceMatrix.array;
@@ -1534,8 +1538,11 @@ export class World {
       void arch;
     };
     const resortName = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
-    makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true);
+    this.gate = null;
+    const gateUp = [];
+    if (yeni('kapi')) { this.gate = buildGates(g, track, hAt, this.assets, gateUp, this.quality === 'high'); this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
+    else { makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true); }
 
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
     this.resort = buildResort(g, track, lift, this.quality, this.assets, (gg, im, sz) => this._addCells(gg, im, sz));
@@ -2435,6 +2442,7 @@ export class World {
 
   render(dt, focus) {
     this.time += dt;
+    if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
     this._snowGuns(dt);
     if (focus && focus.preview) {

@@ -964,6 +964,7 @@ function simStep(dt, now) {
       socket.emit('finish', { pid: e.ro.id, time: st.finishTime });
       if (e.ro.id === myId) {
         race.myFinished = true;
+        world.celebrate();
         sfx.play('finish');
       }
     }
@@ -1097,6 +1098,7 @@ function updateHud(dt, now) {
 
   const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
   $('timer').textContent = fmtTime(tms);
+  world.clockMs = tms; // bitişteki süre ekranı
   // boost barı
   const fill = Math.min(1, st.bar);
   const pend = Math.min(1, st.bar + st.driftPending);

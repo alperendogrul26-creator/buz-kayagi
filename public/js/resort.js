@@ -22,6 +22,7 @@ function rand(seed) {
 // Telesiyej hattı: pistin bir yanında, pisti izleyen direkler (keskin virajda katlanmaz)
 import { yeni } from './features.js';
 import { buildLift, buildHouses, buildGuns, buildStands } from './village.js';
+import { buildBoards } from './gates.js';
 
 export function planLift(track) {
   const { samples, N, half } = track;
@@ -344,7 +345,8 @@ export function buildResort(g, track, lift, quality, A, addCells) {
   }
 
   // reklam panoları (A tipi), bitiş düzlüğü ve başlangıç boyunca
-  {
+  if (yeni('pano')) buildBoards(g, track, hAt, A);
+  else {
     const resortName = (track.map.resort || track.map.name).toUpperCase();
     const texts = [resortName, 'KAYAK KULÜBÜ', resortName + ' 2026', 'KAYAK FEDERASYONU', 'DAĞ KURTARMA 112'];
     const colors = ['#d62828', '#1d4ed8', '#0f766e', '#7c3aed', '#ea580c'];

@@ -78,7 +78,7 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 
 Gerçekçi görseller [Poly Haven](https://polyhaven.com)'ın ücretsiz (CC0) içeriklerinden hazırlandı:
 kar ve kaya fotoğraf dokuları (snow_02, rock_face), 360° gökyüzü fotoğrafları (horn-koppe_snow, snowy_hillside,
-kiara_8_sunset, snow_field_puresky, snowy_field), taranmış kaya modeli (rock_07, telefon için sadeleştirildi)
+kiara_8_sunset, snow_field_puresky, snowy_field), kayalık, ahşap ve taş duvar dokuları (weathered_brown_planks, stone_wall), taranmış kaya modeli (rock_07, telefon için sadeleştirildi)
 ve genç ladin ağacı modeli (fir_sapling_medium; karlı görünümle dört açıdan çekilip gür ağaç görsellerine dönüştürüldü).
 Kayakçı modeli: three.js örneklerindeki Ready Player Me insan avatarı (readyplayer.me.glb); yarış montu, kask, gözlük, kayak ve batonlarla giydirildi.
 **Zorluk:** Çok oyunculu odada kurucu lobide **Hız** (Rahat %80 / Normal / Hızlı %115) ve **Engel** (Az / Normal / Çok) seçer; ayar yarış mesajıyla herkese gider, bütün telefonlar aynı pisti kurar (`tracks.js` `tuneMap`). Tek oyunculuda zorluk bölüm bölüm artar: hız, engel sayısı, viraj sertliği ve rakiplerin gücü (`levels.js` `levelDifficulty`). Bölüm kartındaki tek zorluk göstergesi hız ile engel sıklığının ortalamasıdır (`levelScore`).
