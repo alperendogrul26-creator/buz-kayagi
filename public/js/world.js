@@ -1359,7 +1359,7 @@ export class World {
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)
-    this._mapT = performance.now();
+    this._mapT = performance.now() + 4000; // ölçüm yarışın içinde başlasın: önden çekim (~5 sn) daha hafif, yanıltır
     // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
     this._ar = null;
     this._perf = null;
@@ -2700,8 +2700,8 @@ export class World {
     const T = this.track, s = T.samples[Math.round((T.startD - START.back) / 2)], mix = THREE.MathUtils.lerp;
     const far = THREE.MathUtils.clamp(2.1 / this.camera.aspect, 1, 1.5); // dar ekranda biraz geriden: sıra kadraja sığsın
     const at = (d, l, h) => { const x = s.x + s.tx * d + s.nx * l, z = s.z + s.tz * d + s.nz * l; return [x, this._h(x, z) + h, z]; };
-    if (this.gate) { this.camera.position.set(...at(mix(13.8, 11.9, k) * far, mix(-6.4, -3, k), mix(3.1, 2.6, k))); this.camera.lookAt(...at(0.5, mix(0.4, 0.8, k), mix(2.35, 2.2, k))); }
-    else { this.camera.position.set(...at(mix(7.7, 6.8, k), mix(-4.4, -3, k), mix(2.3, 2.1, k))); this.camera.lookAt(...at(0, mix(0.2, 0.6, k), 1.5)); } // Düşük: eski kapı 8 m önde, kamera onunla sıra arasında
+    if (this.gate) { this.camera.position.set(...at(mix(15.4, 11.9, k) * far, mix(-9.6, -3, k), mix(3.3, 2.6, k))); this.camera.lookAt(...at(0.5, mix(0, 0.8, k), mix(2.4, 2.2, k))); }
+    else { this.camera.position.set(...at(mix(7.6, 6.8, k), mix(-5, -2.8, k), mix(2.3, 2.1, k))); this.camera.lookAt(...at(0, mix(0.2, 0.6, k), 1.5)); } // Düşük: eski kapı 8 m önde, kamera onunla sıra arasında
   }
 }
 
