@@ -2327,7 +2327,7 @@ export class World {
     const key = this._snowKey();
     if (yeni('karyagisi')) {
       const storm = key.endsWith('tipi');
-      this.snow = buildSnowfall(Math.round((this.quality === 'high' ? 1500 : 800) * (storm ? 1.7 : 1)), storm); this.snow.userData.key = key;
+      this.snow = buildSnowfall(Math.round((this.quality === 'high' ? 2000 : 1000) * (storm ? 2.4 : 1)), storm); this.snow.userData.key = key;
       this.snowUni = null; this.scene.add(this.snow); return;
     }
     const n = { low: 400, mid: 550, high: 700 }[this.quality];

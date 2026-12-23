@@ -354,13 +354,13 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
     sh.uniforms.uHalf = { value: half };
     if (hi && opt.sun) {
       sh.uniforms.uNoiseB = { value: noiseTex() }; sh.uniforms.uWindB = firWind;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSun; varying float vSun;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSun = aSun;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSun; uniform sampler2D uNoiseB; uniform float uWindB;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        { float sunK = vSun;
-          #ifdef TERRAIN_CLOUD
-            sunK *= 1.0 - 0.34 * smoothstep(0.5, 0.72, texture2D(uNoiseB, vWPosX.xz * 0.0017 + vec2(uWindB * 0.0042, uWindB * 0.0028)).r);
-          #endif
-          reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }`);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSun; varying float vSun; uniform sampler2D uNoiseB; uniform float uWindB;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vSun = aSun;
+        #ifdef TERRAIN_CLOUD
+          vSun *= 1.0 - 0.34 * smoothstep(0.5, 0.72, textureLod(uNoiseB, position.xz * 0.0017 + vec2(uWindB * 0.0042, uWindB * 0.0028), 0.0).r); // köşede: pikselde ek yük yok
+        #endif`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSun;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse *= vSun; reflectedLight.directSpecular *= vSun;`);
     }
     addWorldVaryings(sh);
     sh.vertexShader = sh.vertexShader
@@ -401,7 +401,7 @@ vLat = plat;
           if (offR > 0.0 && expo > 0.38) {
             #ifdef TERRAIN_FAR
               // uzakta aynı doku çok daha büyük ölçekte: yatay katmanlar şerit şerit tekrar etmez
-              float dF = length(cameraPosition - vWPosX), kF = smoothstep(70.0, 150.0, dF);
+              float dF = length(cameraPosition - vWPosX), kF = smoothstep(90.0, 135.0, dF);
               if (kF < 1.0) rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
               if (kF > 0.0) { vec2 fu = ruv * 0.21 + (vNz.xz - 0.5) * 0.24; vec3 fr = textureGrad(cliffMap, fu, rdx * 0.21, rdy * 0.21).rgb; rockC = mix(rockC, fr * (0.75 + 0.6 * vNz.y), kF); }
             #else

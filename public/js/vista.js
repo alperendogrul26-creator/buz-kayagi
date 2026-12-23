@@ -295,9 +295,9 @@ export function buildSnowfall(n, storm) {
       void main(){ float big = aS.x * aS.x, sw = 0.55 + aS.y * 0.8; vec3 B = vec3(64.0, 30.0, 64.0);
         vec3 p = position + uOff * vec3(0.7 + aS.y * 0.6, 0.6 + big * 0.9, 0.7 + aS.y * 0.6) + vec3(sin(uTime * sw + aS.x * 40.0), 0.0, cos(uTime * sw * 0.9 + aS.y * 40.0)) * 0.5;
         vec3 c = cameraPosition - vec3(32.0, 13.0, 32.0); p = mod(p - c, B) + c; vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z;
-        float sz = mix(0.022, 0.085, big) * (1.0 + 0.45 * uK); gl_PointSize = clamp(sz * uScale / max(0.35, d), 1.0, 42.0); vR = smoothstep(4.0, 18.0, gl_PointSize);
-        vA = smoothstep(0.5, 2.2, d) * (1.0 - smoothstep(20.0, 32.0, d)) * mix(0.55, 0.9, aS.y) * mix(1.0, 0.72, vR); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA, vR; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(mix(0.15, 0.0, vR), 1.0, r)); a *= a * vA; if (a < 0.012) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+        float sz = mix(0.036, 0.13, big) * (1.0 + 0.3 * uK); gl_PointSize = clamp(sz * uScale / max(0.35, d), 1.6, 44.0); vR = smoothstep(4.0, 18.0, gl_PointSize);
+        vA = smoothstep(0.5, 2.2, d) * (1.0 - smoothstep(20.0, 32.0, d)) * mix(0.75, 1.0, aS.y) * mix(1.0, 0.66, vR); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying float vA, vR; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(mix(0.15, 0.0, vR), 1.0, r)); a *= mix(1.0, a, vR) * vA; if (a < 0.012) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, a);
       #include <colorspace_fragment>
     }` });
   const m = new THREE.Points(geo, mat); m.frustumCulled = false; m.renderOrder = 8; m.name = 'karYagisi';
