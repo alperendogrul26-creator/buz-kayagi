@@ -146,19 +146,51 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
   if (!ramps.length) return;
   const topMat = new THREE.MeshStandardMaterial({ color: 0xf6f9ff, roughness: 0.88, metalness: 0 });
   whenReady(A, topMat, (m) => { m.map = A.snowDiff; m.normalMap = A.snowNor; });
-  topMat.onBeforeCompile = (sh) => { // ratrak kadifesi rampa boyunca sürer
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR; varying vec2 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;').replace('#include <map_fragment>', `#include <map_fragment>
-      { float w = fwidth(vR.x) * 5.0; float rib = mix(0.5 + 0.5 * cos(vR.x * 31.4), 0.5, clamp(w * 1.5, 0.0, 1.0));
-        diffuseColor.rgb *= 1.0 - 0.09 * rib - 0.1 * smoothstep(0.55, 1.0, vR.y); }`); // dudağa doğru hafif koyulur: kalkış yeri belli olsun
+  // vR: x enine (m), y boyuna (m), z dudağa oran, w yarı genişlik (kar omuzlarında -1: desen yok)
+  topMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR; attribute float aSun; varying vec4 vR; varying float vSun;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vSun = aSun;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vR; varying float vSun;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      float rRib = 0.0, rWorn = 0.0, rIz = 0.0, rEgim = 0.0; // kadife, aşınma, kayak izi ve izin kenar eğimi
+      if (vR.w > 0.0) {
+        float n1 = 0.0, n2 = 0.0;
+        #ifdef USE_NORMALMAP
+          n1 = texture2D(normalMap, vNormalMapUv * 0.9).x - 0.5; n2 = texture2D(normalMap, vNormalMapUv * 3.1).y - 0.5;
+        #endif
+        if (vR.y < 0.75 + n1 * 2.6 + n2 * 1.4) discard;                              // rampa piste düzensiz bir kenarla karışır
+        float px = fwidth(vR.x);
+        rRib = 1.0 - clamp(px * 7.5, 0.0, 1.0);
+        rWorn = exp(-vR.x * vR.x / 3.4) * smoothstep(0.5, 4.0, vR.y) * clamp(0.75 + n1 * 1.6, 0.0, 1.0); // en çok geçilen orta şerit
+        for (int k = 0; k < 6; k++) {                                                // önceki kayakçıların çift oluklu izleri dudağa doğru toplanır
+          float f = float(k), c = (f - 2.5) * 0.92 * (1.0 - 0.5 * vR.z) + sin(vR.y * (0.3 + 0.06 * f) + f * 2.4 + vR.w) * 0.42;
+          float d = abs(vR.x - c) - 0.14, a = abs(d), sd = d * (vR.x > c ? 1.0 : -1.0) > 0.0 ? 1.0 : -1.0;
+          float w = 0.045 + 0.012 * n2, g = (1.0 - smoothstep(w, w + 0.03 + px, a)) * (0.65 + 0.35 * fract(f * 0.618)) * clamp(1.0 - px * 9.0, 0.25, 1.0);
+          rIz = max(rIz, g); rEgim += sd * smoothstep(0.01, w, a) * (1.0 - smoothstep(w, w + 0.05, a));
+        }
+        diffuseColor.rgb *= 1.0 - 0.1 * mix(0.5, 0.5 + 0.5 * cos(vR.x * 31.416), rRib) * (1.0 - 0.8 * rWorn) - 0.05 * rWorn;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.79, 0.92), rIz);
+        diffuseColor.rgb *= mix(vec3(0.888, 0.998, 1.05), vec3(1.0), smoothstep(0.05, 0.6, vR.z)); // dipte pistin mavimsi tonuyla başlar
+        diffuseColor.rgb *= 1.0 - 0.12 * smoothstep(0.5, 1.0, vR.z);                  // dudağa doğru hafif koyulur: kalkış yeri belli olsun
+      } else diffuseColor.rgb *= vec3(0.92, 0.985, 1.03);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef USE_NORMALMAP
+      if (vR.w > 0.0) {
+        vec3 fN = texture2D(normalMap, vNormalMapUv * 4.3 + 0.17).xyz * 2.0 - 1.0;
+        normal = normalize(normal + tbn * vec3(fN.xy * 0.45, 0.0) * smoothstep(18.0, 4.0, length(vViewPosition)));
+        vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+        vec3 gW = (dFdx(vR.x) * r1 + dFdy(vR.x) * r2) * sign(dot(dpx, r1)); float gl = length(gW);
+        if (gl > 1e-6) normal = normalize(normal + gW / gl * (sin(vR.x * 31.416) * 0.34 * rRib * (1.0 - 0.8 * rWorn) - rEgim * 0.55 * rRib));
+      }
+      #endif`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun; reflectedLight.directSpecular *= vSun;');
   };
-  topMat.customProgramCacheKey = () => 'rampaUst';
+  topMat.customProgramCacheKey = () => 'rampaUst2';
   // yanlar: kürekle kesilmiş, katman katman sıkışmış kar
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide });
   whenReady(A, wallMat, (m) => { m.map = A.snowDiff; m.normalMap = A.snowNor; });
   wallMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR; varying vec2 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;').replace('#include <map_fragment>', `#include <map_fragment>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR; attribute float aSun; varying vec2 vR; varying float vSun;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vSun = aSun;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR; varying float vSun;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vSun; reflectedLight.directSpecular *= vSun;').replace('#include <map_fragment>', `#include <map_fragment>
       { // vR: x çevre boyunca, y yerden yükseklik (m)
         float n1 = 0.0;
         #ifdef USE_MAP
@@ -183,8 +215,19 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
     const P = (u, w, dy = 0.02) => { const [x, z] = at(u, w); return [x, base(x, z) + H(u) + dy, z]; };
     // üst yüzey: fizikle birebir aynı
     const o = T.p.length / 3;
-    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = rp.len * i / NU, w = rp.w * (j / NV - 0.5); T.p.push(...P(u, w)); T.u.push(w / 6, u / 6); T.r.push(w, u / rp.len); }
+    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = rp.len * i / NU, w = rp.w * (j / NV - 0.5); T.p.push(...P(u, w)); T.u.push(w / 6, u / 6); T.r.push(w, u, u / rp.len, hw); }
     for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = o + i * (NV + 1) + j, b = a + NV + 1; T.i.push(a, b, a + 1, a + 1, b, b + 1); }
+    // kar omuzları: ratrağın iki yana ittiği, elle düzeltilmiş kar sırtı (kayılan yüzeyin dışında)
+    for (const s of [-1, 1]) {
+      const NS = 34, OF = [-0.2, 0.0, 0.2, 0.42, 0.64], HT = [-0.02, 0.17, 0.27, 0.2, -0.32], b0 = T.p.length / 3;
+      for (let i = 0; i <= NS; i++) {
+        const u = 0.5 + (rp.len - 0.55) * i / NS, k = Math.min(1, u / 2.4) * (0.62 + 0.75 * vnoise(u * 1.15 + rp.x0, s * 3 + rp.z0)), sh = (vnoise(u * 0.8 + rp.z0, s * 7) - 0.5) * 0.16;
+        for (let j = 0; j < OF.length; j++) { const w = s * (hw + OF[j] + sh * (j ? 1 : 0)), lump = j && j < 4 ? (vnoise(u * 3.1 + j * 1.7, s * 5 + rp.x0) - 0.5) * 0.1 : 0; T.p.push(...P(u, w, HT[j] * k + lump * k + (j === 4 ? -0.1 : 0))); T.u.push(w / 2.4, u / 2.4); T.r.push(w, u, u / rp.len, -1); }
+      }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < OF.length - 1; j++) { const a = b0 + i * OF.length + j, b = a + OF.length; if (s > 0) T.i.push(a, b, a + 1, a + 1, b, b + 1); else T.i.push(a, a + 1, b, b, a + 1, b + 1); }
+      const e = T.p.length / 3; T.p.push(...P(rp.len, s * (hw + 0.2), -0.3)); T.u.push(0, 0); T.r.push(0, 0, 1, -1); // ön uçta kapanır
+      const L = b0 + NS * OF.length; for (let j = 0; j < OF.length - 1; j++) { if (s > 0) T.i.push(L + j, e, L + j + 1); else T.i.push(L + j, L + j + 1, e); }
+    }
     // çevre: sol yan, arka yüz, sağ yan (dışa doğru yayılan etek)
     const ring = [];
     for (let i = 1; i <= NU; i++) ring.push([rp.len * i / NU, -hw, 0, -1]);
@@ -211,7 +254,7 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
     // boya: kenar şeritleri, iki ok, dudakta turuncu bant
     for (const s of [-1, 1]) {
       const rows = [];
-      for (let i = 0; i <= NU; i++) { const u = rp.len * i / NU; rows.push([hw - 0.62, hw - 0.42, hw - 0.12, hw].map((w, j) => [...P(u, s * w, 0.06), j === 0 ? 0 : 1])); }
+      for (let i = 0; i <= NU; i++) { const u = 0.9 + (rp.len - 0.9) * i / NU; rows.push([hw - 0.82, hw - 0.62, hw - 0.3, hw - 0.12].map((w, j) => [...P(u, s * w, 0.06), j === 0 || j === 3 ? 0 : 1])); }
       paint.band(rows, BLUE);
       for (const uc of [rp.len * 0.36, rp.len * 0.64]) {
         const ar = [];
@@ -226,7 +269,8 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
   }
   const geo = (D, col) => {
     const b = new THREE.BufferGeometry();
-    b.setAttribute('position', new THREE.Float32BufferAttribute(D.p, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(D.u, 2)); b.setAttribute('aR', new THREE.Float32BufferAttribute(D.r, 2));
+    b.setAttribute('position', new THREE.Float32BufferAttribute(D.p, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(D.u, 2)); b.setAttribute('aR', new THREE.Float32BufferAttribute(D.r, col ? 2 : 4));
+    b.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(D.p.length / 3).fill(255), 1, true)); // world._bakeSun doldurur
     if (col) b.setAttribute('color', new THREE.Float32BufferAttribute(D.c, 3));
     b.setIndex(D.i); b.computeVertexNormals(); return b;
   };

@@ -1108,6 +1108,14 @@ export class World {
     const a = B.tg.attributes.aSun, G = track.grid;
     if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
     a.needsUpdate = true;
+    g.traverse((m) => { // rampalar pistle aynı güneş/gölge tonunu alır
+      const b = m.name === 'rampa' && m.geometry.attributes.aSun, P = b && m.geometry.attributes.position; if (!b) return;
+      for (let i = 0; i < b.count; i++) {
+        const fx = Math.max(0, Math.min(G.nx - 1.001, (P.getX(i) - G.minX) / G.C)), fz = Math.max(0, Math.min(G.nz - 1.001, (P.getZ(i) - G.minZ) / G.C)), x = Math.floor(fx), z = Math.floor(fz), u = fx - x, v = fz - z, k = z * G.nx + x, A = a.array;
+        b.array[i] = (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + G.nx] * (1 - u) + A[k + G.nx + 1] * u) * v;
+      }
+      b.needsUpdate = true;
+    });
     if (!strong || !this.assets.treeMat) return;
     const c = new THREE.Color();
     g.traverse((m) => {
