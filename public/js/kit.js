@@ -14,13 +14,16 @@ export function kitMaterials(A) {
     wood: std({ roughness: 0.85 }), stone: std({ roughness: 0.95 }), snow: std({ roughness: 0.9 }),
     paint: std({ roughness: 0.55, side: THREE.DoubleSide }), metal: std({ roughness: 0.42, metalness: 0.7 }), ice: std({ roughness: 0.12, metalness: 0.1 }),
     glow: std({ roughness: 0.25, emissive: 0xffffff }),
-    alu: std({ roughness: 0.3, metalness: 0.88 }), print: std({ roughness: 0.36, emissive: 0xffffff }), // eloksallı alüminyum; parlak baskılı levha
+    alu: std({ roughness: 0.3, metalness: 0.88 }), print: std({ roughness: 0.36, emissive: 0xffffff }), lit: std({ roughness: 0.75, emissive: 0xffffff, side: THREE.DoubleSide }), // eloksallı alüminyum; parlak baskılı levha; ışığı pişmiş iç yüzey
   };
   // sıcak ışıklı pencere: camın içi köşe renginden parlar
   k.glow.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor * 0.75;'); };
   // baskı: karşı ışıkta da okunur kalsın diye rengin bir kısmı kendinden
   k.print.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor * 0.16;'); };
   k.print.customProgramCacheKey = () => 'baski';
+  // iç yüzey: üstüne düşen lamba ışığı köşe rengine pişirilmiş, gölgede de o kadar aydınlık kalır
+  k.lit.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor * 0.55;'); };
+  k.lit.customProgramCacheKey = () => 'icYuzey';
   const load = (n, srgb) => A._t(n, srgb);
   Promise.all([load('wood_diff.jpg', true), load('wood_nor.jpg', false), load('stone_diff.jpg', true), load('stone_nor.jpg', false), A.promise]).then(([wd, wn, sd, sn]) => {
     for (const [m, d, n, t] of [[k.wood, wd, wn, 2.4], [k.stone, sd, sn, 2.6], [k.snow, A.snowDiff, A.snowNor, 0]]) { if (d) m.map = d; if (n) m.normalMap = n; m.needsUpdate = true; void t; }

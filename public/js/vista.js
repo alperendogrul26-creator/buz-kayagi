@@ -276,10 +276,10 @@ export function buildSunRays(sunDir) {
   const mat = new THREE.MeshBasicMaterial({ map: t, blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false, opacity: 0 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), mat); m.renderOrder = 20; m.frustumCulled = false; m.visible = false; m.name = 'huzme';
   const dir = new THREE.Vector3(); let vis = 0;
-  return { mesh: m, strength: 0, color: mat.color, step(dt, camera, hAt) {
+  return { mesh: m, strength: 0, color: mat.color, step(dt, camera, hAt, roof = 0) { // roof: kamera çatı altındaysa güneş görünmez
     camera.getWorldDirection(dir); const p = camera.position, face = Math.max(0, (dir.dot(sunDir) - 0.35) / 0.65);
     let open = 1; if (face > 0) for (let d = 8; d < 420; d *= 1.35) if (hAt(p.x + sunDir.x * d, p.z + sunDir.z * d) > p.y + sunDir.y * d) { open = 0.12; break; } // güneş yamacın arkasında
-    vis += (open - vis) * Math.min(1, dt * 3); const o = this.strength * vis * face * face; m.visible = o > 0.01; if (!m.visible) return;
+    vis += (open * (1 - roof) - vis) * Math.min(1, dt * 3); const o = this.strength * vis * face * face; m.visible = o > 0.01; if (!m.visible) return;
     mat.opacity = o; m.position.copy(p).addScaledVector(sunDir, 900); m.quaternion.copy(camera.quaternion);
   } };
 }
@@ -289,18 +289,19 @@ export function buildSunRays(sunDir) {
 export function buildSnowfall(n, storm) {
   const P = new Float32Array(n * 3), S = new Float32Array(n * 2); for (let i = 0; i < n; i++) { P[i * 3] = Math.random() * 64; P[i * 3 + 1] = Math.random() * 30; P[i * 3 + 2] = Math.random() * 64; S[i * 2] = Math.random(); S[i * 2 + 1] = Math.random(); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('aS', new THREE.BufferAttribute(S, 2));
-  const uni = { uTime: { value: 0 }, uScale: { value: 400 }, uOff: { value: new THREE.Vector3() }, uK: { value: storm ? 1 : 0 } };
+  const uni = { uTime: { value: 0 }, uScale: { value: 400 }, uOff: { value: new THREE.Vector3() }, uK: { value: storm ? 1 : 0 }, uIn: { value: 0 } }; // uIn: kamera kapalı başlangıcın içinde
   const mat = new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec2 aS; uniform float uTime, uScale, uK; uniform vec3 uOff; varying float vA, vR;
+    vertexShader: `attribute vec2 aS; uniform float uTime, uScale, uK, uIn; uniform vec3 uOff; varying float vA, vR;
       void main(){ float big = aS.x * aS.x, sw = 0.55 + aS.y * 0.8; vec3 B = vec3(64.0, 30.0, 64.0);
         vec3 p = position + uOff * vec3(0.7 + aS.y * 0.6, 0.6 + big * 0.9, 0.7 + aS.y * 0.6) + vec3(sin(uTime * sw + aS.x * 40.0), 0.0, cos(uTime * sw * 0.9 + aS.y * 40.0)) * 0.5;
         vec3 c = cameraPosition - vec3(32.0, 13.0, 32.0); p = mod(p - c, B) + c; vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z;
         float sz = mix(0.036, 0.13, big) * (1.0 + 0.3 * uK); gl_PointSize = clamp(sz * uScale / max(0.35, d), 1.6, 44.0); vR = smoothstep(4.0, 18.0, gl_PointSize);
-        vA = smoothstep(0.5, 2.2, d) * (1.0 - smoothstep(20.0, 32.0, d)) * mix(0.75, 1.0, aS.y) * mix(1.0, 0.66, vR); gl_Position = projectionMatrix * mv; }`,
+        vA = smoothstep(0.5, 2.2, d) * (1.0 - smoothstep(20.0, 32.0, d)) * mix(0.75, 1.0, aS.y) * mix(1.0, 0.66, vR) * mix(1.0, smoothstep(6.6, 8.2, d), uIn); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying float vA, vR; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = (1.0 - smoothstep(mix(0.15, 0.0, vR), 1.0, r)); a *= mix(1.0, a, vR) * vA; if (a < 0.012) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, a);
       #include <colorspace_fragment>
     }` });
   const m = new THREE.Points(geo, mat); m.frustumCulled = false; m.renderOrder = 8; m.name = 'karYagisi';
+  m.userData.uni = uni;
   m.userData.step = (dt, t, scale) => { // esinti yavaşça değişir; tipide sert ve yatay
     const g = storm ? 1 + 0.35 * Math.sin(t * 0.7) + 0.2 * Math.sin(t * 1.9) : 1, w = storm ? 15 * g : 1.5 + Math.sin(t * 0.13) * 1.1; uni.uTime.value = t; uni.uScale.value = scale;
     uni.uOff.value.x += WIND.x * w * dt; uni.uOff.value.z += WIND.y * w * dt; uni.uOff.value.y -= (storm ? 2.6 : 1.25) * dt;
