@@ -1,7 +1,8 @@
 // Gerçekçi görseller: Poly Haven'dan (CC0) fotoğraf dokuları, 360° gökyüzü,
 // taranmış kaya modeli ve gerçek ladin modelinden hazırlanmış ağaç görselleri.
 import * as THREE from 'three';
-import { buildFir, buildDeadTree, firMaterials } from './fir.js';
+import { buildFir, buildDeadTree, firMaterials, firWind } from './fir.js';
+import { noiseTex } from './vista.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareSkierAsset } from './skier.js';
 
@@ -332,7 +333,7 @@ export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
 }
 
 // Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı
-export function terrainMaterial(a, sunDir, half = 20, q = 'low') {
+export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
   const hi = q !== 'low' && !!a.cliffDiff;
   const mat = new THREE.MeshStandardMaterial({
     map: a.snowDiff, normalMap: a.snowNor, roughnessMap: a.snowRough,
@@ -340,7 +341,10 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low') {
   });
   // Orta: uçurum dokusu tek yönden; Yüksek: üç yönden (dik yüzde uzamaz) + kaya kabartması
   if (hi) mat.defines = q === 'high' ? { TERRAIN_HI: '', TERRAIN_TRI: '' } : { TERRAIN_HI: '' };
-  mat.customProgramCacheKey = () => 'terrain' + q;
+  // büyük ölçekli güneş/gölge (aSun, harita açılırken hesaplanır) ve yavaşça geçen bulut gölgeleri
+  if (hi && opt.sun) { mat.defines.TERRAIN_SUN = ''; if (opt.cloud) mat.defines.TERRAIN_CLOUD = ''; }
+  if (hi && opt.far) mat.defines.TERRAIN_FAR = '';
+  mat.customProgramCacheKey = () => 'terrain' + q + (opt.far ? 'u' : '') + (opt.sun ? 's' : '') + (opt.cloud ? 'b' : '');
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.rockMap = { value: a.rockDiff };
     sh.uniforms.rockNor = { value: a.rockNor };
@@ -348,6 +352,16 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low') {
     sh.uniforms.cliffNor = { value: a.cliffNor || a.rockNor };
     sh.uniforms.sunDirX = { value: sunDir };
     sh.uniforms.uHalf = { value: half };
+    if (hi && opt.sun) {
+      sh.uniforms.uNoiseB = { value: noiseTex() }; sh.uniforms.uWindB = firWind;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSun; varying float vSun;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vSun = aSun;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSun; uniform sampler2D uNoiseB; uniform float uWindB;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { float sunK = vSun;
+          #ifdef TERRAIN_CLOUD
+            sunK *= 1.0 - 0.34 * smoothstep(0.5, 0.72, texture2D(uNoiseB, vWPosX.xz * 0.0017 + vec2(uWindB * 0.0042, uWindB * 0.0028)).r);
+          #endif
+          reflectedLight.directDiffuse *= sunK; reflectedLight.directSpecular *= sunK; }`);
+    }
     addWorldVaryings(sh);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float rockW;\nattribute float plat;\nvarying float vRockX;\nvarying float vLat;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\nattribute vec4 nz;\n#endif')
@@ -385,7 +399,14 @@ vLat = plat;
           vec3 rockC = vec3(0.0);
           // en iyi durumda bile kaya çıkmayacak pikselde (pist, karlı yamaç) doku hiç okunmaz
           if (offR > 0.0 && expo > 0.38) {
-            rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
+            #ifdef TERRAIN_FAR
+              // uzakta aynı doku çok daha büyük ölçekte: yatay katmanlar şerit şerit tekrar etmez
+              float dF = length(cameraPosition - vWPosX), kF = smoothstep(70.0, 150.0, dF);
+              if (kF < 1.0) rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
+              if (kF > 0.0) { vec2 fu = ruv * 0.21 + (vNz.xz - 0.5) * 0.24; vec3 fr = textureGrad(cliffMap, fu, rdx * 0.21, rdy * 0.21).rgb; rockC = mix(rockC, fr * (0.75 + 0.6 * vNz.y), kF); }
+            #else
+              rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
+            #endif
             #ifdef TERRAIN_TRI
               // ikinci yüz yalnız iki yön birbirine yakınken karışır (köşede dikiş görünmez)
               vec2 h2 = axY ? (axX ? wp.zy : wp.xy) : (axX ? wp.xy : wp.zy);

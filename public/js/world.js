@@ -11,6 +11,7 @@ import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinG
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildGates } from './gates.js';
+import { fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -329,7 +330,6 @@ export class World {
     this._readQuality();
     this._sizeShadow();
     this._initComposer();
-    this.scene.remove(this.snow); this.snow.geometry.dispose(); this.snow.material.dispose();
     this._initSnowfall();
     this._setPR(this.maxPR);
     this._ar = null; this._perf = null; this._mapT = performance.now(); // gölgelendiriciler yeniden derlenirken takılma sayılmaz
@@ -338,7 +338,8 @@ export class World {
     A.dropOldSkies();
     if (!this.track) return;
     if (!inRace) { this.loadTrack(this.track); return; }
-    if (this.scene.fog) this.scene.fog.density = this.quality === 'low' ? 0.0011 : 0.00125;
+    if (this.scene.fog) this.scene.fog.density = (this.quality === 'low' ? 0.0011 : 0.00125) * (this.track.map.id === 'firtina' && yeni('karyagisi') ? 1.5 : 1);
+    fogValley.x = yeni('vadisis') ? 0.45 : 0;
     const id = SKIES[this.track.map.id], g = this.mapGroup;
     if (id) A.promise.then(() => A.sky(id)).then((tex) => { if (tex && this.mapGroup === g) this.scene.background = tex; });
   }
@@ -351,16 +352,29 @@ export class World {
       gr.addColorStop(0, 'rgba(30,45,70,0.55)'); gr.addColorStop(0.45, 'rgba(30,45,70,0.32)'); gr.addColorStop(1, 'rgba(30,45,70,0)');
       c.fillStyle = gr; c.fillRect(0, 0, w2, h2);
     }, false);
-    const items = [];
+    const items = [], fit = yeni('temas');
     for (const o of track.obstacles) items.push([o.x, o.z, o.rock ? o.r * 3.0 : 4.2]);
     for (const f of forest) if (!f.slope) items.push([f.x, f.z, (f.kind === 'young' ? 1.4 : 3.6) * f.s]);
     for (const d of this.decoRocks || []) items.push([d.x, d.z, d.s * 3.2]);
+    if (fit) { // yapıların dibi de otursun: evler, telesiyej direkleri, kapı ayakları
+      const at = (d) => track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
+      if (yeni('evler')) for (const [d, lat, o] of track._houses || []) { const p = at(d), w = (o.w || 11) + 7, e = (o.d || 9) + 7; items.push([p.x + p.nx * lat, p.z + p.nz * lat, w * 1.25, e * 1.25, Math.atan2(p.tx, p.tz) - Math.PI / 2 * Math.sign(lat)]); }
+      if (yeni('teles')) for (const t of (planLift(track).towers || []).slice(1, -1)) items.push([t.x, t.z, 6.5]);
+      if (yeni('kapi')) for (const d of [track.startD, track.finishD]) for (const sd of [-1, 1]) { const p = at(d), l = sd * (track.half + 1.9); items.push([p.x + p.nx * l, p.z + p.nz * l, 5]); }
+    }
     if (!items.length) return;
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ map: this.aoTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, fog: true });
     const im = new THREE.InstancedMesh(geo, mat, items.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), v = new THREE.Vector3();
-    items.forEach(([x, z, s], k) => { m4.compose(v.set(x, hAt(x, z) + 0.05, z), q, sc.set(s, 1, s)); im.setMatrixAt(k, m4); });
+    const nr = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q2 = new THREE.Quaternion();
+    items.forEach(([x, z, s, s2 = s, yaw = 0], k) => {
+      if (fit) { // yamaçta düz durup yarısı kara gömülmesin: zeminin eğimine yatar
+        const e = Math.max(0.6, Math.min(3, s * 0.3)); nr.set(hAt(x - e, z) - hAt(x + e, z), 2 * e, hAt(x, z - e) - hAt(x, z + e)).normalize();
+        q.setFromUnitVectors(up, nr); if (yaw) q.multiply(q2.setFromAxisAngle(up, yaw));
+      }
+      m4.compose(v.set(x, hAt(x, z) + 0.05, z), q, sc.set(s, 1, s2)); im.setMatrixAt(k, m4);
+    });
     im.renderOrder = 0;
     g.add(im);
   }
@@ -1081,6 +1095,26 @@ export class World {
       if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
       if (M.hz && this.rangeUni) this.rangeUni.uHz.value.lerp(new THREE.Color(M.hz), 0.45);
       if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);
+      if (this.rangeUni && this.rangeUni.uSun) { this.scene.fog.color.copy(this.rangeUni.uHz.value); if (!strong) this.rangeUni.uSunC.value.multiplyScalar(0.55); }
+      this._bakeSun(track, g, strong);
+      if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
+      else if (this.rays) { this.rays.strength = 0; this.rays.mesh.visible = false; }
+    });
+  }
+
+  // yamaçların güneşte ve gölgede kalan yerleri; uzaktaki ağaç kartları da aynı tonda kararır
+  _bakeSun(track, g, strong) {
+    const B = this._sunBake; if (!B || B.g !== g) return;
+    const a = B.tg.attributes.aSun, G = track.grid;
+    if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
+    a.needsUpdate = true;
+    if (!strong || !this.assets.treeMat) return;
+    const c = new THREE.Color();
+    g.traverse((m) => {
+      if (!m.isInstancedMesh || m.material !== this.assets.treeMat) return;
+      const M = m.instanceMatrix.array;
+      for (let i = 0; i < m.count; i++) { const x = Math.round((M[i * 16 + 12] + m.position.x - G.minX) / G.C), z = Math.round((M[i * 16 + 14] + m.position.z - G.minZ) / G.C), v = a.array[Math.max(0, Math.min(G.nz - 1, z)) * G.nx + Math.max(0, Math.min(G.nx - 1, x))] / 255; m.setColorAt(i, c.setRGB(0.5 + 0.5 * v, 0.55 + 0.45 * v, 0.66 + 0.34 * v)); }
+      m.instanceColor.needsUpdate = true;
     });
   }
 
@@ -1124,7 +1158,12 @@ export class World {
     this.skyUni.top.value.set(th.skyTop || 0x2f7fe0);
     this.skyUni.horizon.value.set(th.fog);
     const { samples, N, half } = track;
-    this._buildRanges(g, th);
+    fogValley.x = yeni('vadisis') ? 0.45 : 0;
+    if (track.map.id === 'firtina' && yeni('karyagisi')) this.scene.fog.density *= 1.5; // tipide görüş kısalır
+    const vista = yeni('manzara');
+    if (vista) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length); g.add(this.ranges); }
+    else this._buildRanges(g, th);
+    if (!this.snow || this.snow.userData.key !== this._snowKey()) this._initSnowfall();
 
     // ----- karlı arazi -----
     const snowTex = canvasTex(256, 256, (c, w, h) => {
@@ -1210,6 +1249,8 @@ export class World {
       }
       tg.setAttribute('nz', new THREE.BufferAttribute(nz, 4, true));
     }
+    const sunOn = yeni('golge'), cloudOn = this.quality === 'high' && yeni('bulut');
+    if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else this._sunBake = null;
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = snowNormalTex();
@@ -1218,7 +1259,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality);
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn, far: vista });
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true;
@@ -1548,7 +1589,16 @@ export class World {
     this.resort = buildResort(g, track, lift, this.quality, this.assets, (gg, im, sz) => this._addCells(gg, im, sz));
 
     // ----- uzaktaki dağlar (sırtlı, kayalık, karlı zirveler) -----
-    const mProtos = [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
+    if (vista) {
+      const storm = track.map.id === 'firtina', hi = this.quality === 'high', put = () => {
+        if (this.mapGroup !== g) return;
+        const peaks = buildPeaks(g, track, A, this.rangeUni);
+        if (yeni('bulut')) buildClouds(g, track, peaks, this.rangeUni, hi);
+        if (yeni('savrulan')) { if (hi) buildSpindrift(g, track, hAt, this.rangeUni, storm); if (storm) buildGroundDrift(g, track, hAt); }
+      };
+      if (A.ready) put(); else A.promise.then(put);
+    }
+    const mProtos = vista ? [] : [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
     const mMat = A.ready && A.rockDiff ? mountainMaterial(A) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     const mSpots = [];
     const mCount = 48;
@@ -2271,7 +2321,15 @@ export class World {
 
   // Havada süzülen ince kar: farklı boyda tanecikler, rüzgârla yana savrulur, kendi etrafında döner gibi
   // parıldar (güneşe bakan an ışıldar). Kameranın çevresinde 80 m'lik kutuda dolaşır.
+  _snowKey() { return yeni('karyagisi') ? this.quality + (this.track && this.track.map.id === 'firtina' ? 'tipi' : '') : 'eski' + this.quality; }
   _initSnowfall() {
+    if (this.snow) { this.scene.remove(this.snow); this.snow.geometry.dispose(); this.snow.material.dispose(); }
+    const key = this._snowKey();
+    if (yeni('karyagisi')) {
+      const storm = key.endsWith('tipi');
+      this.snow = buildSnowfall(Math.round((this.quality === 'high' ? 1500 : 800) * (storm ? 1.7 : 1)), storm); this.snow.userData.key = key;
+      this.snowUni = null; this.scene.add(this.snow); return;
+    }
     const n = { low: 400, mid: 550, high: 700 }[this.quality];
     const pos = new Float32Array(n * 3), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -2303,11 +2361,12 @@ export class World {
         }`,
     });
     this.snow = new THREE.Points(geo, mat);
-    this.snow.frustumCulled = false;
+    this.snow.frustumCulled = false; this.snow.userData.key = key;
     this.scene.add(this.snow);
   }
 
   _stepSnow(dt) {
+    if (this.snow.userData.step) { this.snow.userData.step(dt, this.time, this.pUni ? this.pUni.uScale.value : 400); return; }
     const p = this.snow.geometry.attributes.position.array, sd = this.snow.geometry.attributes.aSeed.array;
     const c = this.camera.position, t = this.time;
     if (this.snowUni) { this.snowUni.uTime.value = t; if (this.pUni) this.snowUni.uScale.value = this.pUni.uScale.value; }
@@ -2570,6 +2629,7 @@ export class World {
     firWind.value = this.time;
     this._stepFirLod();
     this._stepSnow(dt);
+    if (this.rays && this.track) this.rays.step(dt, this.camera, this.track.visualH || this.track.heightAt);
     this._stepFx(dt);
     if (this.coinT) this.coinT.value = this.time;
     if (this.composer) this.composer.render(dt);
