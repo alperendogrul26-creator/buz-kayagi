@@ -60,7 +60,7 @@ function rangeGeos() {
     return { g, hz: l.hz };
   }));
 }
-export function buildRanges(uni, seed) {
+export function buildRanges(uni, seed, storm) { // storm: tipi göğü de kaplar
   const grp = new THREE.Group(), tail = '\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n';
   const turn = new THREE.Group(); turn.rotation.y = seed * 1.7; grp.add(turn);
   rangeGeos().forEach((r, li) => {
@@ -68,10 +68,10 @@ export function buildRanges(uni, seed) {
       uniforms: { ...uni, uN: { value: noiseTex() }, uHaze: { value: r.hz } }, side: THREE.DoubleSide,
       vertexShader: 'attribute vec2 aH; varying vec3 vN; varying vec2 vH; void main(){ vN = mat3(modelMatrix) * normal; vH = aH; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform vec3 uHz, uSunC, uSun; uniform sampler2D uN; uniform float uHaze; varying vec3 vN; varying vec2 vH;
-        void main(){ vec3 n = normalize(vN); vec3 t = texture2D(uN, vec2(vH.y * 52.0, vH.x * 1.9)).rgb, t2 = texture2D(uN, vec2(vH.y * 15.0 + 0.3, vH.x * 1.1)).rgb;
-          n = normalize(n + vec3(t.g - 0.5, (t2.r - 0.5) * 0.4, t.r - 0.5) * 0.34);
-          float snow = smoothstep(0.26, 0.6, n.y * 1.05 + vH.x * 0.22 + (t.g - 0.5) * 0.3 + (t2.g - 0.5) * 0.22);
-          vec3 alb = mix(mix(vec3(0.17, 0.185, 0.215), vec3(0.33, 0.33, 0.35), t.r), vec3(0.9, 0.93, 0.98), snow);
+        void main(){ vec3 n = normalize(vN); vec3 t = texture2D(uN, vec2(vH.y * 52.0, vH.x * 1.9)).rgb, t2 = texture2D(uN, vec2(vH.y * 15.0 + 0.3, vH.x * 1.1)).rgb, t3 = texture2D(uN, vec2(vH.y * 118.0 + vH.x * 2.3, vH.x * 8.5 - vH.y * 21.0)).rgb;
+          n = normalize(n + vec3(t.g - 0.5, (t2.r - 0.5) * 0.4, t.r - 0.5) * 0.34 + (t3 - 0.5) * vec3(0.42, 0.2, 0.42));
+          float snow = smoothstep(0.36, 0.52, n.y * 0.95 + vH.x * 0.2 + (t.g - 0.5) * 0.34 + (t2.g - 0.5) * 0.3 + (t3.r - 0.5) * 0.5);
+          vec3 alb = mix(mix(vec3(0.2, 0.205, 0.22), vec3(0.36, 0.355, 0.36), t3.g), vec3(0.9, 0.93, 0.98), snow);
           float dl = max(dot(n, normalize(uSun)), 0.0);
           vec3 c = alb * (uSunC * dl * 1.05 + vec3(0.45, 0.51, 0.62) * (0.62 + 0.38 * n.y));
           float h = uHaze + (1.0 - uHaze) * (1.0 - smoothstep(-0.12, 0.5, vH.x)) * 0.92;       // etekler sise gömülür
@@ -80,9 +80,9 @@ export function buildRanges(uni, seed) {
     m.renderOrder = 5 - li; m.frustumCulled = false; m.name = 'siradag'; turn.add(m);
   });
   // fotoğraf gökyüzünün yer kısmı sıradağların arkasında pusa karışır
-  const hz = new THREE.Mesh(new THREE.CylinderGeometry(1330, 1330, 760, 48, 1, true).translate(0, 180, 0), new THREE.ShaderMaterial({ uniforms: uni, side: THREE.BackSide, transparent: true, depthWrite: false,
+  const hz = new THREE.Mesh(new THREE.CylinderGeometry(1330, 1330, storm ? 1900 : 760, 48, 1, true).translate(0, storm ? 750 : 180, 0), new THREE.ShaderMaterial({ uniforms: uni, side: THREE.BackSide, transparent: true, depthWrite: false,
     vertexShader: 'varying float vY; void main(){ vY = position.y / 1330.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }',
-    fragmentShader: `uniform vec3 uHz; varying float vY; void main(){ gl_FragColor = vec4(uHz, 1.0 - smoothstep(0.13, 0.40, vY));${tail} }` }));
+    fragmentShader: `uniform vec3 uHz; varying float vY; void main(){ gl_FragColor = vec4(uHz, 1.0 - smoothstep(${storm ? '0.45, 1.2' : '0.13, 0.40'}, vY));${tail} }` }));
   hz.renderOrder = 2; hz.frustumCulled = false; hz.name = 'ufukPusu'; grp.add(hz);
   // sis denizi: ufkun altını tamamen kapatır (fotoğraf gökyüzünün yer kısmı görünmez), üstü bulut gibi dalgalı
   const P = [], E = [], I = [], NA = 72, el = [-1.5, -0.5, -0.12, -0.03, 0.02, 0.07, 0.12, 0.17];

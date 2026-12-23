@@ -403,7 +403,7 @@ vLat = plat;
               // uzakta aynı doku çok daha büyük ölçekte: yatay katmanlar şerit şerit tekrar etmez
               float dF = length(cameraPosition - vWPosX), kF = smoothstep(90.0, 135.0, dF);
               if (kF < 1.0) rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
-              if (kF > 0.0) { vec2 fu = ruv * 0.21 + (vNz.xz - 0.5) * 0.24; vec3 fr = textureGrad(cliffMap, fu, rdx * 0.21, rdy * 0.21).rgb; rockC = mix(rockC, fr * (0.75 + 0.6 * vNz.y), kF); }
+              if (kF > 0.0) { vec2 fu = ruv * 0.21 + (vNz.xz - 0.5) * 0.05; vec3 fr = textureGrad(cliffMap, fu, rdx * 0.21, rdy * 0.21).rgb; rockC = mix(rockC, fr * (0.75 + 0.6 * vNz.y), kF); }
             #else
               rockC = textureGrad(cliffMap, ruv, rdx, rdy).rgb;
             #endif
