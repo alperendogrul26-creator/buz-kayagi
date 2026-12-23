@@ -180,6 +180,10 @@ function rand(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
+// Başlangıç dizilimi: herkes aynı çizgide, kendi kapağının arkasında (kayak kros düzeni). Ortadaki kulvarlar önce dolar.
+export const START = { back: 8, lane: 3.2, lanes: 8 };
+export const startLat = (grid) => ((grid % 2 ? 1 : -1) * (Math.floor((grid % START.lanes) / 2) + 0.5)) * START.lane;
+
 export function buildTrack(map) {
   const P = map.pts;
   const n = P.length;

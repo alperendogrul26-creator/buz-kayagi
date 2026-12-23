@@ -1,5 +1,5 @@
 // Oyun fiziği: kayakçı hareketi, drift, boost, rüzgar koridoru, engeller ve çarpışmalar.
-import { locate } from './tracks.js';
+import { locate, START, startLat } from './tracks.js';
 
 export const PHYS = {
   maxSpeed: 46,        // birim/sn (boostsuz son hız)
@@ -31,12 +31,9 @@ export const angWrap = (a) => {
 };
 
 export function createPlayer(id, track, grid) {
-  const row = Math.floor(grid / 2);
-  const col = grid % 2;
-  const d = track.startD - 8 - row * 7;
-  const i = Math.max(0, Math.round(d / 2));
+  const i = Math.max(0, Math.round((track.startD - START.back) / 2));
   const s = track.samples[i];
-  const lat = (col === 0 ? -1 : 1) * Math.min(10, track.half * 0.3) + (row % 2 ? 3 : 0);
+  const lat = startLat(grid);
   const heading = Math.atan2(s.tx, s.tz);
   return {
     id,
@@ -418,8 +415,10 @@ export function botInput(p, track, dt, bot) {
   const N = track.N;
   const look = Math.round(8 + p.speed * 0.35);
   const ahead = track.samples[Math.min(N - 1, p.hint + look)];
-  bot.laneT = (bot.laneT || 0) - dt;
-  if (bot.laneT <= 0) { bot.lane = (Math.random() - 0.5) * track.half * 1.1; bot.laneT = 2 + Math.random() * 3; }
+  // kapaktan çıkarken kendi kulvarında kalır, sonra yayılır (yan yana başlayanlar birbirinin üstüne kırmasın)
+  if (bot.lane === undefined) { const s = track.samples[p.hint]; bot.lane = (p.x - s.x) * s.nx + (p.z - s.z) * s.nz; bot.laneT = 1.2 + Math.random() * 1.5; bot.spread = 2; }
+  bot.laneT -= dt;
+  if (bot.laneT <= 0) { bot.lane = bot.spread-- > 0 ? bot.lane * 0.75 + (Math.random() - 0.5) * 5 : (Math.random() - 0.5) * track.half * 1.1; bot.laneT = 2 + Math.random() * 3; }
   let tx = ahead.x + ahead.nx * (bot.lane || 0), tz = ahead.z + ahead.nz * (bot.lane || 0);
   // önündeki engelden kaç
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);

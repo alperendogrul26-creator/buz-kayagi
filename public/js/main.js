@@ -1085,6 +1085,7 @@ function updateHud(dt, now) {
   if (lines > 0.01) { const tt = performance.now() / 1000; sl.style.transform = `rotate(${(Math.sin(tt * 1.7) * 2.5).toFixed(2)}deg) scale(${(1.02 + Math.sin(tt * 9) * 0.015).toFixed(3)})`; }
   // geri sayım
   const left = race.startAt - now;
+  if (left <= 0 && !race.gatesOpen) { race.gatesOpen = true; world.openGates(); }
   $('btnHint').classList.toggle('hidden', !btnMode() || left < -1500);
   const cd = $('countdown');
   if (left > 0) {
