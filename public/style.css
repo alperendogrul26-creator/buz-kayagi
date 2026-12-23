@@ -50,6 +50,12 @@ button.danger { background: linear-gradient(135deg, #ff5a5a, #c2185b); }
 /* HUD */
 #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
 #hud button { pointer-events: auto; touch-action: none; }
+/* yarış öncesi önden çekim: göstergeler gizli, görüntü karanlıktan açılır */
+#hud { transition: opacity .18s; }
+#hud.intro { opacity: 0; transition: none; }
+#hud.intro button { pointer-events: none; }
+#veil { position: fixed; inset: 0; z-index: 9; background: #0a1322; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#veil.on { opacity: 1; transition: none; }
 #topLeft { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); text-shadow: 0 2px 6px rgba(0,0,0,.6); }
 #pos { font-size: 54px; font-weight: 900; line-height: 1; font-style: italic; }
 #pos sup { font-size: 24px; }
