@@ -11,12 +11,20 @@
       S.setItem = function (k, v) { return set.call(this, this === L ? P + k : k, v); };
       S.removeItem = function (k) { return del.call(this, this === L ? P + k : k); };
     } catch (e) { /* özel gezinme */ } })();
+    const JS = { ms: 0, n: 0 }; // oyunun kendi işi kare başına kaç ms sürüyor
+    { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (g) => raf((t) => { const a = performance.now(); g(t); const d = performance.now() - a; if (g.name === 'frame') { JS.ms += d; JS.n++; } }); }
     addEventListener('load', () => { // kare hızı ve etkin grafik seviyesi
       const b = document.createElement('div'); b.id = 'denemeBilgi';
       b.style.cssText = 'position:fixed;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px system-ui;color:#fff;background:rgba(10,30,60,.6);padding:1px 8px;border-radius:8px;white-space:nowrap';
       b.textContent = 'DENEME'; document.body.appendChild(b);
-      let n = 0, t0 = performance.now(); const AD = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
-      const f = (t) => { n++; if (t - t0 >= 1000) { const q = window.__game && __game.world && __game.world.quality; b.textContent = 'DENEME · ' + Math.round(n * 1000 / (t - t0)) + ' fps' + (AD[q] ? ' · ' + AD[q] : ''); n = 0; t0 = t; } requestAnimationFrame(f); };
+      let n = 0, t0 = performance.now(), worst = 0, old = null; const AD = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
+      // yarış içindeki en düşük fps de yazılır (3-2-1'den 3 sn sonra başlar)
+      const f = (t) => { n++; if (t - t0 >= 1000) {
+        const G = window.__game, W = G && G.world, q = W && W.quality, r = G && G.race, fps = Math.round(n * 1000 / (t - t0));
+        if (r && r !== old) { old = r; worst = 0; }
+        if (r && !r.myFinished && performance.now() - r.startAt > 3000) worst = Math.min(worst || 999, fps);
+        b.textContent = 'DENEME · ' + fps + ' fps' + (worst ? ' (en düşük ' + worst + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
+        JS.ms = JS.n = 0; n = 0; t0 = t; } requestAnimationFrame(f); };
       requestAnimationFrame(f);
     });
   </script>
