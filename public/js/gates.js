@@ -225,7 +225,8 @@ function confetti(g, p, X, updaters, k = 1) {
 // ---------------- reklam panoları ----------------
 // Çit filesinin önünde, alüminyum çerçeveye gerilmiş vinil: hafif bombeli ve kırışık, köşelerinde bağlama halkası, üstünde kar. İsimler oyuna özel, gerçek marka değil.
 export function buildBoards(g, track, hAt, A) {
-  const name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), { half } = track, S = track.samples, at = (d) => S[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
+  const name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), { half } = track, S = track.samples;
+  const at = (d) => { const u = Math.max(0, Math.min(track.N - 1.001, d / 2)), i = Math.floor(u), f = u - i, a = S[i], b = S[i + 1], o = {}; for (const k of ['x', 'z', 'nx', 'nz', 'tx', 'tz']) o[k] = a[k] + (b[k] - a[k]) * f; return o; };
   const B = [[name, '#c81f2b', '#8f1019', 'peaks'], ['BUZ KAYAĞI KUPASI', '#123a8c', '#0a2459', 'flake'], ['TOZKAR KAYAK', '#f2f4f6', '#d8dde2', 'peaks', '#14171c', '#e2541b'], ['KAR TANESİ KAFE', '#0e6d64', '#08433d', 'flake'], ['DAĞ KURTARMA 112', '#ef8a12', '#c9650a', 'cross'], ['BEYAZ ÇİZGİ KAYAK OKULU', '#23272e', '#0f1115', 'stripe', '#ffffff', '#3fb4ff']];
   const n = B.length, map = canvas(lowMem() ? 512 : 1024, (lowMem() ? 128 : 256) * n, (c, W, H) => {
     const k = W / 1024; c.scale(k, k);
@@ -246,7 +247,11 @@ export function buildBoards(g, track, hAt, A) {
     });
   });
   const vinyl = new THREE.MeshStandardMaterial({ map, roughness: 0.38, side: THREE.DoubleSide }), W = 4.1, HH = 1.0, NX = 14, NY = 4, tilt = -0.12;
-  const spots = []; for (const [d0, d1] of [[track.finishD - 118, track.finishD - 4], [track.startD + 6, track.startD + 62]]) for (const sd of [-1, 1]) { let k = sd > 0 ? 0 : 3; for (let d = d0; d < d1; d += 4.7) spots.push([d, sd, k++ % n]); }
+  const spots = []; for (const [d0, d1] of [[track.finishD - 118, track.finishD - 4], [track.startD + 6, track.startD + 62]]) for (const sd of [-1, 1]) { 
+    // aralık çit boyunca ölçülür: virajın iç yanında panolar üst üste binmez
+    let k = sd > 0 ? 0 : 3, yol = 9, px = null, pz = 0;
+    for (let d = d0; d < d1; d += 0.25) { const s = at(d), x = s.x + s.nx * sd * (half + 0.2), z = s.z + s.nz * sd * (half + 0.2); if (px !== null) yol += Math.hypot(x - px, z - pz); px = x; pz = z; if (yol >= 4.7) { spots.push([d, sd, k++ % n]); yol = 0; } }
+  }
   // uzun pano dizisi 40 m'lik parçalar hâlinde tek ağ
   const groups = new Map(); spots.forEach((p) => { const k = Math.floor(p[0] / 40) + ':' + p[1]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
   for (const list of groups.values()) {
