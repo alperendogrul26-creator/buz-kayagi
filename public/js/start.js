@@ -32,7 +32,7 @@ export function buildStart(g, track, hAt, A, updaters, hi) {
     const x = (k - N / 2) * L, y = G(x, ZG), e = k === 0 ? 1 : k === N ? -1 : 0, w = (L - GATE_W) / 2 - 0.06, u0 = e > 0 ? 0 : -w, u1 = e < 0 ? 0 : w;
     const poly = [[u0, y - 0.35], [u1, y - 0.35], [u1, y + 1.12], [u0, y + 1.12]], mid = (u0 + u1) / 2;
     kit.add('print', plate(poly, -0.05, 0.1, ...WHITE), null, x, 0, ZG);
-    if (!e) for (const ry of hi ? [Math.PI, 0] : [Math.PI]) {
+    if (!e) for (const ry of [Math.PI, 0]) {
       kit.add('print', plate([[-w, y + 0.02], [w, y + 0.02], [w, y + 0.2], [-w, y + 0.2]], 0.05, 0.015, COL.dark, COL.main), null, x, 0, ZG, 0, ry, 0);
       kit.add('print', flake3D(0.33, 0.03, COL.main, COL.dark, { y: y + 0.66, z0: 0.05 }), null, x, 0, ZG, 0, ry, 0);
     }
@@ -49,10 +49,10 @@ export function buildStart(g, track, hAt, A, updaters, hi) {
   const lampAt = tent(g, kit, new Air(M), { A, G, ymid, name, hi });
   for (const m of kit.build(A, 'baslangicKapi')) g.add(m);
 
-  sideBoards(g, p, A, half, name, hi);
+  sideBoards(g, p, A, half, name);
   laneLines(g, p, hAt);
   startHut(g, track, place(track.startD - 5), A, track.map.liftSide || 1);
-  const drop = gates(g, p, A, updaters, hi), lamps = startLamps(g, M, ...lampAt);
+  const drop = gates(g, p, A, updaters), lamps = startLamps(g, M, ...lampAt);
   return { count: lamps, open: () => { drop(); lamps(0); } };
 }
 
@@ -149,13 +149,13 @@ function startLamps(g, M4, y, z) {
   return (n) => M.forEach((m, j) => m.color.set(n === 0 ? 0x00f04a : j < 4 - n ? 0xff1a0c : 0x3a0d0a));
 }
 // öne devrilen kapaklar: üstünde kulvar numarası; yalnız açılırken hareket eder
-function gates(g, p, A, updaters, hi) {
+function gates(g, p, A, updaters) {
   const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth('BUZ KAYAĞI', 1), L = [];
   const body = plate([[-w + c, 0.02], [w - c, 0.02], [w, 0.02 + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, 0.02 + c]], -0.035, 0.07, COL.dark, COL.main, 0x14171c);
   const art = [plate([[-w + 0.04, 0.09], [w - 0.04, 0.09], [w - 0.04, 0.16], [-w + 0.04, 0.16]], 0.035, 0.012, COL.acc), plate(slant(-w + 0.02, -w + 0.5, 0.21, h - 0.05), 0.035, 0.02, ...WHITE), text3D('BUZ KAYAĞI', cp, 0.03, 0xe9eef5, 0xffffff, COL.side, { u: -w + 0.72, y: 0.48 - cp / 2, z0: 0.035, align: 'left', bevel: 0.01 })];
   for (let i = 0; i < START.lanes; i++) { // 1 numara soldadır
     const no = text3D(String(i + 1), 0.4, 0.03, COL.word0, COL.word1, COL.wordS, { u: -w + 0.35, y: 0.28, z0: 0.055, bevel: 0.01 }), parts = [body];
-    for (const f of [...art, no]) { parts.push(f.clone().rotateY(Math.PI)); if (hi) parts.push(f); }
+    for (const f of [...art, no]) { parts.push(f.clone().rotateY(Math.PI), f); }
     const m = new THREE.Mesh(mergeGeometries(parts.map((o) => { const q = o.index ? o.toNonIndexed() : o.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'color'].includes(k)) q.deleteAttribute(k); return q; })), kitMaterials(A).print);
     const x = (START.lanes / 2 - 0.5 - i) * START.lane, [wx, wz] = p.W(x, ZG), e = 0.9, y = p.gy(x, ZG);
     m.position.set(wx, p.y0 + y + 0.03, wz); m.rotation.set(0, p.yaw, Math.atan((p.gy(x + e, ZG) - p.gy(x - e, ZG)) / (2 * e)), 'YZX'); // yan eğime oturur, menteşe ekseninde döner
@@ -171,7 +171,7 @@ function gates(g, p, A, updaters, hi) {
 }
 
 // yapının iki yanını çite bağlayan baskılı panolar
-function sideBoards(g, p, A, half, name, hi) {
+function sideBoards(g, p, A, half, name) {
   const kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), a = START_X + 0.5, b = half + 0.1, H = 1.1, z = ZG;
   if (b - a < 0.5) return;
   const n = Math.max(1, Math.round((b - a) / 3.4)), w = (b - a) / n;
@@ -179,7 +179,7 @@ function sideBoards(g, p, A, half, name, hi) {
     const x = sd * (a + (i + 0.5) * w), blue = i % 2 === 0, e = w / 2 - 0.05, ya = p.gy(x - e, z), yb = p.gy(x + e, z), y = (ya + yb) / 2, txt = blue ? name : 'BUZ KAYAĞI KUPASI', r = Math.atan2(yb - ya, 2 * e);
     kit.add('print', plate([[-e, -0.3], [e, -0.3], [e, H], [-e, H]], -0.04, 0.08, ...(blue ? [COL.dark, COL.main, 0x14171c] : WHITE)), null, x, y + 0.1, z, 0, 0, r);
     const cap = Math.min(0.42, 0.42 * (e * 2 - 0.5) / textWidth(txt, 0.42));
-    if (w > 1.6) for (const ry of hi ? [Math.PI, 0] : [Math.PI]) kit.add('print', text3D(txt, cap, 0.03, ...(blue ? [0xe9eef5, 0xffffff, COL.side] : [COL.word0, COL.word1, COL.wordS]), { y: H / 2 - cap / 2, z0: 0.04, bevel: 0.01 }), null, x, y + 0.1, z, 0, ry, r);
+    if (w > 1.6) for (const ry of [Math.PI, 0]) kit.add('print', text3D(txt, cap, 0.03, ...(blue ? [0xe9eef5, 0xffffff, COL.side] : [COL.word0, COL.word1, COL.wordS]), { y: H / 2 - cap / 2, z0: 0.04, bevel: 0.01 }), null, x, y + 0.1, z, 0, ry, r);
     kit.box('alu', e * 2 + 0.06, 0.06, 0.13, x, y + 0.1 + H, z, ALU, 0, 0, r).snowSlab(w + 0.2, 0.8, 0.3, x, y - 0.1, z, i * 5 + sd + 2, 0, r);
     for (const s of [-1, 1]) kit.bar('alu', [x + s * e * 0.8, y + 0.9, z], [x + s * e * 0.8, y - 0.1, z - 0.8], 0.05, ALU);
   }

@@ -5,6 +5,7 @@ const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5'
 const BOT_NAMES = ['Kartopu', 'Buzkıran', 'Çığ', 'Ayaz', 'Tipi', 'Kırağı', 'Poyraz'];
 const MAX_PLAYERS = 8;
 
+const START_IN = 5200; // ms: yaklaşık 2 sn önden tanıtım çekimi, sonra 3-2-1
 export class Room {
   constructor(hostId, send, broadcast) {
     this.send = send;
@@ -94,10 +95,10 @@ export class Room {
         s.boxes = types.map(() => true);
         s.finish = [];
         s.phase = 'countdown';
-        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst, roster, startIn: 4000 });
+        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst, roster, startIn: START_IN });
         this.sendRoom();
         const rid = s.raceId;
-        setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, 4000);
+        setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, START_IN);
         break;
       }
       case 'state': {

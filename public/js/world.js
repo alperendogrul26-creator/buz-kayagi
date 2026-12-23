@@ -2565,8 +2565,11 @@ export class World {
       // geri sayımda kamera çıkış yapısının içinde: alçak ve ileri bakar, tavan görünür; "başla"dan sonra 0,8 sn'de takip kamerasına döner
       this.gateT = focus.ready && this.gate ? 0 : (this.gateT ?? 1) + dt;
       const gs = 1 - THREE.MathUtils.smoothstep(this.gateT, 0, 0.8);
-      if (this.snow.userData.uni) this.snow.userData.uni.uIn.value = gs; // çatının altına kar yağmaz
-      this.roofed = gs;
+      const front = focus.intro != null; // yarış öncesi önden çekim
+      if (this.introOn && !front) this.camInited2 = false; // çekim bitince kamera arkaya kesmeyle geçer, uçmaz
+      this.introOn = front;
+      this.roofed = front ? 0 : gs;
+      if (this.snow.userData.uni) this.snow.userData.uni.uIn.value = this.roofed; // çatının altına kar yağmaz
       const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
@@ -2608,6 +2611,7 @@ export class World {
       this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4);
       cp.x += this.rumX; cp.y += this.rumY;
       if (this.ranges) this.ranges.position.set(cp.x, cp.y, cp.z);
+      if (front) this._introCam(focus.intro);
       if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
         const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
@@ -2690,6 +2694,15 @@ export class World {
   }
 
   resetCamera() { this.camInit = false; this.camInited2 = false; }
+
+  // yarış öncesi çekim: kamera çıkış yapısının önünde, sıranın karşısında yavaşça süzülüp yaklaşır (k 0..1)
+  _introCam(k) {
+    const T = this.track, s = T.samples[Math.round((T.startD - START.back) / 2)], mix = THREE.MathUtils.lerp;
+    const far = THREE.MathUtils.clamp(2.1 / this.camera.aspect, 1, 1.5); // dar ekranda biraz geriden: sıra kadraja sığsın
+    const at = (d, l, h) => { const x = s.x + s.tx * d + s.nx * l, z = s.z + s.tz * d + s.nz * l; return [x, this._h(x, z) + h, z]; };
+    if (this.gate) { this.camera.position.set(...at(mix(13.8, 11.9, k) * far, mix(-6.4, -3, k), mix(3.1, 2.6, k))); this.camera.lookAt(...at(0.5, mix(0.4, 0.8, k), mix(2.35, 2.2, k))); }
+    else { this.camera.position.set(...at(mix(7.7, 6.8, k), mix(-4.4, -3, k), mix(2.3, 2.1, k))); this.camera.lookAt(...at(0, mix(0.2, 0.6, k), 1.5)); } // Düşük: eski kapı 8 m önde, kamera onunla sıra arasında
+  }
 }
 
 function angDiff(a, b) {
