@@ -334,7 +334,7 @@ export function buildFences(g, track, hAt, addCells, sway) {
   posts.forEach((p, k) => { q.setFromAxisAngle(UP, k * 2.4); im.setMatrixAt(k, m4.compose(V.set(p.x, hAt(p.x, p.z), p.z), q, S1)); });
   im.name = 'citDirek'; im.castShadow = true; addCells(g, im);
   // keskin virajların dışında yüksek güvenlik ağı
-  const hiMat = netMaterial(alpha, 0xc4351f, sway, 1.25), runs = [];
+  const hiMat = netMaterial(alpha, 0xc4351f, sway, 0.8), runs = [];
   let run = null;
   for (let i = 0; i < N; i++) {
     const s = samples[i], hard = Math.abs(s.curv) > 0.0125 && s.d > track.startD + 20 && s.d < track.finishD - 10, side = s.curv > 0 ? -1 : 1;
