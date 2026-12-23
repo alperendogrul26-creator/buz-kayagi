@@ -181,6 +181,7 @@ function snowNormalTex() {
 
 // Yüksek seviyede 3D ağaçların pist kenarından uzaklığı (m); daha ötesi görsel kart
 const FIR_FAR = 30;
+const LODD = 110; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
 const RELIEF = 9; // Yüksek: kaya yüzündeki girinti çıkıntının büyüklüğü (m)
 
 export class World {
@@ -788,11 +789,11 @@ export class World {
     }
   }
 
-  // 3D ağaç hücresi kameraya 210 m'den uzaksa görsel karta geçer; sınırda gidip gelmesin diye 20 m pay var
+  // 3D ağaç hücresi kameraya LODD'den uzaksa görsel karta geçer; sınırda gidip gelmesin diye 15 m pay var
   _stepFirLod() {
     const c = this.camera.position;
     for (const l of this.firLod || []) {
-      const d = Math.hypot(l.x - c.x, l.z - c.z) - l.r, far = d > (l.far ? 190 : 210);
+      const d = Math.hypot(l.x - c.x, l.z - c.z) - l.r, far = d > LODD - (l.far ? 15 : 0);
       if (far === l.far) continue;
       l.far = far;
       for (const m of l.hi) m.visible = !far;
