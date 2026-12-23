@@ -1,15 +1,16 @@
-// Başlangıç: kayak krostaki gibi üstü kapalı çıkış yapısı. İçinde yan yana kulvarlar, her kulvarın önünde "başla" ile
-// öne devrilen kapak, ışıklı tavan; dışında baskılı duvarlar, karlı çatı ve BAŞLANGIÇ alnı.
+// Başlangıç: Dünya Kupası kayak kros yarışlarındaki gibi fanlarla şişirilen, üstü kapalı çıkış yapısı. İçinde yan yana
+// kulvarlar ve her kulvarın önünde "başla" ile öne devrilen kapak var; yazılar kumaşın kıvrımına baskı.
 // Yalnız görüntü: kayakçıların yeri tracks.js'teki START'tan gelir. Geri sayımdaki iç kamera world.js render'da.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit, kitMaterials } from './kit.js';
-import { flake3D, plate, text3D, textWidth } from './lettering.js';
-import { crestCore, padding, placer, sign } from './gates.js';
+import { flake3D, flakeFlat, plate, polyFlat, text3D, textFlat, textWidth } from './lettering.js';
+import { Air, arch, puff, range, ringAt } from './air.js';
+import { placer } from './gates.js';
 import { canvas } from './gear.js';
 import { START, vnoise } from './tracks.js';
 
-const COL = { main: 0x1a66dc, dark: 0x0b338c, acc: 0xffb31a, acc2: 0x0a2a72, frame: 0x0a2358, word0: 0x0b3a9c, word1: 0x1554cc, wordS: 0x071f57, side: 0x8fa3c4, glow: 0xbfe0ff };
+const COL = { main: 0x1a66dc, dark: 0x0b338c, acc: 0xffb31a, navy: 0x0a2a72, word0: 0x0b3a9c, word1: 0x1554cc, wordS: 0x071f57, side: 0x8fa3c4 };
 const WHITE = [0xd3dbe6, 0xffffff, 0x9aa5b4], ALU = 0xc4ccd4, SL = 0.21; // SL: yazıyla aynı eğim
 const GATE_W = 2.0, GATE_H = 0.8, ZG = 2.15; // kapak ölçüsü ve kayakçının ne kadar önünde durduğu
 const Z0 = -5.4, Z1 = 2.95; // yapının arka ve ön ucu; geri sayımda kamera da içeride kalır
@@ -18,14 +19,13 @@ const slant = (u0, u1, y0, y1) => [[u0 + y0 * SL, y0], [u1 + y0 * SL, y0], [u1 +
 
 export function buildStart(g, track, hAt, A, updaters, hi) {
   const { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), place = placer(track, hAt), p = place(track.startD - START.back);
-  const L = START.lane, X = START_X, N = START.lanes, HX = X + 0.24;
+  const L = START.lane, X = START_X, N = START.lanes;
   // yapı pistin yan eğimine paralel durur (dikmeler dik kalır): tavan, kapak sırası ve zemin birbirine koşut görünür
   const roll = (p.gy(X, 0) - p.gy(-X, 0)) / (2 * X), G = (x, z) => p.gy(x, z) - roll * x;
-  const frame = (yaw, x = p.s.x, z = p.s.z) => { const k = new Kit().at(x, p.y0, z, yaw), a = yaw === p.yaw ? roll : -roll; k.M.multiply(new THREE.Matrix4().set(1, 0, 0, 0, a, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)); return k; };
-  const kit = frame(p.yaw), back = (geo, x, y, z) => kit.add('print', geo, null, x, y, z, 0, Math.PI, 0);
+  const kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw); kit.M.multiply(new THREE.Matrix4().set(1, 0, 0, 0, roll, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+  const M = kit.M.clone();
   let t0 = -1e9, dz = 0; for (let x = -X; x <= X; x += 0.8) { t0 = Math.max(t0, G(x, 0)); dz += (G(x, Z1) - G(x, Z0)) / (Z1 - Z0) / (Math.floor(2 * X / 0.8) + 1); }
-  const cs = dz * 0.5, yc = (z) => t0 + 4.2 + cs * z; // iç tavan: yamacın yarısı kadar öne eğik
-  const zc = Z1 - 0.4, yl = yc(zc) - 0.42, y0 = yl + 0.34, y1 = y0 + 1.6, yb = yc(Z0) + 0.55, yt = (z) => yb + (y1 - yb) * (z - Z0) / (Z1 - Z0); // yl: çıkış ağzının üstü; yt: dış çatı çizgisi
+  const ymid = (z) => t0 + 4.55 + dz * 0.5 * z; // çatı hücrelerinin orta yüzeyi: yamacın yarısı kadar öne eğik
 
   // ---- kulvar araları: baskılı ayırma levhası, tutamaklı iki dikme ----
   for (let k = 0; k <= N; k++) {
@@ -46,130 +46,108 @@ export function buildStart(g, track, hAt, A, updaters, hi) {
     }
   }
 
-  // ---- yan duvarlar: dışı mavi baskılı, içi açık renk; altı yamacı izler, önü minderli ----
-  for (const sd of [-1, 1]) {
-    const x = sd * X, gz = (z) => G(x, z), n = 7, T = 0.44, w = (Z1 - Z0) / n;
-    for (const f of [-1, 1]) { // f: duvarın baktığı yan; levha düzleminde u = -f·z
-      const out = f === sd, put = (geo) => kit.add('print', geo, null, x, 0, 0, 0, f * Math.PI / 2, 0);
-      const P = (a, b, lo, hi2) => { const q = [[-f * a, lo(a)], [-f * b, lo(b)], [-f * b, hi2(b)], [-f * a, hi2(a)]]; return f > 0 ? q.reverse() : q; }, up = (h) => (z) => gz(z) + h;
-      for (let i = 0; i < n; i++) {
-        const a = Z0 + w * i + 0.008, b = a + w - 0.016;
-        if (out) put(plate(P(a, b, up(-0.3), yt), T / 2 - 0.05, 0.05, COL.dark, COL.main, 0x14171c));
-        else { put(plate(P(a, b, up(-0.3), up(1.12)), T / 2 - 0.05, 0.07, COL.dark, COL.main, 0x14171c)); put(plate(P(a, b, up(1.13), up(1.24)), T / 2 - 0.05, 0.06, COL.acc)); }
-      }
-      if (!out) { // açık renk üst yarı, kaburga dikmeleri ve kupa adı
-        innerWall(kit, x + f * (T / 2), gz, yc); for (const z of [-3.5, -1.5, 0.5]) kit.box('alu', 0.1, yc(z) - gz(z) - 1.2, 0.1, x + f * (T / 2 + 0.03), (yc(z) + gz(z) + 1.2) / 2, z, ALU);
-        if (hi) put(text3D('BUZ KAYAĞI KUPASI', 0.3, 0.03, COL.word0, COL.word1, COL.wordS, { u: f * 2.5, y: gz(-2.5) + 2.35, z0: T / 2 - 0.02, bevel: 0.01 }).applyMatrix4(new THREE.Matrix4().makeScale(0.5, 0.5, 1).setPosition(f * 1.25, (gz(-2.5) + 2.35) / 2, 0)));
-        continue;
-      }
-      const zm = (Z0 + Z1) / 2, m = gz(zm), h = yt(zm) - m, u = (z) => -f * z, cap = Math.min(0.72, 0.72 * 4.6 / textWidth(name, 0.72));
-      for (const [o, ww, c] of [[-0.42, 0.42, 0xffffff], [0.2, 0.14, COL.acc]]) { const uu = u(Z1 - 1.0) + o - (y1 * SL) * 0.5; put(plate(slant(uu, uu + ww, gz(Z1 - 1) + 0.9, Math.min(yt(Z1), yt(Z1 - 2)) - 0.02), T / 2, 0.02, c)); }
-      put(flake3D(0.62, 0.05, 0xffffff, 0x9aa5b4, { u: u(zm) - 2.5, y: m + h * 0.56, z0: T / 2 })); put(text3D(name, cap, 0.05, 0xe9eef5, 0xffffff, COL.side, { u: u(zm) - 1.65, y: m + h * 0.56 - cap / 2, z0: T / 2, align: 'left' }));
-    }
-    const yf = gz(Z1), yr = gz(Z0);
-    kit.box('print', T - 0.02, y1 - yf + 0.5, 0.1, x, (y1 + yf - 0.5) / 2, Z1, 0xf2f4f7).box('print', T - 0.02, yb - yr + 0.5, 0.1, x, (yb + yr - 0.5) / 2, Z0, 0xf2f4f7);
-    kit.box('alu', T + 0.1, y1 - yf + 0.6, 0.08, x, (y1 + yf - 0.4) / 2, Z1 + 0.06, ALU).box('alu', T + 0.1, yb - yr + 0.6, 0.08, x, (yb + yr - 0.4) / 2, Z0 - 0.06, ALU);
-    padding(kit, x, yf, 1.0, 0.55, 0x1a58c4, 0x1a58c4, Z1 + 0.1);
-  }
-
-  // ---- alın: yokuş aşağı BAŞLANGIÇ yazısı; içeride çıkış ağzının üstünde kulvar numaraları ----
-  const cap = 1.0, zb = zc - 0.28;
-  kit.box('paint', HX * 2, y1 - yl, 0.56, 0, (yl + y1) / 2, zc, COL.acc2).box('glow', X * 2 - 0.6, 0.04, 0.05, 0, yl - 0.01, zc - 0.08, COL.glow).box('paint', HX * 2 + 0.06, 0.12, 0.7, 0, y1 + 0.05, zc, 0x22262d);
-  for (let i = 0; i < N; i++) { // 1 numara soldadır
-    const x = (N / 2 - 0.5 - i) * L;
-    back(plate([[-L / 2 + 0.012, yl], [L / 2 - 0.012, yl], [L / 2 - 0.012, yl + 0.5], [-L / 2 + 0.012, yl + 0.5]], 0, 0.05, COL.dark, COL.main, 0x14171c), x, 0, zb);
-    back(plate(slant(-0.34, 0.34, 0, 0.4), 0.05, 0.04, ...WHITE), x, yl + 0.03, zb);
-    back(text3D(String(i + 1), 0.29, 0.03, COL.word0, COL.word1, COL.wordS, { y: 0.055, z0: 0.09, u: 0.0, bevel: 0.01 }), x, yl + 0.03, zb);
-    for (const e of [-1, 1]) kit.box('paint', 1.02, 0.3, 0.05, x + e * 0.98, yl + 0.23, zb - 0.07, 0x0d1016); // lamba kutusu
-    if (hi) for (const e of [-1, 0, 1]) for (const s of [-1, 1]) kit.add('paint', new THREE.CylinderGeometry(0.125, 0.125, 0.13, 10, 1, true, Math.PI, Math.PI).rotateX(Math.PI / 2), 0x0d1016, x + s * 0.98 + e * 0.31, yl + 0.23, zb - 0.15); // siperlik
-  }
-  { const [fx, fz] = p.W(0, zc), k2 = frame(p.yaw + Math.PI, fx, fz); crestCore(k2, textWidth('BAŞLANGIÇ', cap, 0.03) / 2 + 0.7, y0, y1, 0.2, 0x14171c);
-    k2.box('print', HX * 2, y0 - yl + 0.04, 0.1, 0, (yl + y0) / 2 - 0.02, -0.28, COL.acc2);
-    sign(k2, { HX, y0, y1, z0: 0.3, K: COL, word: 'BAŞLANGIÇ', wordCap: cap, name, back: false }); for (const [k, v] of Object.entries(k2.parts)) (kit.parts[k] ||= []).push(...v); }
-
-  // tonozların ön ağzını kapatan alın içi: aynı kumaş
-  back(plate([[-X, yl + 0.5], [X, yl + 0.5], [X, yl + 1.12], [-X, yl + 1.12]], 0, 0.03, COL.main, 0x0f3da6, COL.acc2), 0, 0, zb);
-
-  // ---- iç tavan: kulvar başına bir tonoz (gergin lacivert kumaş), aralarında ışık şeritli alüminyum kaburgalar ----
-  const zi0 = Z0 + 0.15, zi1 = zb - 0.02, rx = Math.atan(-cs), along = (key, w, h, x, dy, col, a = zi0, b = zi1) => kit.box(key, w, h, Math.hypot(b - a, (b - a) * cs), x, yc((a + b) / 2) + dy, (a + b) / 2, col, rx);
-  kit.add('lit', vaults(yc, zi0, zi1, hi), null);
-  for (let k = 0; k <= N; k++) {
-    const x = (k - N / 2) * L; along('alu', 0.2, 0.16, x, -0.01, ALU);
-    if (k && k < N) along('glow', 0.12, 0.03, x, -0.1, 0xffffff, zi0 + 0.1, zi1 - 0.1);
-  }
-  for (const z of hi ? [-3.5, -1.5, 0.5] : [-1.5]) for (let i = 0; i < N; i++) { // kumaşı geren kavisli borular
-    const pts = []; for (let j = 0; j <= 12; j++) { const u = 0.49 * Math.sin((j / 12 - 0.5) * Math.PI); pts.push(new THREE.Vector3((i - N / 2 + 0.5 + u) * L, yc(z) + arch(u) - 0.035, z)); }
-    kit.add('alu', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), hi ? 22 : 12, 0.034, 6), ALU);
-  }
-  if (hi) for (let i = 0; i < 74; i++) { // çıkış ağzının ön kenarından sarkan buz saçakları: kümeler hâlinde
-    const u = (i + 0.7 * vnoise(i * 1.7, 4)) / 74, x = (u - 0.5) * (X * 2 - 1), h = vnoise(x * 0.8 + 5, 2) ** 2 * 0.62 * (0.4 + 0.6 * vnoise(i * 3.1, 8)); if (h > 0.05) kit.add('ice', new THREE.ConeGeometry(0.018 + h * 0.06, h, 6, 1, true), 0xe4f2ff, x, yl - h / 2 + 0.02, zc + 0.2, Math.PI);
-  }
-
-  // ---- dış çatı: karlı örtü ve arka alın (arkası açık: kayakçılar oradan girer) ----
-  kit.box('print', HX * 2, 0.62, 0.2, 0, yb - 0.24, Z0 + 0.05, COL.main).box('alu', HX * 2, 0.09, 0.28, 0, yb - 0.56, Z0 + 0.05, ALU).box('alu', HX * 2, 0.07, 0.28, 0, yb + 0.08, Z0 + 0.05, ALU);
-  const sheet = (lift, wob) => {
-    const NX = N * 4, NZ = 7, P = [], I = [];
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const u = i / NX, v = j / NZ, x = (u - 0.5) * (HX * 2 + 0.3), z = Z0 + 0.05 + (zc - 0.1 - Z0) * v, edge = Math.min(1, Math.min(u, 1 - u) * NX * 0.7, Math.min(v, 1 - v) * NZ + 0.15); P.push(x, yt(z) - 0.02 + edge * (lift + wob * vnoise(x * 0.7 + 3, z * 0.9)), z); }
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
-    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); return o;
-  };
-  kit.add('paint', sheet(0, 0), 0xf4f7fb).add('snow', sheet(0.14, 0.42), 0xf6f9ff);
+  const lampAt = tent(g, kit, new Air(M), { A, G, ymid, name, hi });
   for (const m of kit.build(A, 'baslangicKapi')) g.add(m);
 
   sideBoards(g, p, A, half, name, hi);
   laneLines(g, p, hAt);
   startHut(g, track, place(track.startD - 5), A, track.map.liftSide || 1);
-  floorLight(g, p, hAt);
-  const drop = gates(g, p, A, updaters, hi), lamps = startLamps(g, frame(p.yaw), yl + 0.23, zb - 0.1);
+  const drop = gates(g, p, A, updaters, hi), lamps = startLamps(g, M, ...lampAt);
   return { count: lamps, open: () => { drop(); lamps(0); } };
 }
 
-// tavan tonozunun kesiti: u kulvarın ortasında 0, kaburgada ±0,5
-const arch = (u) => 0.62 * Math.sqrt(Math.max(0, 1 - 4 * u * u * 0.97)) - 0.1;
-const NAVY = new THREE.Color(0x163f9e), LAMP = new THREE.Color(0xdfeaff), _k = new THREE.Color();
-// kumaş tonozlar: kaburgalardaki ışık şeritlerinin aydınlattığı yer ve ağızdan giren gün ışığı köşe rengine pişer
-function vaults(yc, z0, z1, hi) {
-  const NX = hi ? 12 : 8, NZ = 9, P = [], C = [], I = [], L = START.lane;
-  for (let i = 0; i < START.lanes; i++) for (let j = 0; j <= NZ; j++) for (let k = 0; k <= NX; k++) {
-    const u = k / NX - 0.5, v = j / NZ, z = z0 + (z1 - z0) * v, h = arch(u), n = P.length / 3; P.push((i - START.lanes / 2 + 0.5 + u) * L, yc(z) + h, z);
-    let e = 0; for (const s of [-0.5, 0.5]) { const d = Math.hypot((u - s) * L, h + 0.1) + 0.22; e += 0.2 / (d * d); }
-    const seam = Math.abs(((v * 4.5) % 1) - 0.5) > 0.44 ? 0.86 : 1, lum = (0.2 + Math.min(1.5, e) * 0.85 + 0.3 * v ** 3) * seam;
-    _k.copy(NAVY).multiplyScalar(lum).lerp(LAMP, Math.min(0.5, e * 0.16)); C.push(_k.r, _k.g, _k.b);
-    if (j < NZ && k < NX) I.push(n, n + 1, n + NX + 1, n + 1, n + NX + 2, n + NX + 1);
+const lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const BLUE = lin(0x1b62d8), NAVY = lin(COL.navy), SNOW = lin(0xeef3fa), ROOF = lin(0x2a6be0);
+const arc = (n, a = 0, b = 1) => range(0, 1, n).map((t) => a + (b - a) * (0.5 - 0.5 * Math.cos(t * Math.PI))); // kenarlarda sık örnek
+
+// ---- şişme yapı: önde ve arkada kemer tüp, arada boylamasına hava hücreli çatı, dikey hücreli yan duvarlar, önde yastık tabela ----
+function tent(g, kit, air, { A, G, ymid, name, hi }) {
+  const X = START_X, N = START.lanes, L = START.lane, R = 0.46, RR = 0.42, zf = Z1 - R - 0.04, zr = Z0 + RR, q = hi ? 1 : 0.6, k = (n) => Math.max(4, Math.round(n * q));
+  const half = (from) => range(from, from + Math.PI, k(16)), ring = hi ? [0, 0.04, 0.12, 0.3, 0.5, 0.7, 0.88, 0.96, 1] : [0, 0.06, 0.3, 0.7, 0.94, 1];
+  const cap = (a, b, r) => { const d = Math.max(0, 1 - Math.min(a, b) / r); return Math.sqrt(Math.max(0.0004, 1 - d * d)); }; // yastık gibi kapanan uç
+  // kemerler: ayak dibi lacivert, omuzda beyaz bölme; içe bakan yarısı ışığı geçirir
+  const front = arch(X, G(-X, zf) - 0.4, G(X, zf) - 0.4, ymid(zf), 0.62, R, zf, L / 2), rear = arch(X, G(-X, zr) - 0.4, G(X, zr) - 0.4, ymid(zr), 0.62, RR, zr, L / 2);
+  for (const [a, inner] of [[front, -Math.PI], [rear, 0]]) {
+    for (let i = 0; i < a.n; i++) { // her bölme ayrı yüzey: renk dikişte keskin değişir
+      const e = Math.min(i, a.n - 1 - i), c = e < 1 ? NAVY : e === 2 ? SNOW : BLUE, f = (t, ph) => a.surf(a.J[i] + t * (a.J[i + 1] - a.J[i]), ph, i);
+      air.skin(f, ring, half(inner), () => mul(c, 0.8), 'in', -1).skin(f, ring, half(inner + Math.PI), () => c, 'out', -1);
+    }
   }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); o.setIndex(I); o.computeVertexNormals(); return o;
-}
-// iç yan duvarın üst yarısı: açık renk levha, tavana doğru aydınlık, köşeye ve arkaya doğru koyulaşır
-function innerWall(kit, x, gz, yc) {
-  const NZ = 12, NY = 5, P = [], C = [], I = [];
-  for (let j = 0; j <= NZ; j++) for (let k = 0; k <= NY; k++) {
-    const z = Z0 + 0.1 + (Z1 - 0.7 - Z0) * j / NZ, a = gz(z) + 1.2, t = k / NY, n = P.length / 3; P.push(x, a + (yc(z) - a) * t, z);
-    const lum = (0.3 + 0.24 * t + 0.2 * (j / NZ) ** 2) * (k === NY ? 0.8 : 1); C.push(0.86 * lum, 0.92 * lum, lum); if (j < NZ && k < NY) I.push(n, n + 1, n + NY + 1, n + 1, n + NY + 2, n + NY + 1);
+  // çatı: kulvar başına iki hücre; alttan bakınca ortası gün ışığıyla parlar, dikişler koyu kalır
+  const w = L / 2, D = 0.31, UP = 0.37, ya = (z) => ymid(z) + UP, e0 = zr - 0.12, e1 = zf - 0.06, zs = [...arc(k(6), e0, e0 + 1).slice(0, -1), ...range(e0 + 1, e1 - 1, k(8)), ...arc(k(6), e1 - 1, e1).slice(1)], nc = N * 2;
+  for (let i = 0; i < nc; i++) {
+    const x0 = (i - nc / 2) * w, f = (o) => (t, z) => [x0 + t * w, ya(z) + o * puff(t, w, D) * cap(z - e0, e1 - z, 0.42), z, t, z / 2];
+    air.skin(f(-1), arc(k(12)), zs, (t, z) => mul(ROOF, (0.3 + 0.85 * Math.sin(t * Math.PI) ** 1.2) * (0.8 + 0.34 * (z - zr) / (zf - zr))), 'in').skin(f(1), arc(k(10)), zs, () => BLUE, 'out', -1);
   }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); o.setIndex(I); o.computeVertexNormals(); kit.add('lit', o, null);
+  // yan duvarlar ve üstlerindeki saçak tüpü
+  const za = zr + 0.36, ze = zf - 0.4, n = 7, cw = (ze - za) / n;
+  for (const sd of [-1, 1]) {
+    const face = (o, i) => (a, y) => { const c = i ?? Math.max(0, Math.min(n - 1, Math.floor((a - za) / cw))), t = Math.max(0, Math.min(1, (a - za) / cw - c)); return [sd * X + o * puff(t, cw, 0.2), y, a, t, y / 2]; };
+    for (let i = 0; i < n; i++) {
+      const c0 = za + i * cw, as = arc(k(8), c0, c0 + cw), lo = G(sd * X, c0 + cw / 2) - 0.4, hiY = ymid(c0 + cw / 2) + 0.1, ys = range(lo, hiY, k(7));
+      air.skin(face(sd, i), as, ys, () => BLUE, 'out', -sd);
+      air.skin(face(-sd, i), as, ys, (a, y) => { const v = (y - lo) / (hiY - lo); return mul(SNOW, (0.3 + 0.36 * v) * (0.42 + 0.58 * Math.sin((a - c0) / cw * Math.PI) ** 0.6)); }, 'in', sd);
+    }
+    const m = Math.round((zf - zr) / 1.45), len = (zf - zr) / m, RE = 0.45, inn = sd * Math.PI / 2;
+    for (let i = 0; i < m; i++) { const eave = (t, ph) => { const z = zr + (i + t) * len, [u, r0] = ringAt(i + t, i, RE, len), rr = r0 * cap(z - zr, zf - z, 0.35); return [sd * (X - 0.22) + rr * Math.cos(ph), ymid(z) - 0.02 + rr * Math.sin(ph), z, u, ph * RE / 2]; }; air.skin(eave, ring, half(inn), () => mul(BLUE, 0.8), 'in', -1).skin(eave, ring, half(inn + Math.PI), () => BLUE, 'out', -1); }
+    // dış yüzde amblem ve pist adı; bakan için sağ yön: +x duvarında -z, -x duvarında +z
+    const zm = (za + ze) / 2, ch = Math.min(0.72, 0.72 * 4.2 / textWidth(name, 0.72)), ym = (G(sd * X, zm) + ymid(zm)) / 2 + 0.25, wall = (a, b) => face(sd)(zm - sd * a, b);
+    const tw = textWidth(name, ch), u0 = -(tw + 1.5) / 2; air.print(wall, flakeFlat(0.56, { u: u0 + 0.56, y: ym }), 0xffffff, 'out', 0.16, 0.03).print(wall, textFlat(name, ch, { u: u0 + 1.5, y: ym - ch / 2, align: 'left' }), 0xffffff, 'out', 0.16, 0.03);
+    kit.snowSlab(1.25, ze - za + 1.2, 0.42, sd * X, G(sd * X, zm) - 0.16, zm, 21 + sd, Math.atan((G(sd * X, za) - G(sd * X, ze)) / (ze - za)));
+    for (const z of [zf, zr]) kit.snowSlab(1.7, 1.6, 0.4, sd * X, G(sd * X, z) - 0.14, z, z + sd);
+  }
+  // ön kemer: yokuş aşağı bakan yüzde kupa ve pist adı; kayakçıya bakan yüzde kulvar numaraları (1 soldadır)
+  const bf = front.beam(1), bb = front.beam(-1), yb = ymid(zf), cp = 0.36;
+  for (const [u, t] of [[-8.6, name], [0, 'BUZ KAYAĞI KUPASI'], [8.6, name]]) { const tw = textWidth(t, cp), a = u - (tw + 0.72) / 2; air.print(bf, flakeFlat(0.25, { u: a + 0.25 }), 0xffffff, 'out', 0.12).print(bf, textFlat(t, cp, { u: a + 0.72, y: -cp / 2, align: 'left' }), 0xffffff, 'out', 0.12); }
+  for (let i = 0; i < N; i++) {
+    const u = (i - N / 2 + 0.5) * L, y = -0.1;
+    air.print(bb, polyFlat(slant(u - 0.36, u + 0.36, y - 0.24, y + 0.24)), 0xffffff, 'in', 0.12).print(bb, textFlat(String(i + 1), 0.33, { u: u - 0.01, y: y - 0.165 }), COL.word1, 'in', 0.1, 0.022);
+    for (const e of [-1, 1]) { // lamba kutusu, kemere kayışla bağlı
+      const x = u + e * 0.98; kit.box('paint', 1.02, 0.3, 0.09, x, yb + 0.03, zf - R - 0.03, 0x0d1016);
+      if (hi) for (const o of [-1, 0, 1]) kit.add('paint', new THREE.CylinderGeometry(0.125, 0.125, 0.1, 10, 1, true, Math.PI, Math.PI).rotateX(Math.PI / 2), 0x0d1016, x + o * 0.31, yb + 0.03, zf - R - 0.12); // siperlik
+    }
+  }
+  // yastık tabela: mavi tüp çerçevenin içinde kabarık beyaz gövde, üstünde BAŞLANGIÇ
+  { const wc = 1.06, W = textWidth('BAŞLANGIÇ', wc, 0.02) + 1.5, H = 1.86, rt = 0.2, rc = 0.42, y = yb + R + H / 2 + 0.02, T = (a, b) => 0.36 * Math.sqrt(Math.max(0, 1 - Math.abs(2 * a / W) ** 7) * Math.max(0, 1 - Math.abs(2 * b / H) ** 2.4)), f = (o) => (a, b) => [o * a, y + b, zf + o * T(a, b), b / H + 0.5, a / 2];
+    const as = [...arc(k(10), -W / 2, -W / 2 + 1.6), ...range(-W / 2 + 1.6, W / 2 - 1.6, k(14)).slice(1, -1), ...arc(k(10), W / 2 - 1.6, W / 2)], bs = arc(k(14), -H / 2, H / 2), shade = (a, b) => mul(SNOW, 0.62 + 0.38 * Math.min(1, T(a, b) / 0.26));
+    air.skin(f(1), as, bs, shade).skin(f(-1), as, bs, shade);
+    air.print(f(1), textFlat('BAŞLANGIÇ', wc, { y: -wc / 2 + 0.06, track: 0.02 }), COL.word1).print(f(1), polyFlat(slant(-W / 2 + 0.75, W / 2 - 0.75, -H / 2 + 0.2, -H / 2 + 0.31)), COL.acc).print(f(-1), flakeFlat(0.55), COL.word1);
+    // çerçeve: köşeleri yuvarlak kapalı halka
+    const sx = W / 2 - rc, sy = H / 2 - rc, qa = rc * Math.PI / 2, sides = [[sx, H / 2, -1, 0], [-W / 2, sy, 0, -1], [-sx, -H / 2, 1, 0], [W / 2, -sy, 0, 1]], P = 2 * (2 * sx + 2 * sy) + 4 * qa, m = Math.round(P / 0.95), ang = [Math.PI / 2, Math.PI, 1.5 * Math.PI, 0];
+    const path = (l) => { l = ((l % P) + P) % P; for (let i = 0; i < 4; i++) { const w2 = i % 2 ? 2 * sy : 2 * sx, [x0, yy, dx, dy] = sides[i]; if (l < w2) return [x0 + dx * l, yy + dy * l, ang[i]]; l -= w2; if (l < qa) { const t = ang[i] + l / rc, cx = [-sx, -sx, sx, sx][i], cy = [sy, -sy, -sy, sy][i]; return [cx + rc * Math.cos(t), cy + rc * Math.sin(t), t]; } l -= qa; } return [sx, H / 2, ang[0]]; };
+    for (let i = 0; i < m; i++) air.skin((s, ph) => { const [x, yy, t] = path((i + s) / m * P), [u, rr] = ringAt(i + s, i, rt, P / m), o = Math.cos(ph) * rr; return [x + Math.cos(t) * o, y + yy + Math.sin(t) * o, zf + Math.sin(ph) * rr, u, ph * rt / 2]; }, ring, range(0, Math.PI * 2, k(14)), () => BLUE);
+    for (const x of [-W * 0.36, 0, W * 0.36]) for (const e of [-1, 1]) kit.bar('paint', [x, y - H / 2 + 0.04, zf + e * 0.21], e > 0 ? [x, yb + 0.26, zf + 0.42] : [x, yb + 0.5, zf - 0.3], 0.06, 0x14171c); // tabelayı kemere bağlayan kayış
+  }
+  // hücrelerin arasına dolmuş kar: tüp sırtları karın içinden görünür
+  { const NX = nc * (hi ? 9 : 5), NZ = hi ? 14 : 8, P = [], I = []; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = (i / NX - 0.5) * (X * 2 - 0.3), z = zr + 0.3 + (zf - zr - 0.6) * j / NZ, e = Math.min(1, j / NZ * 6, (NZ - j) / NZ * 6); P.push(x, ya(z) + 0.08 + e * (0.09 + 0.24 * vnoise(x * 0.5 + 9, z * 0.6)), z); if (j < NZ && i < NX) { const a = j * (NX + 1) + i, b = a + NX + 1; I.push(a, b, a + 1, a + 1, b, b + 1); } }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); kit.add('snow', o, 0xf6f9ff); }
+  // gergi kayışları: tüpten kara çakılı kazığa
+  for (const sd of [-1, 1]) for (const [z, dzz, h] of [[zf + 0.1, 1.5, 0.1], [zr - 0.1, -1.3, 0.1]]) {
+    const a = [sd * (X + 0.36), ymid(z) + h, z], bx = sd * (X + 1.45), bz = z + dzz, b = [bx, G(bx, bz) + 0.12, bz], at = (t) => a.map((v, i) => v + (b[i] - v) * t);
+    kit.bar('paint', a, b, 0.045, 0xf0a818); { const c = at(0.72), d = at(0.79); kit.bar('metal', c, d, 0.11, 0x9aa3ad); }
+    kit.cyl('metal', 0.03, 0.03, 0.5, 6, bx, b[1] - 0.02, bz, 0x8a939c).snowSlab(0.9, 0.9, 0.3, bx, b[1] - 0.3, bz, z + sd * 3);
+  }
+  // üç fan: ikisi arka ayaklarda, biri yan duvarın ortasında; kumaş hortumla yapıya bağlı
+  for (const [sd, z] of [[-1, zr + 0.5], [1, zr + 0.5], [1, ze - 1.0]]) {
+    const x = sd * (X + 1.0), y = G(x, z); kit.box('paint', 0.62, 0.08, 0.7, x, y + 0.08, z, 0x22262d).cyl('paint', 0.34, 0.34, 0.46, 18, x, y + 0.48, z, 0xe8641c, Math.PI / 2).box('paint', 0.4, 0.3, 0.4, x - sd * 0.24, y + 0.3, z, 0xe8641c);
+    for (const e of [-1, 1]) { kit.cyl('paint', 0.27, 0.27, 0.02, 18, x, y + 0.48, z + e * 0.24, 0x14171c, Math.PI / 2); for (const rr of [0.1, 0.18, 0.26]) kit.add('metal', new THREE.TorusGeometry(rr, 0.01, 4, 18), 0xb9c1c9, x, y + 0.48, z + e * 0.26); }
+    kit.cyl('paint', 0.17, 0.24, 0.6, 12, x - sd * 0.6, y + 0.36, z, 0x1a58c4, 0, 0, sd * Math.PI / 2).bar('paint', [x, y + 0.08, z - 0.3], [x + sd * 0.4, y - 0.05, z - 1.4], 0.035, 0x14171c);
+  }
+  air.build(g, A, 'baslangicSisme');
+  return [yb + 0.03, zf - R - 0.085];
 }
 // kulvar numarasının iki yanındaki üçer lamba: 3-2-1 ile kırmızı yanar, "başla" ile hepsi yeşile döner
-function startLamps(g, kit, y, z) {
+function startLamps(g, M4, y, z) {
   const M = [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ color: 0x3a0d0a, vertexColors: true }));
   for (let j = 0; j < 3; j++) {
     const list = []; for (let i = 0; i < START.lanes; i++) for (const e of [-1, 1]) list.push(new THREE.SphereGeometry(0.105, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1, 0.55).translate((i - START.lanes / 2 + 0.5) * START.lane + e * (0.98 + (e > 0 ? 1 - j : j - 1) * 0.31), y, z));
     const geo = mergeGeometries(list), nz = geo.attributes.normal, C = new Float32Array(nz.count * 3); // mercek: ortası parlak, kenarı koyu
     for (let i = 0; i < nz.count; i++) C.fill(0.42 + 0.85 * Math.max(0, -nz.getZ(i)) ** 2.2, i * 3, i * 3 + 3);
     geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
-    const m = new THREE.Mesh(geo.applyMatrix4(kit.M), M[j]); m.name = 'baslangicLamba'; g.add(m);
+    const m = new THREE.Mesh(geo.applyMatrix4(M4), M[j]); m.name = 'baslangicLamba'; g.add(m);
   }
   return (n) => M.forEach((m, j) => m.color.set(n === 0 ? 0x00f04a : j < 4 - n ? 0xff1a0c : 0x3a0d0a));
 }
-// ışık şeritlerinin kapalı alandaki kara düşen aydınlığı
-function floorLight(g, p, hAt) {
-  const NX = START.lanes * 2, NZ = 10, P = [], U = [], I = [], a = Z0 + 0.2, b = Z1 - 0.3, w = START.lane * START.lanes / 2;
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const [x, z] = p.W((i / NX * 2 - 1) * w, a + (b - a) * j / NZ), n = P.length / 3; P.push(x, hAt(x, z) + 0.03, z); U.push(i / NX * START.lanes, j / NZ); if (j < NZ && i < NX) I.push(n, n + NX + 1, n + 1, n + 1, n + NX + 1, n + NX + 2); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I);
-  const map = canvas(64, 64, (c, W, H) => { const im = c.createImageData(W, H), q = im.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, u = Math.abs(x / (W - 1) * 2 - 1), v = y / (H - 1); q[i] = q[i + 1] = q[i + 2] = 255; q[i + 3] = 74 * (0.35 + 0.65 * u * u) * Math.min(1, v * 6, (1 - v) * 4); } c.putImageData(im, 0, 0); });
-  map.wrapS = THREE.RepeatWrapping;
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, color: 0xe9f2ff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); m.renderOrder = 1; m.name = 'zeminIsik'; g.add(m);
-}
-
 // öne devrilen kapaklar: üstünde kulvar numarası; yalnız açılırken hareket eder
 function gates(g, p, A, updaters, hi) {
   const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth('BUZ KAYAĞI', 1), L = [];
