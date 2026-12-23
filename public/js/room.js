@@ -86,6 +86,7 @@ export class Room {
           const j = Math.floor(Math.random() * (i + 1));
           [roster[i], roster[j]] = [roster[j], roster[i]];
         }
+        roster.sort((a, b) => a.bot - b.bot); // oyuncular orta kulvarlarda, botlar kenarlarda (yan duvar görüşü kapatmasın)
         roster.forEach((r, i) => { r.grid = i; });
         s.roster = roster;
         const types = (d && Array.isArray(d.boxTypes) ? d.boxTypes : []).slice(0, 128).map((t) => (['speed', 'ghost', 'bullet'].includes(t) ? t : 'speed'));

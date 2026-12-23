@@ -1,5 +1,5 @@
-// Başlangıç kapısı (alüminyum kafes + baskılı alın + çıkış kulübesi), bitiş kapısı (levha kaplı kuleler), süre ekranı,
-// bitiş çizgisi, bayraklar, konfeti ve reklam panoları. Düşük seviye world.js/resort.js'teki sade hâli kullanır.
+// Bitiş kapısı (levha kaplı kuleler), süre ekranı, bitiş çizgisi, bayraklar, konfeti ve reklam panoları.
+// Başlangıç start.js'te. Düşük seviye world.js/resort.js'teki sade hâli kullanır.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './kit.js';
@@ -52,7 +52,7 @@ function truss(kit, a, b, t, col, seg = 0.95, r = 0.05, key = 'alu') {
 
 // Kapı alnı: iki yüzü de okunan, 2,4 m'lik baskılı levhalar, ortada eğik beyaz taç ve kabartma yazılar.
 // u bakan kişinin sağına, y yukarı; levhalar gövdenin önünde (z0) durur.
-function sign(kit, o) {
+export function sign(kit, o) {
   const { HX, y0, y1, z0, K: C, word, name } = o, H = y1 - y0, sl = 0.21; // sl: yazıyla aynı eğim
   const wordCap = o.wordCap, ww = textWidth(word, wordCap, 0.03), cw = ww / 2 + 0.95, cy0 = y0 - 0.32, cy1 = y1 + 0.42;
   const slant = (u0, u1, a, b) => [[u0 + (a - y0) * sl, a], [u1 + (a - y0) * sl, a], [u1 + (b - y0) * sl, b], [u0 + (b - y0) * sl, b]];
@@ -89,48 +89,28 @@ function sign(kit, o) {
   for (const e of [-1, 1]) kit.snowSlab(HX - cw - 0.8, z0 * 2 + 0.1, 0.24, e * (HX + cw + 0.5) / 2, y1 + 0.1, 0, 9 + e);
 }
 // tacın arkasını dolduran gövde
-const crestCore = (kit, cw, y0, y1, z0, col) => kit.box('paint', cw * 2, y1 - y0 + 0.62, z0 * 2, 0, (y0 + y1) / 2 + 0.05, 0, col);
+export const crestCore = (kit, cw, y0, y1, z0, col) => kit.box('paint', cw * 2, y1 - y0 + 0.62, z0 * 2, 0, (y0 + y1) / 2 + 0.05, 0, col);
 
 // ayağı saran çarpma minderi: üst üste iki kat, yuvarlak köşeli, beyaz kuşaklı
-function padding(kit, x, y, w, d, c0, c1) {
+export function padding(kit, x, y, w, d, c0, c1, z = 0) {
   const r = 0.22, s = new THREE.Shape(), a = w / 2, b = d / 2;
   s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
-  for (const [k, c] of [[0, c0], [1, c1]]) kit.add('print', new THREE.ExtrudeGeometry(s, { depth: 0.86, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 2, curveSegments: 3 }), c, x, y + 0.08 + k * 1.01 + 0.86, 0, Math.PI / 2);
-  for (const k of [0, 1]) kit.box('print', w + 0.18, 0.09, d + 0.18, x, y + 0.5 + k * 1.01, 0, 0xf2f4f7);
-  kit.snowSlab(w + 1.1, d + 1.3, 0.42, x, y - 0.12, 0, x + 3);
+  for (const [k, c] of [[0, c0], [1, c1]]) kit.add('print', new THREE.ExtrudeGeometry(s, { depth: 0.86, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 2, curveSegments: 3 }), c, x, y + 0.08 + k * 1.01 + 0.86, z, Math.PI / 2);
+  for (const k of [0, 1]) kit.box('print', w + 0.18, 0.09, d + 0.18, x, y + 0.5 + k * 1.01, z, 0xf2f4f7);
+  kit.snowSlab(w + 1.1, d + 1.3, 0.42, x, y - 0.12, z, x + 3);
 }
 
-export function buildGates(g, track, hAt, A, updaters, hi) {
-  const S = track.samples, N = track.N, { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
-  const at = (d) => S[Math.max(0, Math.min(N - 1, Math.round(d / 2)))];
-  const place = (d) => { // yerel eksen: +x pistin solu, +z ileri; y0 orta zemin
-    const s = at(d), yaw = Math.atan2(s.tx, s.tz), y0 = hAt(s.x, s.z);
-    return { s, yaw, y0, W: (x, z) => [s.x + s.nx * x + s.tx * z, s.z + s.nz * x + s.tz * z], gy: (x, z) => hAt(s.x + s.nx * x + s.tx * z, s.z + s.nz * x + s.tz * z) - y0 };
+// yerel eksen: +x pistin solu, +z ileri; y0 orta zemin
+export function placer(track, hAt) {
+  return (d) => {
+    const s = track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))], yaw = Math.atan2(s.tx, s.tz), y0 = hAt(s.x, s.z), W = (x, z) => [s.x + s.nx * x + s.tx * z, s.z + s.nz * x + s.tz * z];
+    return { s, yaw, y0, W, gy: (x, z) => hAt(...W(x, z)) - y0 };
   };
+}
 
-  // ---- BAŞLANGIÇ: çift kirişli alüminyum kafes, arada gergin baskılı alın ----
-  {
-    const p = place(track.startD), kit = new Kit().at(p.s.x, p.y0, p.s.z, p.yaw), X = half + 2.0, T = 0.9, y0 = 7.0, y1 = 9.3, AL = 0xc9d0d7;
-    const col = { main: 0x1a66dc, dark: 0x0b338c, acc: 0xffb31a, acc2: 0x0a2a72, frame: 0x0a2358, word0: 0x0b3a9c, word1: 0x1554cc, wordS: 0x071f57, side: 0x8fa3c4, glow: 0xbfe0ff }, wordCap = Math.min(1.42, 1.42 * half * 0.62 / textWidth('BAŞLANGIÇ', 1.42));
-    for (const sd of [-1, 1]) {
-      const y = p.gy(sd * X, 0); truss(kit, [sd * X, y - 0.3, 0], [sd * X, y1 + 1.0, 0], T, AL, 0.95, 0.055);
-      for (const yy of [y0 - 0.2, y1 + 1.0]) kit.box('alu', T + 0.16, 0.14, T + 0.16, sd * X, yy, 0, 0xaeb6bf); // köşe plakaları
-      kit.box('paint', 2.7, 0.7, 0.95, sd * (X + 0.1), y + 0.15, -1.35, 0x8d9399).box('paint', 2.7, 0.7, 0.95, sd * (X + 0.1), y + 0.15, 1.35, 0x8d9399); // beton ağırlıklar
-      for (const z of [-1, 1]) { kit.bar('alu', [sd * (X + 0.4), 5.6, z * 0.4], [sd * (X + 0.9), y + 0.4, z * 1.5], 0.07, AL); kit.box('paint', 0.1, 0.74, 1.0, sd * (X - 0.5), y + 0.16, z * 1.35, 0xf0a818); }
-      padding(kit, sd * X, y, T + 0.62, T + 0.62, 0x1a58c4, 0x1a58c4);
-      kit.snowSlab(1.2, 1.2, 0.26, sd * X, y1 + 1.06, 0, 7);
-      // asılı hoparlör dizisi
-      for (let k = 0; k < 4; k++) kit.box('paint', 0.92, 0.32, 0.6, sd * (X - 1.35), y0 - 0.42 - k * 0.34, -0.1 - k * 0.03, 0x16181c, 0.05 + k * 0.09).box('metal', 0.84, 0.26, 0.02, sd * (X - 1.35), y0 - 0.43 - k * 0.34, -0.42 - k * 0.06, 0x3a3f46, 0.05 + k * 0.09);
-    }
-    const HX = X - T / 2 - 0.05;
-    truss(kit, [-X, y1 + 0.62, 0], [X, y1 + 0.62, 0], 0.7, AL, 0.9, 0.045); truss(kit, [-X, y0 + 0.12, 0], [X, y0 + 0.12, 0], 0.4, AL, 0.9, 0.035);
-    kit.box('paint', HX * 2, y1 - y0 - 0.1, 0.3, 0, (y0 + y1) / 2, 0, 0x14171c); crestCore(kit, textWidth('BAŞLANGIÇ', wordCap, 0.03) / 2 + 0.7, y0, y1, 0.3, 0x14171c);
-    sign(kit, { HX, y0, y1, z0: 0.38, K: col, word: 'BAŞLANGIÇ', wordCap, name, back: hi });
-    for (let k = -2; k <= 2; k++) if (k) { const x = k * HX * 0.36; kit.cyl('paint', 0.17, 0.2, 0.4, 10, x, y0 - 0.4, -0.35, 0x14161a, 0.6).cyl('glow', 0.15, 0.15, 0.03, 12, x, y0 - 0.57, -0.47, 0xfff1d0, 0.6); } // sahne ışıkları
-    for (const m of kit.build(A, 'baslangicKapi')) g.add(m);
-    lineOnSnow(g, track, hAt, A, track.startD, 0.9, (c, w, h) => { c.fillStyle = '#c91f2b'; c.fillRect(0, 0, w, h); }, 'baslangicCizgi');
-    startHut(g, track, place(track.startD - 5), A, track.map.liftSide || 1);
-  }
+export function buildFinish(g, track, hAt, A, updaters, hi) {
+  const { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), place = placer(track, hAt);
+  const at = (d) => track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
 
   // ---- BİTİŞ: baskılı levha kaplı iki kule, arada derin alın ve kabartma BİTİŞ ----
   {
@@ -166,19 +146,6 @@ export function buildGates(g, track, hAt, A, updaters, hi) {
     finishFlags(g, track, hAt, at, hi);
     return { clock: ledClock(g, place(track.finishD - 15.5), track, A, updaters), celebrate: hi ? confetti(g, p, X, updaters) : confetti(g, p, X, updaters, 0.4) };
   }
-}
-
-function startHut(g, track, p, A, sd) { // çıkış kulübesi: üstü karlı küçük ahşap kabin, önü açık, içinde bank ve duvarda kayaklar
-  const x = sd * (track.half + 5.2), [wx, wz] = p.W(x, 0), y = p.y0 + Math.max(p.gy(x - 1.6, 0), p.gy(x + 1.6, 0), p.gy(x, 1.8)) - 0.1, kit = new Kit().at(wx, y, wz, p.yaw - Math.sign(x) * Math.PI / 2), D = 0x5a4130, T = 0xd9ba95;
-  kit.box('stone', 4.6, 4, 3.4, 0, -1.85, 0, 0xc6c9cc).box('wood', 4.4, 0.14, 3.2, 0, 0.2, 0, 0xa58c72);
-  kit.box('wood', 4.4, 2.6, 0.12, 0, 1.55, -1.54, T).box('wood', 0.12, 2.6, 3.1, -2.14, 1.55, 0, T).box('wood', 0.12, 2.6, 3.1, 2.14, 1.55, 0, T).box('wood', 1.1, 2.6, 0.12, -1.6, 1.55, 1.5, T).box('wood', 1.1, 2.6, 0.12, 1.6, 1.55, 1.5, T).box('wood', 2.2, 0.5, 0.12, 0, 2.6, 1.5, T);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box('wood', 0.2, 2.75, 0.2, sx * 2.16, 1.55, sz * 1.54, D);
-  for (const s of [-1, 1]) kit.box('wood', 0.16, 2.1, 0.18, s * 1.06, 1.25, 1.52, D);
-  kit.box('wood', 5.3, 0.14, 4.5, 0, 3.05, 0.15, D, 0.12).snowSlab(5.4, 4.6, 0.6, 0, 3.12, 0.15, 13, 0.12);
-  for (let i = 0; i < 11; i++) { const L = 0.18 + 0.45 * vnoise(i * 2.3, 5); kit.add('ice', new THREE.ConeGeometry(0.03 + L * 0.05, L, 5, 1, true), 0xdff0ff, -2.4 + i * 0.48, 2.74 - L / 2, 2.38, Math.PI); }
-  kit.box('glow', 0.9, 0.34, 0.05, 0, 2.62, 1.58, 0xffcf8a).box('wood', 2.6, 0.1, 0.45, 0, 0.72, -1.2, 0xb98d62).box('glow', 0.18, 0.18, 0.18, 0, 2.65, 0, 0xffd79a);
-  [0xd22a2a, 0x2456c4, 0xe8b020, 0x1c8a6a].forEach((c, i) => { for (const k of [0, 0.12]) kit.box('paint', 0.09, 1.75, 0.03, 2.25, 1.15, -1.0 + i * 0.5 + k, c, 0, Math.PI / 2, 0.1); });
-  for (const m of kit.build(A, 'cikisKulubesi')) g.add(m);
 }
 
 // bitiş düzlüğünde yüksek direkli bayraklar

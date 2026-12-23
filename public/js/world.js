@@ -1,7 +1,7 @@
 // 3D dünya: pist, çevre, kayakçılar, efektler ve kamera
 import * as THREE from 'three';
 import { buildSnowCollar, firWind } from './fir.js';
-import { vnoise, fbm } from './tracks.js';
+import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
 import { createRealSkier } from './skier.js';
 import { TRICKS, trickQuat } from './tricks.js';
@@ -10,7 +10,8 @@ import { yeni } from './features.js';
 import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
-import { buildGates } from './gates.js';
+import { buildFinish } from './gates.js';
+import { buildStart, START_X } from './start.js';
 import { fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -360,7 +361,7 @@ export class World {
       const at = (d) => track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
       if (yeni('evler')) for (const [d, lat, o] of track._houses || []) { const p = at(d), w = (o.w || 11) + 7, e = (o.d || 9) + 7; items.push([p.x + p.nx * lat, p.z + p.nz * lat, w * 1.25, e * 1.25, Math.atan2(p.tx, p.tz) - Math.PI / 2 * Math.sign(lat)]); }
       if (yeni('teles')) for (const t of (planLift(track).towers || []).slice(1, -1)) items.push([t.x, t.z, 6.5]);
-      if (yeni('kapi')) for (const d of [track.startD, track.finishD]) for (const sd of [-1, 1]) { const p = at(d), l = sd * (track.half + 1.9); items.push([p.x + p.nx * l, p.z + p.nz * l, 5]); }
+      if (yeni('kapi')) for (const [d, q, w, e] of [[track.startD - START.back, START_X, 2.4, 8], [track.finishD, track.half + 1.9, 5, 5]]) for (const sd of [-1, 1]) { const p = at(d); items.push([p.x + p.nx * sd * q, p.z + p.nz * sd * q, w, e, Math.atan2(p.tx, p.tz)]); }
     }
     if (!items.length) return;
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -821,6 +822,7 @@ export class World {
 
   // yarışçı bitişi geçince konfeti
   celebrate() { if (this.gate) this.gate.celebrate(); }
+  openGates() { if (this.gate) this.gate.open(); } // yarış başlayınca kapaklar devrilir
 
   // Çok kopyalı ağı bölge bölge ayırır: görüş dışındaki bölge hiç çizilmez (görüntü aynı kalır)
   _addCells(g, im, size = 250) {
@@ -1590,7 +1592,7 @@ export class World {
     const resortName = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
     this.gate = null;
     const gateUp = [];
-    if (yeni('kapi')) { this.gate = buildGates(g, track, hAt, this.assets, gateUp, this.quality === 'high'); this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
+    if (yeni('kapi')) { const hi = this.quality === 'high'; this.gate = { ...buildFinish(g, track, hAt, this.assets, gateUp, hi), ...buildStart(g, track, hAt, this.assets, gateUp, hi) }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
     else { makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
     makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true); }
 
