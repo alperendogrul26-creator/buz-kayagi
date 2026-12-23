@@ -5,7 +5,7 @@ const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5'
 const BOT_NAMES = ['Kartopu', 'Buzkıran', 'Çığ', 'Ayaz', 'Tipi', 'Kırağı', 'Poyraz'];
 const MAX_PLAYERS = 8;
 
-const START_IN = 5200; // ms: yaklaşık 2 sn önden tanıtım çekimi, sonra 3-2-1
+const START_IN = 8200; // ms: yaklaşık 5 sn önden tanıtım çekimi, sonra 3-2-1
 export class Room {
   constructor(hostId, send, broadcast) {
     this.send = send;
