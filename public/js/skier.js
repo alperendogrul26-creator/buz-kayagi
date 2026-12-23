@@ -1,5 +1,6 @@
 // Gerçek insan modeli (iskeletli) ile kayakçı: yarış tulumu, kask, ayna gözlük,
 // kayaklar ve batonlar; duruş ve hareketler skieranim.js'te üretilir.
+import { addLodIndex, useLod } from './perf.js';
 import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeos } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -318,6 +319,7 @@ export function createRealSkier(asset, color, look = null) {
   const pick = (cat) => (L[cat] && L[cat].id) || null;
   const col = (cat, def) => (L[cat] && L[cat].color) || def;
   const model = skClone(asset.src);
+  let body = null;
   const bones = {};
   const base = {};
   model.traverse((o) => {
@@ -362,10 +364,19 @@ export function createRealSkier(asset, color, look = null) {
     }
     o.castShadow = true;
     o.frustumCulled = false;
+    if (asset.opts.baked && /^Body/.test(o.name)) body = o;
   });
   const group = new THREE.Group();
   group.add(model);
-  
+  if (body) {
+    // ekranda da gölge alanında da olmayan kayakçı çizilmez: gövdenin her duruşunu ve taklasını içine alan küre
+    group.updateMatrixWorld(true);
+    const k = body.matrixWorld.getMaxScaleOnAxis();
+    body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0).applyMatrix4(body.matrixWorld.clone().invert()), 1.9 / k);
+    body.frustumCulled = true;
+    useLod(body, addLodIndex(body.geometry, 72), 60);
+  }
+
 
   // kask ve gözlük: kafa kemiğine bağlı (kemik ölçeği 0.01 -> 100 ile metreye çevir)
   const hId = pick('helmet') || 'classic';

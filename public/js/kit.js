@@ -22,9 +22,10 @@ export function kitMaterials(A) {
   k.print.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor * 0.16;'); };
   k.print.customProgramCacheKey = () => 'baski';
   const load = (n, srgb) => A._t(n, srgb);
+  A.kitPending = true; // dokular inene kadar yarış hazırlığı bekler
   Promise.all([load('wood_diff.jpg', true), load('wood_nor.jpg', false), load('stone_diff.jpg', true), load('stone_nor.jpg', false), A.promise]).then(([wd, wn, sd, sn]) => {
     for (const [m, d, n, t] of [[k.wood, wd, wn, 2.4], [k.stone, sd, sn, 2.6], [k.snow, A.snowDiff, A.snowNor, 0]]) { if (d) m.map = d; if (n) m.normalMap = n; m.needsUpdate = true; void t; }
-  });
+  }).finally(() => { A.kitPending = false; });
   return k;
 }
 const SCALE = { wood: 2.6, stone: 2.8, snow: 5 };

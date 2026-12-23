@@ -18,12 +18,28 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Önbellek kırıcı sürüm damgası (iOS eski dosyaları tutmasın)
+        with:
+          fetch-depth: 0
+      # `deneme` dalı varsa oyunun yanına /deneme/ adresine konur; canlı oyunun dosyaları değişmez.
+      # Deneme dalı güncellenince bu iş akışı main üstünde elle çalıştırılır (workflow_dispatch).
+      - name: Deneme sürümünü /deneme/ altına koy
+        shell: bash
         run: |
-          V="${GITHUB_SHA::8}"
-          sed -i -E "s#(from '\./[a-z]+\.js)'#\1?v=$V'#g" public/js/*.js
-          sed -i -E "s#src=\"js/main\.js\"#src=\"js/main.js?v=$V\"#; s#href=\"style\.css\"#href=\"style.css?v=$V\"#" public/index.html
-          grep -n "?v=" public/index.html public/js/*.js
+          if git rev-parse -q --verify origin/deneme >/dev/null; then
+            mkdir -p public/deneme
+            git archive origin/deneme public | tar -x --strip-components=1 -C public/deneme
+          fi
+      - name: Önbellek kırıcı sürüm damgası (iOS eski dosyaları tutmasın)
+        shell: bash
+        run: |
+          damga() {
+            sed -i -E "s#(from '\./[a-z]+\.js)'#\1?v=$2'#g" "$1"/js/*.js
+            sed -i -E "s#src=\"js/main\.js\"#src=\"js/main.js?v=$2\"#; s#href=\"style\.css\"#href=\"style.css?v=$2\"#" "$1"/index.html
+            grep -n "?v=" "$1"/index.html "$1"/js/*.js
+          }
+          # damga, oyun dosyalarını en son değiştiren kayıttır: yalnız deneme güncellenince canlı oyun yenilenmez
+          damga public "$(git log -1 --format=%H -- public | cut -c1-8)"
+          if [ -d public/deneme ]; then damga public/deneme "$(git rev-parse origin/deneme | cut -c1-8)"; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

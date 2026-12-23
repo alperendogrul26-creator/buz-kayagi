@@ -500,16 +500,16 @@ export function coinGeometry() { // yüzü içeride, kabarık çerçeveli disk
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   return g;
 }
-export function coinMaterial(uT) {
+export function coinMaterial(uT, uBase) {
   const map = canvas(256, 256, (c, S) => { coinArt(c, S, '#e0a017', '#fff0a8'); });
   const nor = normalFromCanvas(256, (c, S) => coinArt(c, S, '#000', '#fff'));
   const mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, normalScale: new THREE.Vector2(1.1, 1.1), color: 0xffd45e, metalness: 1, roughness: 0.24, emissive: 0xc27a00, emissiveIntensity: 0.62 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = uT;
+    sh.uniforms.uT = uT; sh.uniforms.uBase = uBase;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uT; varying vec2 vCn;\nmat3 coinRot(){ float a = uT * 3.0 + float(gl_InstanceID) * 0.37; float c = cos(a), s = sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }')
+      .replace('#include <common>', '#include <common>\nuniform float uT, uBase; varying vec2 vCn;\nmat3 coinRot(){ float a = uT * 3.0 + (float(gl_InstanceID) + uBase) * 0.37; float c = cos(a), s = sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = coinRot() * objectNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCn = vec2(position.x + position.y, uT * 0.9 + float(gl_InstanceID) * 0.23);\ntransformed = coinRot() * transformed;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCn = vec2(position.x + position.y, uT * 0.9 + (float(gl_InstanceID) + uBase) * 0.23);\ntransformed = coinRot() * transformed;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vCn;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

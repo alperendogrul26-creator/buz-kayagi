@@ -71,6 +71,7 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 - `public/js/sim.js` – oyun kuralları: drift başlatma/kendiliğinden bitirme ve drift kalitesi, boost çubuğu, eşyalar, botlar (fizik motoru yüklenemezse yedek basit hareket)
 - `public/js/tracks.js` – haritalar ve pist hesapları
 - `public/js/world.js` – 3D görüntü (Three.js): pist, çevre, kayakçılar, efektler, kamera
+- `public/js/perf.js` – akıcılık: görünmeyen parçaların çizilmemesi, yarış öncesi hazırlık (yarışta ilk kez görünen şey takılmasın), birleşik son işlem
 - `public/js/main.js` – kontroller, ağ, arayüz, yarış döngüsü
 - `public/js/audio.js` – ses efektleri
 
