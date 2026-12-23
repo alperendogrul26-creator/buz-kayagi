@@ -52,7 +52,7 @@ function truss(kit, a, b, t, col, seg = 0.95, r = 0.05, key = 'alu') {
 
 // Kapı alnı: iki yüzü de okunan, 2,4 m'lik baskılı levhalar, ortada eğik beyaz taç ve kabartma yazılar.
 // u bakan kişinin sağına, y yukarı; levhalar gövdenin önünde (z0) durur.
-export function sign(kit, o) {
+function sign(kit, o) {
   const { HX, y0, y1, z0, K: C, word, name } = o, H = y1 - y0, sl = 0.21; // sl: yazıyla aynı eğim
   const wordCap = o.wordCap, ww = textWidth(word, wordCap, 0.03), cw = ww / 2 + 0.95, cy0 = y0 - 0.32, cy1 = y1 + 0.42;
   const slant = (u0, u1, a, b) => [[u0 + (a - y0) * sl, a], [u1 + (a - y0) * sl, a], [u1 + (b - y0) * sl, b], [u0 + (b - y0) * sl, b]];
@@ -89,10 +89,10 @@ export function sign(kit, o) {
   for (const e of [-1, 1]) kit.snowSlab(HX - cw - 0.8, z0 * 2 + 0.1, 0.24, e * (HX + cw + 0.5) / 2, y1 + 0.1, 0, 9 + e);
 }
 // tacın arkasını dolduran gövde
-export const crestCore = (kit, cw, y0, y1, z0, col) => kit.box('paint', cw * 2, y1 - y0 + 0.62, z0 * 2, 0, (y0 + y1) / 2 + 0.05, 0, col);
+const crestCore = (kit, cw, y0, y1, z0, col) => kit.box('paint', cw * 2, y1 - y0 + 0.62, z0 * 2, 0, (y0 + y1) / 2 + 0.05, 0, col);
 
 // ayağı saran çarpma minderi: üst üste iki kat, yuvarlak köşeli, beyaz kuşaklı
-export function padding(kit, x, y, w, d, c0, c1, z = 0) {
+function padding(kit, x, y, w, d, c0, c1, z = 0) {
   const r = 0.22, s = new THREE.Shape(), a = w / 2, b = d / 2;
   s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
   for (const [k, c] of [[0, c0], [1, c1]]) kit.add('print', new THREE.ExtrudeGeometry(s, { depth: 0.86, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 2, curveSegments: 3 }), c, x, y + 0.08 + k * 1.01 + 0.86, z, Math.PI / 2);

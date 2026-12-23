@@ -45,6 +45,19 @@ export function text3D(text, cap, d, c0, c1, cs, { u = 0, y = 0, z0 = 0, track =
   }
   return tone(mergeGeometries(list), c0, c1, cs);
 }
+// yalnız yüzü olan düz yazı ve amblem: kumaşa baskı için (air.js kıvrıma giydirir)
+export function textFlat(text, cap, { u = 0, y = 0, track = 0, align = 'center' } = {}) {
+  const L = layout(text, track), k = cap / CAP, list = [], x0 = u - (align === 'center' ? L.w / 2 : align === 'right' ? L.w : 0) * cap;
+  const path = (P, C) => { const o = new C(); for (let i = 0; i < P.length; i += 2) o[i ? 'lineTo' : 'moveTo'](P[i] * k, P[i + 1] * k); o.closePath(); return o; };
+  for (const [g, gx] of L.out) if (g.length > 1) list.push(new THREE.ShapeGeometry(g.slice(1).map((s) => { const o = path(s[0], THREE.Shape); o.holes = s.slice(1).map((h) => path(h, THREE.Path)); return o; }), 1).translate(x0 + gx * cap, y, 0));
+  return mergeGeometries(list);
+}
+export const polyFlat = (poly) => new THREE.ShapeGeometry(new THREE.Shape(poly.map((p) => new THREE.Vector2(p[0], p[1]))));
+export function flakeFlat(r, { u = 0, y = 0 } = {}) {
+  const t = r * 0.15, L = [], bar = (len, x, yy, a, rot) => L.push(new THREE.PlaneGeometry(t, len).rotateZ(a).translate(x, yy, 0).rotateZ(rot));
+  for (let i = 0; i < 6; i++) { const R = i * Math.PI / 3; bar(r, 0, r / 2, 0, R); for (const k of [0.46, 0.74]) for (const s of [-1, 1]) bar(r * 0.3, s * r * 0.1, r * (k + 0.1), -s * 0.8, R); }
+  return mergeGeometries(L).translate(u, y, 0);
+}
 // kar tanesi amblemi
 export function flake3D(r, d, col, cs, { u = 0, y = 0, z0 = 0 } = {}) {
   const t = r * 0.15, L = [], bar = (len, x, yy, a, rot) => { const g = new THREE.BoxGeometry(t, len, d); g.rotateZ(a); g.translate(x, yy, 0); g.rotateZ(rot); L.push(g); };
