@@ -7,13 +7,13 @@ import { useLod } from './perf.js';
 import { createRig, createSkierAnim, P0 } from './skieranim.js';
 import { CAM, gorunum } from './esya.js';
 
-const KOK = 'assets/takim/';
+const KOK = 'assets/takim/', SURUM = new URL(import.meta.url).search; // yayındaki ?v= damgası: telefon yeni kodla eski eşya dosyasını karıştırmaz
 const POLE_LEN = 1.02; // tutma yerinden batonun ucuna
 
 // ---------------- paket ----------------
 // [u32 başlık boyu][json][ikili]: konum 16 bit, normal 16 bit, doku konumu 16 bit; esnek parçada kemik ve ağırlık
 async function paketOku(ad) {
-  const r = await fetch(KOK + ad);
+  const r = await fetch(KOK + ad + SURUM);
   if (!r.ok) throw new Error(ad + ' ' + r.status);
   const B = await r.arrayBuffer(), n = new DataView(B).getUint32(0, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(B, 4, n)));
   const parca = new Map();
@@ -176,7 +176,7 @@ export class Takim {
     const k = (tam ? 't/' : 't1/') + ad;
     if (!this.sayfalar.has(k)) {
       const o = { t: null }; this.bekleyen++;
-      o.p = new Promise((res) => new THREE.TextureLoader().load(KOK + k + '.webp', (t) => { t.flipY = false; t.wrapS = THREE.RepeatWrapping; o.t = t; res(); }, undefined, () => { this.sayfalar.delete(k); o.t = this.B.bos; res(); })).then(() => { this.bekleyen--; });
+      o.p = new Promise((res) => new THREE.TextureLoader().load(KOK + k + '.webp' + SURUM, (t) => { t.flipY = false; t.wrapS = THREE.RepeatWrapping; o.t = t; res(); }, undefined, () => { this.sayfalar.delete(k); o.t = this.B.bos; res(); })).then(() => { this.bekleyen--; });
       this.sayfalar.set(k, o);
     }
     return this.sayfalar.get(k);
