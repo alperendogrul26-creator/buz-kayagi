@@ -547,7 +547,8 @@ export function createSkierAnim() {
 // ---------------- iskelet ----------------
 const ARM0 = new THREE.Vector3(0, -Math.SQRT1_2, Math.SQRT1_2); // kolun temel yönü: öne ve aşağı
 const GRIP = [0.0, 0.115, -0.05]; // baton sapının avuçtaki yeri (el kemiği uzayı)
-export function createRig(group, model, B) {
+// o: { grip, ankleH } başka gövdenin avuç merkezi (el kemiği uzayı) ve ayak bileği yüksekliği
+export function createRig(group, model, B, o = {}) {
   const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
   const X = new THREE.Vector3(1, 0, 0);
   // dinlenme pozu, karakter uzayında (group kökü birim dönüşümdeyken okunur)
@@ -563,7 +564,7 @@ export function createRig(group, model, B) {
   const hipsParentQ = Qn(); new THREE.Matrix4().copy(hipsParentInv).invert().decompose(V(), hipsParentQ, sc);
   const side = ['Left', 'Right'];
   const hipHalf = Math.abs(R.LeftUpLeg.p.x), hipDrop = R.LeftUpLeg.p.y - R.Hips.p.y, hipZ = R.LeftUpLeg.p.z - R.Hips.p.z;
-  const ankleH = R.LeftFoot.p.y - 0.02;
+  const ankleH = o.ankleH ?? R.LeftFoot.p.y - 0.02, grip = o.grip || GRIP;
   // uzuv: üst ve alt kemiğin boyu, dinlenme yönleri
   const limb = (a, b, c, hinge) => {
     const u = V().subVectors(R[b].p, R[a].p), l = V().subVectors(R[c].p, R[b].p);
@@ -697,7 +698,7 @@ export function createRig(group, model, B) {
       g.sw.lerp(hinge, kw); const sa = g.sw.length();
       if (sa > 1e-4) H0.d.premultiply(qt.setFromAxisAngle(t3.copy(g.sw).divideScalar(sa), sa));
       write(a.c, a.b);
-      out.grip[i].set(sd * GRIP[0], GRIP[1], GRIP[2]).applyQuaternion(H0.q).applyQuaternion(H0.d).add(H0.wp);
+      out.grip[i].set(sd * grip[0], grip[1], grip[2]).applyQuaternion(H0.q).applyQuaternion(H0.d).add(H0.wp);
     }
   };
   return out;

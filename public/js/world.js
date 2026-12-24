@@ -4,6 +4,7 @@ import { buildSnowCollar, firWind } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
 import { createRealSkier } from './skier.js';
+import { createTakimSkier } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
 import { yeni } from './features.js';
@@ -1078,7 +1079,7 @@ export class World {
   // Gökyüzü ya da dokular henüz inmediyse false döner, bir sonraki karede yeniden denenir.
   prepare() {
     const g = this.mapGroup;
-    if (this._readyMap !== g || this.assets.kitPending) return false;
+    if (this._readyMap !== g || this.assets.kitPending || (this.assets.takim && this.assets.takim.bekleyen)) return false;
     if (this._warmed !== g) {
       this._warmed = g;
       classifyMaterials(g);
@@ -1820,8 +1821,8 @@ export class World {
     this.scene.add(root);
     // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
     let real = null;
-    if (this.assets.skier) {
-      real = createRealSkier(this.assets.skier, color, look);
+    if (this.assets.takim || this.assets.skier) {
+      real = this.assets.takim ? createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' }) : createRealSkier(this.assets.skier, color, look);
       real.group.scale.setScalar(1.4); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
@@ -1836,10 +1837,11 @@ export class World {
   // mağaza için kayakçı önizlemesi (görünüm değişince yeniden kurulur)
   setPreview(look, color) {
     if (!this.track) return;
-    if (!look) { this.removeSkier('__preview'); this.previewAt = null; return; }
+    if (!look) { this.removeSkier('__preview'); this.previewAt = null; if (this.assets.takim) this.assets.takim.bosalt(); return; }
     const s = this.track.samples[Math.min(this.track.N - 1, 30)];
     this.previewAt = { x: s.x + s.nx * 3, z: s.z + s.nz * 3, heading: Math.atan2(s.tx, s.tz) };
-    if (!this.skiers.has('__preview')) { this.prevRot = 0; this.prevVel = 0; }
+    const sk = this.skiers.get('__preview');
+    if (!sk) { this.prevRot = 0; this.prevVel = 0; } else if (sk.real && sk.real.giy) { sk.real.giy(look, color); return; }
     this.addSkier('__preview', color, '', true, look);
   }
 
@@ -1858,6 +1860,7 @@ export class World {
       if (o.geometry && !o.isSprite && !asset.has(o.geometry)) o.geometry.dispose();
       if (o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose();
     });
+    if (sk.real && sk.real.dispose) sk.real.dispose();
     this.skiers.delete(id);
   }
 
@@ -1997,6 +2000,7 @@ export class World {
     }
     if (!!st.ghost !== sk.ghost) {
       sk.ghost = !!st.ghost;
+      if (sk.real && sk.real.hayalet) sk.real.hayalet(sk.ghost);
       for (const m of sk.mats) {
         const b = m.userData.asil ||= { t: m.transparent, o: m.opacity }; // baştan saydam olan parça (vizör, kask çıkartması) güç bitince kendi hâline döner
         m.transparent = sk.ghost || b.t; m.opacity = sk.ghost ? 0.3 : b.o; m.needsUpdate = true;
@@ -2535,6 +2539,7 @@ export class World {
   render(dt, focus) {
     // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
     if (this._sizeDirty) this.resize();
+    if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
     this._adaptRes();
     this.time += dt;
     if (this.gate) this.gate.update(dt);
@@ -2548,6 +2553,11 @@ export class World {
         // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
         this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt;
         this.prevVel = (this.prevVel || 0) * Math.exp(-dt * 5);
+        // seçilen eşyaya yumuşakça yaklaş, onu gösterecek yöne dön (parmakla döndürülünce dönme bırakılır)
+        const yk = 1 - Math.exp(-dt * 6);
+        this.prevZoom = (this.prevZoom || 1) + ((this.prevZoomT || 1) - (this.prevZoom || 1)) * yk;
+        this.prevLookY = (this.prevLookY ?? 0.85) + ((this.prevLookT ?? 0.85) - (this.prevLookY ?? 0.85)) * yk;
+        if (this.prevRotT != null) this.prevRot += Math.atan2(Math.sin(this.prevRotT - this.prevRot), Math.cos(this.prevRotT - this.prevRot)) * yk;
         // kayakçı panelin kapatmadığı boş alanın ortasına, tamamı görünecek uzaklıkta yerleşir
         const cw = this.renderer.domElement.clientWidth || innerWidth, ch = this.renderer.domElement.clientHeight || innerHeight;
         const fr = focus.free || { x0: 0, x1: cw * 0.5, y0: 0, y1: ch };
