@@ -8,6 +8,7 @@ import { Sfx } from './audio.js';
 import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
+import { BOT_NAMES } from './room.js';
 import { createShop } from './shop.js';
 import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
@@ -581,6 +582,9 @@ function pistHazirla(id, speed, obst) {
   const sira = pist.sira, iptal = () => sira !== pist.sira, map = tuneMap(getMap(id), speed, obst);
   pist.key = key;
   if (SKIES[map.id]) world.assets.sky(SKIES[map.id]); // gökyüzü de öbür dosyalarla birlikte insin
+  // kayakçıların desen dosyaları da pist kurulurken insin
+  const bot = Math.max(3, room ? room.bots : 0);
+  world.assets.promise.then(() => { if (!iptal() && world.assets.takim) world.assets.takim.onIndir(lookOf(profile).g, BOT_NAMES.slice(0, bot).map((ad, i) => randomLook('bot' + i + ad).g)); });
   return pist.p = (async () => {
     canli(false); track = null;
     const pace = () => (pist.acele ? 0 : 20);

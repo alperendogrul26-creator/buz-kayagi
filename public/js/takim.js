@@ -167,7 +167,7 @@ class Birlestirici {
 // ---------------- varlık ----------------
 export class Takim {
   constructor(renderer, paket, az) {
-    Object.assign(this, { renderer, az, iskelet: paket.iskelet, parca: paket.parca, sayfalar: new Map(), bekleyen: 0, yakin: null });
+    Object.assign(this, { renderer, az, iskelet: paket.iskelet, parca: paket.parca, sayfalar: new Map(), bekleyen: 0, indi: new Set(), yakin: null });
     this.B = new Birlestirici(renderer);
     this.parca.set('ponpon', ponponParca(this));
   }
@@ -180,6 +180,16 @@ export class Takim {
       this.sayfalar.set(k, o);
     }
     return this.sayfalar.get(k);
+  }
+  // Pist kurulurken yarışta gerekecek desen dosyaları tarayıcı önbelleğine iner; yarış açılırken beklenmez.
+  // benim: kendi görünümün, bot: botların görünümleri (onlar yarım boy sayfa kullanır)
+  onIndir(benim, bot) {
+    const L = new Set(), ekle = (kl, g) => {
+      const G = gorunum(g), k = G.kask.e;
+      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'bn', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
+    };
+    ekle(this.az ? 't1/' : 't/', benim); for (const g of bot) ekle('t1/', g);
+    for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(KOK + k + '.webp' + SURUM).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
   }
   // birleştirmesi biten sayfa ekran kartında yer tutmasın; mağazada yalnız son kullanılanlar durur (renk kaydırırken yeniden yüklenmesin)
   // flush şart: çizim komutları gönderilmeden silinince bazı ekran kartlarında ardından kurulan ortam ışığı siyah kalıyordu
