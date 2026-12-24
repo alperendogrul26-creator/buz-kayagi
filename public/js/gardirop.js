@@ -5,7 +5,7 @@ import { STICKERS, lookOf, saveProfile } from './profile.js';
 import { createKutu } from './kutu.js';
 
 const $ = (id) => document.getElementById(id);
-const RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp`;
+const SURUM = new URL(import.meta.url).search, RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp${SURUM}`;
 const SEKME = ['takim', ...YUVALAR, 'cikartma'];
 const AD = { takim: 'Takımlar', cikartma: 'Çıkartma', ...Object.fromEntries(YUVALAR.map((y) => [y, ESYA[y].ad])) };
 // önizleme kamerası: [uzaklık, baktığı yükseklik (kayakçı boyuna göre metre), kayakçının dönüşü]
