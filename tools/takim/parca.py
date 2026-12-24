@@ -23,14 +23,26 @@ def ekle(ad,p,bone=None,J_=None,W_=None):
     # üçgen sırası: köşe önbelleği için komşuluk sırası
     F=F[np.lexsort((F.max(1),F.min(1)))]; OUT.append((ad,V.astype(float),nrm(N_),U,F,ji,w))
 s01=lambda x: (lambda q: q*q*(3-2*q))(np.clip(x,0,1))
+def cerceve(sg):
+    s='Left' if sg>0 else 'Right'; h=np.array(J[s+'Hand']); g=el.tutus(sg)+[0,.034,0]; y=-el.YON[sg]; a=nrm(np.array(J[s+'ForeArm'])-h); x=nrm(np.cross(y,a)); return h,g,np.stack([y,x,np.cross(y,x)],1)
+h0,g0,M0=cerceve(1); h1,g1,M1=cerceve(-1); m=np.array([-1.,1,1]); M0m=M0*m[:,None]; M0m[:,1]*=1; M1f=M1.copy()
+# aynada x ekseni ters döner: çerçeveleri aynı yönlü yap
+M0m[:,1:]*=np.sign((M0m[:,1:]*M1f[:,1:]).sum(0)); SAG=(g0*m,M1f@M0m.T,g1); print('sağ el dönüşü',np.round(SAG[1],3).tolist(),'bilek farkı mm',np.round(((h0*m-SAG[0])@SAG[1].T+SAG[2]-h1)*1000,1))
 # --- gövde
-z=np.load('oy/govde2.npz'); p=(z['P'],z['N'],z['uv'],z['F']); p=az(p,12600,True); V=p[0]+[0,.034,0]; a=np.load('oy/agirlik.npz'); d,j=cKDTree(a['Q']).query(V,k=4); w=1/(d+2e-4); W=(a['W'][j]*w[...,None]).sum(1); W=np.c_[W/W.sum(1,keepdims=True),np.zeros((len(V),4))]
+z=np.load('oy/govde4.npz'); p=(z['P'],z['N'],z['uv'],z['F']); p=az(p,11400,True); V=p[0]+[0,.034,0]; a=np.load('oy/agirlik.npz'); d,j=cKDTree(a['Q']).query(V,k=4); w=1/(d+2e-4); W=(a['W'][j]*w[...,None]).sum(1); W=np.c_[W/W.sum(1,keepdims=True),np.zeros((len(V),4))]
 for sg,s in ((1,'Left'),(-1,'Right')):
     # yumruk bütünüyle ele, manşet yumuşak geçişle ön kola bağlı
     x=V[:,0]*sg; hb=np.array(J[s+'Hand']); fb=np.array(J[s+'ForeArm']); ax=nrm(hb-fb); t=((V-hb)@ax); kol=(x>.29)&(V[:,1]<1.10); h=s01((t+.030)/.060)*kol; tot=W[:,[bi(s+'Hand'),bi(s+'ForeArm')]].sum(1); W[kol]*=(1-h[kol])[:,None]; W[:,bi(s+'Hand')]+=h
     # paça bütünüyle kaval kemiğine
     b=(V[:,1]<.42)&(x>0); h=s01((.42-V[:,1])/.10)*b; W*=(1-h)[:,None]; W[:,bi(s+'Leg')]+=h
 W[:,bi('Head')]*=0.; W/=W.sum(1,keepdims=True); ekle('govde',(V,p[1],p[2],p[3]),W_=W); print('gövde',len(p[3]),len(V))
+# --- eldiven: sol el + aynası (aynı doku); avuç ele, konç ön kola
+z=np.load('oy/eldiven_uv.npz'); q=az((z['P'],z['N'],z['uv'],z['F']),1000,True)
+for sg,s in ((1,'Left'),(-1,'Right')):
+    Vq,Nq=q[0].copy(),q[1].copy(); hb=np.array(J['LeftHand']); ax=nrm(hb*0+np.array(J['LeftForeArm'])-hb); t=(Vq+[0,.034,0]-hb)@ax; h=s01((t+.030)/.060); V=Vq+[0,.034,0]
+    if sg<0: V=V*[-1,1,1]; Nq=Nq*[-1,1,1]; dz=SAG; V=(V-dz[0])@dz[1].T+dz[2]; Nq=Nq@dz[1].T
+    W=np.zeros((len(V),len(BONE))); W[:,bi(s+'ForeArm')]=h; W[:,bi(s+'Hand')]=1-h; ekle('el_'+('0' if sg>0 else '1'),(V,Nq,q[2],q[3] if sg>0 else q[3][:,::-1]),W_=W)
+print('eldiven',len(q[3]),len(q[0]))
 # --- bot: alt kabuk ayağa, bilek kaval kemiğine
 for ad,p in yuk('gd/bot.glb').items():
     n={'bt_k':3600,'bt_t':1700,'bt_s':500,'bt_b':240}[ad]

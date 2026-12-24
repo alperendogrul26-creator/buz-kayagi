@@ -333,7 +333,7 @@ export class Post {
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: null, depthTest: false, depthWrite: false,
       defines: { ...(bloom ? { BLOOM: '' } : {}) },
-      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, uVig: { value: 0.36 }, uSat: { value: 1.16 } },
+      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, px: { value: new THREE.Vector2(1, 1) }, uVig: { value: 0.36 }, uSat: { value: 1.16 } },
       vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tBloom; uniform float strength, uVig, uSat; uniform vec2 center; varying vec2 vUv;
         #include <tonemapping_pars_fragment>
@@ -345,8 +345,25 @@ export class Post {
             return vec3(0.0);
           #endif
         }
+        // Kenar yumuşatma (FXAA): parlaklık farkı büyük olan kenarda, kenar boyunca komşularla karışır; düz yerler olduğu gibi kalır.
+        // Işık değerleri 1'i geçtiğinden ölçü ve karışım sıkıştırılmış (c / (1 + en parlak kanal)) değerlerle yapılır.
+        uniform vec2 px;
+        vec3 sik(vec3 c){ return c / (1.0 + max(c.r, max(c.g, c.b))); }
+        vec3 ac(vec3 c){ return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.0005); }
+        vec3 ok(vec2 u){ return sik(texture2D(tDiffuse, u).rgb); }
+        vec3 yumusat(vec2 u, vec3 c0){
+          const vec3 Y = vec3(0.299, 0.587, 0.114); vec2 h = px * 0.5; vec3 m = sik(c0);
+          float a = dot(ok(u - h), Y), b = dot(ok(u + vec2(h.x, -h.y)), Y), c = dot(ok(u + vec2(-h.x, h.y)), Y), d = dot(ok(u + h), Y), e = dot(m, Y);
+          float en = min(e, min(min(a, b), min(c, d))), ek = max(e, max(max(a, b), max(c, d)));
+          if (ek - en < max(0.045, ek * 0.14)) return c0;
+          vec2 y = vec2(c + d - a - b, a + c - b - d); // kenarın yönü
+          y = clamp(y / (min(abs(y.x), abs(y.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * px;
+          vec3 A = 0.5 * (ok(u - y / 6.0) + ok(u + y / 6.0)), B = 0.5 * A + 0.25 * (ok(u - y * 0.5) + ok(u + y * 0.5));
+          float l = dot(B, Y); return ac(l < en || l > ek ? A : B);
+        }
         void main(){
           vec2 dB = vUv - center; float k = strength * smoothstep(0.12, 0.6, length(dB)); vec3 c = texture2D(tDiffuse, vUv).rgb;
+          if (k < 0.004) c = yumusat(vUv, c);
           if (k > 0.0) { // hız bulanıklığı; parlama zaten yumuşak olduğundan 8 yerine 2 okuma aynı sonucu verir
             for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - dB * k * float(i) / 8.0).rgb;
             c = c / 8.0 + 0.5 * (glow(vUv - dB * k * 0.1875) + glow(vUv - dB * k * 0.6875));
@@ -368,6 +385,7 @@ export class Post {
   setSize(w, h) {
     this.w = w; this.h = h;
     this.rt.setSize(w * this.pr, h * this.pr);
+    this.mat.uniforms.px.value.set(1 / this.rt.width, 1 / this.rt.height);
     if (this.bloom) this.bloom.setSize(w * this.pr, h * this.pr);
   }
   render() {

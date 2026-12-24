@@ -263,6 +263,13 @@ export class World {
     this.maxPR = location.search.includes('lowres') ? 0.4 : Math.min(window.devicePixelRatio || 1, prCap);
     this.minPR = Math.min(this.maxPR, this.quality === 'low' ? 0.6 : 1);
   }
+  // Mağazada kayakçı yakından ve durarak görülür: Yüksek'te ekranın kendi çözünürlüğünde çizilir (yarışta en çok 2 kat).
+  // Telefon yetişemezse _adaptRes yine kademe kademe düşürür.
+  _magazaCoz(acik) {
+    this._readQuality();
+    if (acik && this.quality === 'high' && !this.lowMem && this.maxPR >= 2) this.maxPR = Math.min(window.devicePixelRatio || 1, 3);
+    this._ar = null; this._yeniPR = this.maxPR; // render() başında uygulanır
+  }
 
   _sizeShadow() {
     const s = this.sun.shadow, sc = s.camera, low = this.quality === 'low';
@@ -1837,8 +1844,9 @@ export class World {
   // mağaza için kayakçı önizlemesi (görünüm değişince yeniden kurulur)
   setPreview(look, color) {
     if (!this.track) return;
-    if (!look) { this.removeSkier('__preview'); this.previewAt = null; if (this.assets.takim) this.assets.takim.bosalt(); return; }
+    if (!look) { if (this.previewAt) this._magazaCoz(false); this.removeSkier('__preview'); this.previewAt = null; if (this.assets.takim) this.assets.takim.bosalt(); return; }
     const s = this.track.samples[Math.min(this.track.N - 1, 30)];
+    if (!this.previewAt) this._magazaCoz(true);
     this.previewAt = { x: s.x + s.nx * 3, z: s.z + s.nz * 3, heading: Math.atan2(s.tx, s.tz) };
     const sk = this.skiers.get('__preview');
     if (!sk) { this.prevRot = 0; this.prevVel = 0; } else if (sk.real && sk.real.giy) { sk.real.giy(look, color); return; }
@@ -2538,6 +2546,7 @@ export class World {
 
   render(dt, focus) {
     // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
+    if (this._yeniPR) { if (this._yeniPR !== this.renderer.getPixelRatio()) this._setPR(this._yeniPR); this._yeniPR = 0; }
     if (this._sizeDirty) this.resize();
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
     this._adaptRes();
