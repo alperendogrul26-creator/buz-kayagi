@@ -1,0 +1,7 @@
+// mağaza küçük resimleri: node kr.cjs PORT yuva,yuva  -> /tmp/k/oy/kr/yuva_id.png
+const {chromium}=require('playwright'),fs=require('fs');const [,,PT,Y,TEK]=process.argv,R='/home/user/buz-kayagi/public';
+(async()=>{const MT={html:'text/html',js:'text/javascript',webp:'image/webp',jpg:'image/jpeg',png:'image/png'};const h=require('http').createServer((q,s)=>{const u=decodeURIComponent(q.url.split('?')[0]),f=u==='/t.html'?'/tmp/k/oy/t.html':R+u;if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){s.statusCode=404;return s.end()}s.setHeader('content-type',MT[f.split('.').pop()]||'application/octet-stream');s.end(fs.readFileSync(f))}).listen(+PT);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:640,height:640}});p.on('pageerror',e=>console.log('HATA',e.stack.slice(0,500)));
+await p.goto(`http://localhost:${PT}/t.html?w=640&h=640`);await p.waitForFunction('window.ok',null,{timeout:30000,polling:100});fs.mkdirSync('/tmp/k/oy/kr',{recursive:true});
+for(const y of Y.split(',')){const L=await p.evaluate(async(y)=>(await import('./js/esya.js')).ESYA[y].items.map(e=>e.id),y);for(const id of TEK?L.slice(0,+TEK):L)fs.writeFileSync(`/tmp/k/oy/kr/${y}_${id}.png`,Buffer.from((await p.evaluate(([y,id])=>kucuk(y,id),[y,id])).split(',')[1],'base64'))}
+await b.close();h.close();process.exit(0)})()

@@ -62,7 +62,7 @@ Object.keys(DUZ).forEach((k, i) => { BOLGE['d_' + k] = [16 + i * 32, 1128, 16, 1
 // eşyaları ağ parçalarına çevirir: [parça adı, dokudaki yeri]
 function parcalar(G) {
   const k = G.kask.e, y = k.sekil === 'bere', t = k.sekil === 'pelus', s = G.kayak.e.sekil, b = G.baton.e.sekil, g = G.gozluk.e, cer = g.metal ? 'd_altin' : 'd_cerceve';
-  const L = [['govde', 'govde'], ['core', 'd_astar'], ['buff', 'maske'], ['h_' + k.sekil, 'kask'], [(y || t ? 's2_' : 't_') + k.sekil, y || t ? 'd_ic' : 'd_lastik'], ['l_' + k.sekil, 'd_astar'], ['s_' + k.sekil, 'kayis'],
+  const L = [['govde', 'govde'], ['el_0', 'govde'], ['el_1', 'govde'], ['core', 'd_astar'], ['buff', 'maske'], ['h_' + k.sekil, 'kask'], [(y || t ? 's2_' : 't_') + k.sekil, y || t ? 'd_ic' : 'd_lastik'], ['l_' + k.sekil, 'd_astar'], ['s_' + k.sekil, 'kayis'],
     ['gf_' + g.sekil, cer], ['gh_' + g.sekil, cer], ['gl_' + g.sekil, 'cam']];
   const tepe = { bar: [['bar_yaris', 'd_parca'], ['barm_yaris', 'd_celik']], mohawk: [['top_mohawk', 'd_kopuk']], cene: [['c_tam', 'cene']], ayi: [['ear_ayi', 'd_tuy'], ['earin_ayi', 'd_kopuk']], tilki: [['ear_tilki', 'd_tuy'], ['earin_tilki', 'd_kopuk']], kristal: [['top_kristal', 'kristal']], ponpon: [['ponpon', 'd_ic']] };
   for (const q of k.top || []) L.push(...tepe[q]);
@@ -253,7 +253,7 @@ function basGeo(A, ad, kad = 0) {
 }
 
 // ---------------- malzeme ----------------
-// tek: tek eşya gösterimi { bolge: doku, no: 0 mont, 1 pantolon, 2 eldiven (tek el) }; gövdenin kalanı çizilmez
+// tek: tek eşya gösterimi { bolge: doku, no: 0 mont, 1 pantolon, -1 diğerleri }; gövdenin kalanı çizilmez
 function malzeme(renk, yuzey, magaza, tek) {
   const o = { map: renk, normalMap: yuzey, roughness: 1, metalness: 1 };
   const m = magaza ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: 1, clearcoatRoughness: 0.05 }) : new THREE.MeshStandardMaterial(o);
@@ -265,13 +265,13 @@ function malzeme(renk, yuzey, magaza, tek) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tkZ; uniform int tkNo; varying vec3 tkP;');
     }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <map_fragment>', (tek ? `if (tkNo >= 0) { vec3 z = texture2D(tkZ, (vMapUv * vec2(${EN}.0, ${BOY}.0) - ${PAY}.0) / ${1024 - 2 * PAY}.0).rgb; if ((tkNo == 0 ? z.r : tkNo == 1 ? z.g : z.b) < 0.5 || (tkNo == 0 && tkP.y < 0.96) || (tkNo == 1 && abs(tkP.x) > 0.3) || (tkNo == 2 && tkP.x < 0.0)) discard; } if (!gl_FrontFacing) diffuseColor.rgb *= 0.22;\n` : '') + 'vec4 tkR = texture2D(map, vMapUv), tkY = texture2D(normalMap, vNormalMapUv); diffuseColor.rgb *= tkR.rgb;')
+      .replace('#include <map_fragment>', (tek ? `if (tkNo >= 0) { vec3 z = texture2D(tkZ, (vMapUv * vec2(${EN}.0, ${BOY}.0) - ${PAY}.0) / ${1024 - 2 * PAY}.0).rgb; if ((tkNo == 0 ? z.r : z.g) < 0.5 || (tkNo == 0 && tkP.y < 0.96) || (tkNo == 1 && abs(tkP.x) > 0.3)) discard; } if (!gl_FrontFacing) diffuseColor.rgb *= 0.22;\n` : '') + 'vec4 tkR = texture2D(map, vMapUv), tkY = texture2D(normalMap, vNormalMapUv); diffuseColor.rgb *= tkR.rgb;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tkY.b;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = tkY.a;')
       .replace('#include <normal_fragment_maps>', 'vec3 tkN = vec3(tkY.xy * 2.0 - 1.0, 0.0); tkN.z = sqrt(max(0.0, 1.0 - dot(tkN.xy, tkN.xy))); normal = normalize(tbn * tkN);')
       // ışıyan desenler + kumaşın kenarında yumuşak gök ışığı
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += tkR.rgb * tkR.a;
-        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.35 * smoothstep(0.45, 0.7, tkY.b); }`)
+        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.5 * smoothstep(0.45, 0.7, tkY.b); }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${magaza ? 'float tkC = (1.0 - smoothstep(0.17, 0.26, tkY.b)) * (1.0 - tkY.a); material.clearcoat *= tkC; material.roughness = mix(material.roughness, 0.42, tkC);' : ''}`);
   };
@@ -291,9 +291,11 @@ export function createTakimSkier(A, color, look, o = {}) {
   const alet = ['SkiL', 'SkiR', 'PoleL', 'PoleR'].map((ad) => { const b = new THREE.Bone(); b.name = ad; group.add(b); kemik.push(b); return b; });
   group.add(model); group.updateMatrixWorld(true);
   const iskelet = new THREE.Skeleton(kemik), tam = !!(o.ben || o.magaza);
-  const olcek = o.magaza ? (A.az ? 1 : Math.min(1.5, A.renderer.capabilities.maxTextureSize / EN)) : o.ben ? (A.az || o.dusuk ? 0.75 : 1) : A.az ? 0.375 : 0.5;
-  const bolgeU = { value: A.B.bos }, renk = A.B.hedef(olcek, true), yuzey = A.B.hedef(olcek, false),
-    mat = malzeme(renk.texture, yuzey.texture, !!o.magaza, o.tek && { bolge: bolgeU, no: ['mont', 'pantolon', 'eldiven'].indexOf(o.tek) });
+  // [renk dokusu, yüzey dokusu] çözünürlüğü: desen ve kıvrım gölgesi renk dokusunda, o daha yüksek
+  const yuksek = !A.az && !o.dusuk && !o.orta, sinir = A.renderer.capabilities.maxTextureSize / EN;
+  const [rk, yk] = (o.magaza ? (A.az ? [1, 1] : yuksek ? [2, 1.5] : [1.5, 1.5]) : o.ben ? (yuksek ? [1.5, 1] : A.az || o.dusuk ? [0.75, 0.75] : [1, 1]) : yuksek ? [0.75, 0.5] : A.az ? [0.375, 0.375] : [0.5, 0.5]).map((x) => Math.min(x, sinir));
+  const bolgeU = { value: A.B.bos }, renk = A.B.hedef(rk, true), yuzey = A.B.hedef(yk, false),
+    mat = malzeme(renk.texture, yuzey.texture, !!o.magaza, o.tek && { bolge: bolgeU, no: ['mont', 'pantolon'].indexOf(o.tek) });
   const rig = createRig(group, model, B, { grip: S.grip, ankleH: S.ayak }), anim = createSkierAnim();
   let body = null, tuyler = [], sira = 0, silindi = false;
 
@@ -341,7 +343,7 @@ export function createTakimSkier(A, color, look, o = {}) {
     body.bind(iskelet, new THREE.Matrix4());
     // ekranda da gölge alanında da olmayan kayakçı çizilmez: her duruşu ve taklayı içine alan küre
     body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); body.frustumCulled = true;
-    useLod(body, geo.userData.lod, [18, 36], o.magaza ? 0 : 1);
+    useLod(body, geo.userData.lod, tam ? [18, 36] : [11, 30], o.magaza ? 0 : tam ? 1 : 2);
     if (eski) { body.customDepthMaterial = eski.customDepthMaterial; body.layers.mask = eski.layers.mask; group.remove(eski); eski.geometry.dispose(); }
     group.add(body);
     for (const t of tuyler) { t.removeFromParent(); t.geometry.dispose(); t.material.dispose(); }
@@ -395,13 +397,13 @@ export function createTakimSkier(A, color, look, o = {}) {
 
 // ---------------- tek eşya ----------------
 // Sandıktan çıkan eşya kayakçısız, havada döner: ortası [0,0,0], en büyük ölçüsü ~1
-const TEK = { kask: /^(h|t|s2|l|bar|barm|top|c|ear|earin)_|^ponpon$/, gozluk: /^(gf|gh|gl|s)_/, maske: /^buff$/, mont: /^govde$/, pantolon: /^govde$/, eldiven: /^govde$/, bot: /^bt_/, kayak: /^(k[tse]_|k[pgc]\d)/, baton: /^(bs_|b[gkm]\d)/ };
-const ORTA = { kask: [[0, 1.835, 0.02], 0.36], gozluk: [[0, 1.79, 0.02], 0.3], maske: [[0, 1.63, 0.05], 0.32], mont: [[0, 1.28, 0.02], 0.86], pantolon: [[0, 0.62, 0], 0.86], eldiven: [[0.37, 1, 0.045], 0.25], bot: [[0, 0.17, 0.04], 0.5], kayak: [[0, 0, 0], 1.7], baton: [[0, 0, 0], 1] };
+const TEK = { kask: /^(h|t|s2|l|bar|barm|top|c|ear|earin)_|^ponpon$/, gozluk: /^(gf|gh|gl|s)_/, maske: /^buff$/, mont: /^govde$/, pantolon: /^govde$/, eldiven: /^el_0$/, bot: /^bt_/, kayak: /^(k[tse]_|k[pgc]\d)/, baton: /^(bs_|b[gkm]\d)/ };
+const ORTA = { kask: [[0, 1.835, 0.02], 0.36], gozluk: [[0, 1.79, 0.02], 0.3], maske: [[0, 1.63, 0.05], 0.32], mont: [[0, 1.28, 0.02], 0.86], pantolon: [[0, 0.62, 0], 0.86], eldiven: [[0.364, 1.009, 0.04], 0.27], bot: [[0, 0.17, 0.04], 0.5], kayak: [[0, 0, 0], 1.7], baton: [[0, 0, 0], 1] };
 export function createEsya(A, y, id, renkler) {
   const sk = createTakimSkier(A, null, { g: { [y]: { id, c: renkler } } }, { magaza: true, tek: y }), g = new THREE.Group(), [o, b] = ORTA[y], q = (x, yy, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, yy, z, 'ZYX'));
   sk.group.traverse((n) => { // kayaklar yan yana, batonlar çarpı durur
     const i = ['SkiL', 'SkiR', 'PoleL', 'PoleR'].indexOf(n.name), s = i % 2 ? -1 : 1; if (i < 0) return;
-    if (i < 2) { n.quaternion.copy(q(-Math.PI / 2, Math.PI, s * 0.1)); n.position.set(s * 0.1, -0.04, 0); } else { n.quaternion.copy(q(0, 0, s * 0.62)); n.position.set(-s * 0.32, 0.45, s * 0.03); }
+    if (i < 2) { n.quaternion.copy(q(-Math.PI / 2, Math.PI, s * 0.045)); n.position.set(s * 0.115, -0.04, 0); } else { n.quaternion.copy(q(0, 0, s * 0.62)); n.position.set(-s * 0.32, 0.45, s * 0.03); }
   });
   sk.group.position.set(-o[0], -o[1], -o[2]); g.add(sk.group); g.scale.setScalar(1 / b);
   return { group: g, hazir: sk.hazir, dispose: sk.dispose };
