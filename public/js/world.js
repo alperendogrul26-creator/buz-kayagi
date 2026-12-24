@@ -1161,6 +1161,9 @@ export class World {
   }
 
   // ---------------- Harita ----------------
+  // dosyalar inerken yapılabilecek hesaplar (bir kez)
+  *onHazirlik() { yield* noiseSteps(); if (!this.snowNormal) this.snowNormal = yield* snowNormalTex(); }
+
   loadTrack(track) { bitir(this._kur(track)); }
 
   // Aynı işi ekranı dondurmadan yapar: menüde beklerken arka planda, dokular ve gökyüzü indikten sonra çağrılır.

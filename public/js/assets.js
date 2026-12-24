@@ -111,7 +111,7 @@ export class Assets {
 
   // inen dosyaların oranı (yükleme çubuğu)
   oran() { return this.say ? this.say.bitti / this.say.top : 0; }
-  _say(p) { const s = this.say ||= { top: 0, bitti: 0 }; s.top++; p.then(() => { s.bitti++; }); return p; }
+  _say(p) { const s = this.say ||= { top: 0, bitti: 0 }; s.top++; const f = () => { s.bitti++; }; p.then(f, f); return p; }
 
   _t(name, srgb, repeat = true) {
     return this._say(new Promise((res) => {

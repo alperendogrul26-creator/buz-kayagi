@@ -7,9 +7,9 @@ export const nefes = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 // pace(): iki parça arasında beklenecek süre (ms); iptal(): true dönerse iş yarıda bırakılır (undefined döner)
 export async function parcali(g, iptal, pace) {
   for (;;) {
-    const t = performance.now();
+    const t = performance.now(), sure = pace() ? 8 : 32; // yükleme ekranı açıkken daha uzun parçalar: daha çabuk biter
     let r;
-    do r = g.next(); while (!r.done && performance.now() - t < 8);
+    do r = g.next(); while (!r.done && performance.now() - t < sure);
     if (r.done) return r.value;
     await nefes(pace());
     if (iptal()) return undefined;

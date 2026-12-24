@@ -580,11 +580,12 @@ function pistHazirla(id, speed, obst) {
   pist.key = key;
   if (SKIES[map.id]) world.assets.sky(SKIES[map.id]); // gökyüzü de öbür dosyalarla birlikte insin
   return pist.p = (async () => {
-    await Promise.all([world.assets.promise, fizik]);
-    if (iptal()) return null;
     canli(false); track = null;
     const pace = () => (pist.acele ? 0 : 20);
     const t = await parcali(trackSteps(map), iptal, pace);
+    if (iptal()) return null;
+    await parcali(world.onHazirlik(), iptal, pace);
+    await Promise.all([world.assets.promise, fizik]);
     if (iptal() || !await world.loadTrackYavas(t, iptal, pace)) return null;
     return pist.track = track = t;
   })().catch((e) => { console.warn('pist hazırlığı', e); if (!iptal()) pistBirak(); return null; });
