@@ -1,4 +1,5 @@
 import { REAL_ROUTES } from './realroutes.js';
+import { bitir } from './adim.js';
 
 // Haritalar: zirveden aşağı inen karlı yamaçlar.
 // Rota bir eğriyle tanımlanır; arazi bu rotaya göre aşağı doğru eğimlidir.
@@ -184,7 +185,8 @@ function rand(seed) {
 export const START = { back: 8, lane: 3.2, lanes: 8 };
 export const startLat = (grid) => ((grid % 2 ? 1 : -1) * (Math.floor((grid % START.lanes) / 2) + 0.5)) * START.lane;
 
-export function buildTrack(map) {
+export const buildTrack = (map) => bitir(trackSteps(map));
+export function* trackSteps(map) {
   const P = map.pts;
   const n = P.length;
   const get = (i) => {
@@ -367,7 +369,7 @@ export function buildTrack(map) {
     return out;
   };
 
-  buildHeights(track);
+  yield* buildHeights(track);
   // rampaları araziye ekle (fizik, görüntü ve uçuş hesabı aynı yüksekliği görür)
   const baseH = track.heightAt;
   track.groundAt = baseH;
@@ -462,7 +464,7 @@ function smoothField(F, nx, nz, passes) {
   }
 }
 
-function buildHeights(track) {
+function* buildHeights(track) {
   const { samples, N } = track;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const s of samples) { minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); minZ = Math.min(minZ, s.z); maxZ = Math.max(maxZ, s.z); }
@@ -476,6 +478,7 @@ function buildHeights(track) {
   const SIDE = new Float32Array(nx * nz);
   let hint = 0;
   for (let j = 0; j < nz; j++) {
+    if (j % 16 === 0) yield;
     for (let i = 0; i < nx; i++) {
       const x = minX + i * C, z = minZ + j * C;
       const loc = locate(track, x, z, hint, true);
@@ -489,7 +492,7 @@ function buildHeights(track) {
   // Keskin virajların iç tarafında en yakın rota noktası bir koldan diğerine
   // atlar ve arazide uçurum oluşur. Rota mesafesi alanını yumuşatınca iniş
   // her yerde pürüzsüz olur (düz bölgelerde eğim değişmez).
-  smoothField(D, nx, nz, 120);
+  for (let p = 0; p < 120; p += 10) { yield; smoothField(D, nx, nz, 10); }
   for (let k = 0; k < H.length; k++) H[k] = -D[k] * track.slope + SIDE[k];
   track.grid = { minX, minZ, C, nx, nz, H, LAT };
   track.heightAt = (x, z) => {

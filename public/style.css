@@ -4,6 +4,19 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
 .hidden { display: none !important; }
 
+/* pist arka planda kurulurken menünün arkasındaki görüntü; 3D sahne açılınca (body.canli) yumuşakça kaybolur */
+#poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; z-index: 1; pointer-events: none; transform-origin: 50% 42%; animation: posterYaklas 50s ease-in-out infinite alternate; transition: opacity .5s, visibility 0s .5s; }
+@keyframes posterYaklas { from { transform: scale(1.01); } to { transform: scale(1.16); } }
+body.canli #poster { opacity: 0; visibility: hidden; animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { #poster { animation: none; } }
+#yukle { position: fixed; inset: 0; z-index: 25; display: flex; align-items: flex-end; justify-content: center; padding: 24px 24px max(30px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(5,20,45,.15), rgba(5,20,45,.88)), url(assets/menu.webp) 50% 45% / cover #0b2447; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+#yukle.on { opacity: 1; visibility: visible; transition: none; }
+.yukleIc { width: min(420px, 100%); text-align: center; font-size: 20px; }
+.yukleYol { height: 8px; margin: 12px 0 14px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
+.yukleYol i { display: block; height: 100%; border-radius: 4px; background: #6fd0ff; transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s linear; }
+#yukle.yaris #yukleGeri { visibility: hidden; }
+button.bekliyor { opacity: .7; }
+
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: radial-gradient(ellipse at top, rgba(40,110,200,.55), rgba(5,20,45,.85)); z-index: 20; overflow-y: auto; }
 .panel { background: rgba(10, 30, 60, .82); border: 1px solid rgba(160, 210, 255, .35); border-radius: 18px; padding: 18px 22px; width: min(420px, 100%); max-height: 100%; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.4); -webkit-user-select: text; user-select: text; touch-action: pan-y; }
 .panel.wide { width: min(860px, 100%); }
