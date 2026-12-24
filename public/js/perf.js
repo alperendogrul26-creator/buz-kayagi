@@ -1,5 +1,5 @@
 // Akıcılık: görüntüyü değiştirmeden yükü azaltan parçalar.
-// 1) optimizeMap: haritanın ekranda görünmeyen parçaları ekran kartına hiç gönderilmez.
+// 1) optimizeSteps: haritanın ekranda görünmeyen parçaları ekran kartına hiç gönderilmez.
 // 2) warmUp: gölgelendirici, doku ve tamponlar perde kapalıyken hazırlanır; yarışta ilk kez görünen şey takılma yapmaz.
 // 3) Post: son işlem tek ekran geçişinde birleşir (aynı hesap, daha az bellek trafiği).
 import * as THREE from 'three';
@@ -206,14 +206,19 @@ export class GearBatch {
 function shown(o, root) { for (let q = o; q; q = q.parent) { if (!q.visible) return false; if (q === root) return true; } return true; }
 
 // Harita kurulup gökyüzü ve gölge pişirmesi bittikten sonra bir kez çağrılır.
-export function optimizeMap(g) {
+export function* optimizeSteps(g) {
   const one = (name) => g.getObjectsByProperty('name', name).filter((m) => m.isMesh && m.geometry.index);
   for (const m of one('arazi')) splitMesh(m, (x, y, z) => Math.floor(x / 240) + ',' + Math.floor(z / 240));
+  yield;
   for (const m of one('karYigini')) splitMesh(m, (x, y, z) => Math.floor(x / 160) + ',' + Math.floor(z / 160));
+  yield;
   for (const m of one('siradag')) splitMesh(m, (x, y, z) => Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 3)));
+  yield;
   // yerinden hiç oynamayan ağların konumu her karede yeniden hesaplanmasın
   for (const m of g.children) if (m.isInstancedMesh || SABIT.has(m.name)) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+  yield;
   mergeStatic(g);
+  yield;
   const groups = new Map();
   for (const m of [...g.children]) {
     if (!m.isInstancedMesh || !BATCH.has(m.name) || m.material.transparent) continue;

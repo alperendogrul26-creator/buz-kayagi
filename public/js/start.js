@@ -17,7 +17,7 @@ const Z0 = -5.4, Z1 = 2.95; // yapının arka ve ön ucu; geri sayımda kamera d
 export const START_X = START.lane * START.lanes / 2 + 0.35; // yan duvarın ortası
 const slant = (u0, u1, y0, y1) => [[u0 + y0 * SL, y0], [u1 + y0 * SL, y0], [u1 + y1 * SL, y1], [u0 + y1 * SL, y1]];
 
-export function buildStart(g, track, hAt, A, updaters, hi) {
+export function* buildStart(g, track, hAt, A, updaters, hi) {
   const { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), place = placer(track, hAt), p = place(track.startD - START.back);
   const L = START.lane, X = START_X, N = START.lanes;
   // yapı pistin yan eğimine paralel durur (dikmeler dik kalır): tavan, kapak sırası ve zemin birbirine koşut görünür
@@ -46,10 +46,13 @@ export function buildStart(g, track, hAt, A, updaters, hi) {
     }
   }
 
-  const lampAt = tent(g, kit, new Air(M), { A, G, ymid, name, hi });
+  yield;
+  const lampAt = yield* tent(g, kit, new Air(M), { A, G, ymid, name, hi });
+  yield;
   for (const m of kit.build(A, 'baslangicKapi')) g.add(m);
-
+  yield;
   sideBoards(g, p, A, half, name);
+  yield;
   laneLines(g, p, hAt);
   startHut(g, track, place(track.startD - 5), A, track.map.liftSide || 1);
   const drop = gates(g, p, A, updaters), lamps = startLamps(g, M, ...lampAt);
@@ -61,7 +64,7 @@ const BLUE = lin(0x1b62d8), NAVY = lin(COL.navy), SNOW = lin(0xeef3fa), ROOF = l
 const arc = (n, a = 0, b = 1) => range(0, 1, n).map((t) => a + (b - a) * (0.5 - 0.5 * Math.cos(t * Math.PI))); // kenarlarda sık örnek
 
 // ---- şişme yapı: önde ve arkada kemer tüp, arada boylamasına hava hücreli çatı, dikey hücreli yan duvarlar, önde yastık tabela ----
-function tent(g, kit, air, { A, G, ymid, name, hi }) {
+function* tent(g, kit, air, { A, G, ymid, name, hi }) {
   const X = START_X, N = START.lanes, L = START.lane, R = 0.46, RR = 0.42, zf = Z1 - R - 0.04, zr = Z0 + RR, q = hi ? 1 : 0.6, k = (n) => Math.max(4, Math.round(n * q));
   const half = (from) => range(from, from + Math.PI, k(16)), ring = hi ? [0, 0.04, 0.12, 0.3, 0.5, 0.7, 0.88, 0.96, 1] : [0, 0.06, 0.3, 0.7, 0.94, 1];
   const cap = (a, b, r) => { const d = Math.max(0, 1 - Math.min(a, b) / r); return Math.sqrt(Math.max(0.0004, 1 - d * d)); }; // yastık gibi kapanan uç
@@ -73,6 +76,7 @@ function tent(g, kit, air, { A, G, ymid, name, hi }) {
       air.skin(f, ring, half(inner), () => mul(c, 0.8), 'in', -1).skin(f, ring, half(inner + Math.PI), () => c, 'out', -1);
     }
   }
+  yield;
   // çatı: kulvar başına iki hücre; alttan bakınca ortası gün ışığıyla parlar, dikişler koyu kalır
   const w = L / 2, D = 0.31, UP = 0.37, ya = (z) => ymid(z) + UP, e0 = zr - 0.12, e1 = zf - 0.06, zs = [...arc(k(6), e0, e0 + 1).slice(0, -1), ...range(e0 + 1, e1 - 1, k(8)), ...arc(k(6), e1 - 1, e1).slice(1)], nc = N * 2;
   for (let i = 0; i < nc; i++) {

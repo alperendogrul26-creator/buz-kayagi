@@ -132,7 +132,7 @@ function chalet(r, opts = {}) {
   return grp;
 }
 
-export function buildResort(g, track, lift, quality, A, addCells) {
+export function* buildResort(g, track, lift, quality, A, addCells) {
   const { samples, N, half } = track;
   const hAt = track.visualH || track.heightAt;
   const r = rand(track.map.id.length * 131 + 7);
@@ -254,6 +254,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
     }
   }
 
+  yield;
   // ---------------- dağ evleri ----------------
   const other = -(lift.side || 1), oldHouse = !yeni('evler');
   if (!oldHouse) buildHouses(g, track, lift, hAt, A, sAt, hi);
@@ -274,6 +275,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
   placeHouse(track.finishD + 55, other * (half + 32), { balcony: true });
   placeHouse(track.finishD + 10, (lift.side || 1) * (half + 40), {});
 
+  yield;
   // ---------------- kar topu makineleri (fan tipi) ----------------
   if (yeni('makine')) buildGuns(g, track, lift, hAt, A, sAt, addCells, hi);
   else {
@@ -298,6 +300,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
     g.userData.snowGuns = spots;
   }
 
+  yield;
   // ---------------- bitiş alanı: tribün, seyirci, panolar ----------------
   if (yeni('tribun')) buildStands(g, track, hAt, A, sAt, hi);
   else {

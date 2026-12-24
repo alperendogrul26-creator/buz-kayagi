@@ -1,8 +1,9 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
-import { MAPS, SPEEDS, OBSTACLES, getMap, tuneMap, buildTrack } from './tracks.js';
+import { MAPS, SPEEDS, OBSTACLES, getMap, tuneMap, buildTrack, trackSteps } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
 import { World } from './world.js';
+import { parcali } from './adim.js';
 import { Sfx } from './audio.js';
 import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
@@ -10,7 +11,7 @@ import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './pro
 import { createShop } from './shop.js';
 import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
 import { watchUpdates } from './update.js';
-import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
+import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
@@ -25,7 +26,7 @@ const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(sett
 
 const profile = loadProfile();
 const world = new World($('game'));
-loadPhysics(); // gerçek fizik motoru arka planda yüklenir
+const fizik = world.assets._say(loadPhysics()); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
 const shop = createShop({
   profile, world, getColor: () => settings.color,
@@ -54,10 +55,11 @@ socket.on('disconnect', () => {
 });
 socket.on('full', () => { joined = false; leaveToMenu('Oda dolu (en fazla 8 kişi).'); });
 socket.on('hello', (d) => { myId = d.id; room = d.room; join(); renderLobby(); });
-socket.on('room', (r) => { room = r; renderLobby(); });
+socket.on('room', (r) => { room = r; renderLobby(); onHazirla(); });
 
 function leaveToMenu(msg) {
   socket.close();
+  yukleKapat();
   if (race) { freePhys(); race = null; world.updateAim(false); world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
   $('connInfo').textContent = msg || '';
   show('menu');
@@ -157,6 +159,7 @@ function show(screen) {
   if (screen !== 'shop' && shop.open) shop.hide();
   if (screen === 'settings' && curScreen !== 'settings') settingsReturn = curScreen;
   curScreen = screen;
+  onHazirla();
   updateWallet();
   for (const s of ['menu', 'lobby', 'results', 'settings', 'shop', 'solo']) $(s).classList.toggle('hidden', s !== screen);
   $('hud').classList.toggle('hidden', screen !== 'hud' && !(screen === 'settings' && settingsReturn === 'hud'));
@@ -230,9 +233,10 @@ for (const [id, key, list] of [['speedSeg', 'speed', SPEEDS], ['obstSeg', 'obst'
   for (const o of list) { const b = document.createElement('button'); b.dataset.v = o.id; b.textContent = o.name; $(id).appendChild(b); }
   $(id).onclick = (e) => { if (e.target.dataset.v && isHost()) socket.emit('config', { [key]: e.target.dataset.v }); };
 }
-$('startBtn').onclick = () => {
-  const track = buildTrack(tuneMap(getMap(room.mapId), room.speed, room.obst));
-  socket.emit('start', { boxTypes: track.boxes.map((b) => b.type) });
+$('startBtn').onclick = async () => {
+  const t = await pistBekle(room.mapId, room.speed, room.obst);
+  if (!t) return;
+  if (isHost()) socket.emit('start', { boxTypes: t.boxes.map((b) => b.type) }); else yukleKapat();
 };
 
 // ---------------- Eğim (direksiyon) ----------------
@@ -455,6 +459,11 @@ const GFX_INFO = {
   mid: 'Dengeli: renkler ve gölgeler durur, çözünürlük biraz düşer, parlama efekti kapanır.',
   high: 'En iyi görüntü. Güçlü telefonlar için.',
 };
+// yarışta ya da 3D sahne ekrandayken hemen uygulanır; menüde pist yeni ayarla baştan hazırlanır
+function grafikDegisti() {
+  if (race || sahneCanli) { if (!race) pistBirak(); world.setQuality(!!race); return; }
+  pistBirak(); track = null; world.dropTrack(); world.setQuality(false); onHazirla();
+}
 const gfxChoice = () => (settings.gfx in GFX_INFO ? settings.gfx : 'auto');
 let gfxPick = null; // dokunulan ama henüz uygulanmayan seviye
 let gfxDone = false;
@@ -491,7 +500,7 @@ $('gfxApply').onclick = () => {
     settings.gfx = gfxPick; saveSettings();
     if (gfxPick === 'high') clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
     gfxPick = null;
-    try { world.setQuality(!!race); gfxDone = true; } finally { b.disabled = false; b.textContent = 'Uygula'; renderSettings(); }
+    try { grafikDegisti(); gfxDone = true; } finally { b.disabled = false; b.textContent = 'Uygula'; renderSettings(); }
   }, 60);
 };
 $('soundSeg').onclick = (e) => {
@@ -532,7 +541,7 @@ $('lobbySettings').onclick = openSettings;
 $('closeSettings').onclick = () => show(settingsReturn === 'hud' && !race ? 'lobby' : settingsReturn);
 $('abortBtn').onclick = () => { socket.emit('abort'); };
 $('backLobby').onclick = () => { if (soloMode) { leaveSolo(); show('solo'); renderLevels(); } else { show('lobby'); renderLobby(); } };
-$('shopBtn').onclick = () => show('shop');
+$('shopBtn').onclick = async () => { if (await sahneBekle()) show('shop'); };
 $('resShop').onclick = () => show('shop');
 $('shopClose').onclick = () => show(shopReturn === 'shop' ? 'menu' : shopReturn);
 updateWallet();
@@ -554,12 +563,90 @@ socket.on('race', (r) => {
   startRace(r);
 });
 
+// ---------------- Pist hazırlığı ----------------
+// Menü hemen gelsin diye pist açılışta kurulmaz: oyuncu menüdeyken, büyük olasılıkla oynayacağı pist arka planda
+// küçük parçalar hâlinde kurulur (ekran donmaz). Yarış, pist ve bütün görseller hazır olunca başlar.
+const pist = { key: null, track: null, p: null, sira: 0, acele: false };
+const pistKey = (id, speed, obst) => [id, speed || 'normal', obst || 'normal', gfxQuality()].join('|');
+let sahneCanli = false; // 3D sahne çiziliyor mu; değilse menünün arkasında durağan görüntü durur
+function canli(on) { sahneCanli = on; document.body.classList.toggle('canli', on); }
+function pistBirak() { pist.sira++; pist.key = pist.track = pist.p = null; }
+
+function pistHazirla(id, speed, obst) {
+  const key = pistKey(id, speed, obst);
+  if (pist.key === key) return pist.p;
+  pistBirak();
+  const sira = pist.sira, iptal = () => sira !== pist.sira, map = tuneMap(getMap(id), speed, obst);
+  pist.key = key;
+  if (SKIES[map.id]) world.assets.sky(SKIES[map.id]); // gökyüzü de öbür dosyalarla birlikte insin
+  return pist.p = (async () => {
+    await Promise.all([world.assets.promise, fizik]);
+    if (iptal()) return null;
+    canli(false); track = null;
+    const pace = () => (pist.acele ? 0 : 20);
+    const t = await parcali(trackSteps(map), iptal, pace);
+    if (iptal() || !await world.loadTrackYavas(t, iptal, pace)) return null;
+    return pist.track = track = t;
+  })().catch((e) => { console.warn('pist hazırlığı', e); if (!iptal()) pistBirak(); return null; });
+}
+
+// Oyuncu menüde ya da lobideyken sıradaki pisti hazırlar. Yarışılmış pist ekranda duruyorsa menüde ona dokunulmaz.
+let hazirlaT = 0;
+function onHazirla() {
+  clearTimeout(hazirlaT);
+  hazirlaT = setTimeout(() => {
+    if (race || bekleme.on || document.hidden) return;
+    if (curScreen === 'lobby' && room && !soloMode) pistHazirla(room.mapId, room.speed, room.obst);
+    else if ((curScreen === 'menu' || curScreen === 'solo') && !sahneCanli) { if (!pist.key) pistHazirla(levelMapId(siradakiBolum())); }
+  }, curScreen === 'lobby' ? 900 : 0);
+}
+document.addEventListener('visibilitychange', onHazirla);
+const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.levels[l.id] && profile.levels[l.id].done)) || LEVELS[0];
+
+// Yükleme ekranı: pist hazır olana kadar durur; oyuncu isterse geri döner.
+const bekleme = { on: false, no: 0, t: 0 };
+function yukleAc() {
+  bekleme.on = true; pist.acele = true;
+  $('yukle').classList.remove('yaris'); $('yukle').classList.add('on');
+  clearInterval(bekleme.t);
+  let v = 0;
+  const say = () => { v = Math.max(v, pist.track ? 1 : world.assets.ready ? 0.7 + 0.3 * world.kurulum : 0.7 * world.assets.oran()); $('yukleBar').style.transform = `scaleX(${v.toFixed(3)})`; };
+  say(); bekleme.t = setInterval(say, 120);
+}
+function yukleKapat() { bekleme.on = false; bekleme.no++; pist.acele = false; clearInterval(bekleme.t); $('yukle').classList.remove('on'); }
+$('yukleGeri').onclick = () => { if (!race) { soloMode = null; yukleKapat(); } };
+async function pistBekle(id, speed, obst) {
+  if (bekleme.on) return null;
+  yukleAc();
+  const no = ++bekleme.no;
+  let t = null;
+  for (let i = 0; i < 2 && !t && no === bekleme.no; i++) t = await pistHazirla(id, speed, obst); // yarıda kesildiyse bir kez daha
+  if (no !== bekleme.no) return null;
+  if (!t) { yukleKapat(); flashMsg('Pist yüklenemedi, yeniden dene'); }
+  return t; // ekran yarış başlayınca kapanır (startRace, frame)
+}
+// mağaza kayakçıyı pistin üstünde gösterir: sahne yoksa önce hazırlanır
+async function sahneBekle() {
+  if (!sahneCanli) {
+    const b = siradakiBolum();
+    if (!await (pist.track ? pist.p : pistBekle(levelMapId(b)))) return false;
+    canli(true);
+  }
+  yukleKapat();
+  return true;
+}
+
 function freePhys() { if (race && race.pw) { race.pw.free(); race.pw = null; } }
 
 function startRace(r) {
   freePhys();
-  track = buildTrack(tuneMap(getMap(r.mapId), r.speed, r.obst));
-  world.loadTrack(track);
+  // arka planda kurulmuş, henüz yarışılmamış pist hazırsa o kullanılır; değilse şimdi kurulur
+  const hazir = pist.key === pistKey(r.mapId, r.speed, r.obst) && pist.track;
+  pistBirak();
+  track = hazir || buildTrack(tuneMap(getMap(r.mapId), r.speed, r.obst));
+  if (!hazir) world.loadTrack(track);
+  $('yukle').classList.add('on', 'yaris');
+  canli(true);
   world.clearSkiers();
   world.resetCamera();
   for (const b of world.bullets.keys()) world.removeBullet(b);
@@ -694,7 +781,7 @@ socket.on('results', (r) => {
   show('results');
   checkRotate();
   if (gfxChoice() === 'auto' && autoReport(world._perf)) {
-    world.setQuality(false);
+    grafikDegisti();
     flashMsg(`Otomatik grafik: ${GFX_NAME[world.quality]}`);
   }
 });
@@ -773,12 +860,13 @@ function renderLevels() {
 async function startSolo(lv) {
   soloMode = lv;
   await prepare();
+  const mapId = levelMapId(lv), tr = await pistBekle(mapId);
+  if (!tr) return;
   socket.offline();
   await new Promise((r) => setTimeout(r, 60));
-  const mapId = levelMapId(lv);
   socket.emit('config', { mapId, bots: lv.bots });
   await new Promise((r) => setTimeout(r, 40));
-  const tr = buildTrack(getMap(mapId));
+  if (soloMode !== lv) { leaveSolo(); return; } // yüklenirken geri dönüldü
   socket.emit('start', { boxTypes: tr.boxes.map((b) => b.type) });
 }
 function leaveSolo() {
@@ -1237,7 +1325,7 @@ function frame(now) {
   last = now;
   if (!race) {
     // menüde arka plan olarak yavaşça dönen kamera
-    if (!track) { track = buildTrack(MAPS[1]); world.loadTrack(track); }
+    if (!sahneCanli || !track) return; // durağan görüntü var: pist arka planda kuruluyor
     if (shop.open) {
       // panelin kapatmadığı alan: yatayda solda, dikeyde üstte
       const r = document.querySelector('.shopPanel').getBoundingClientRect();
@@ -1318,7 +1406,7 @@ function frame(now) {
   const wait = startIn - 3;
   // Perde, her şey hazır olana kadar kalkmaz (en geç 3-2-1'den az önce); o sürede sahne çizilmez.
   const hazir = race.frame >= 3 || world.prepare() || wait < 0.4;
-  if (race.frame < 3 && hazir && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); }
+  if (race.frame < 3 && hazir && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); yukleKapat(); }
   const intro = race.introLen && wait > 0 ? 1 - wait / race.introLen : null;
   $('hud').classList.toggle('intro', intro !== null || race.frame < 3);
   const me = race.entries.get(myId);
@@ -1336,7 +1424,9 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-watchUpdates(() => curScreen === 'menu' && !race && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
+watchUpdates(() => curScreen === 'menu' && !race && !bekleme.on && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
 
 // test/hata ayıklama için
-window.__game = { get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };
+window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
+onHazirla();
+window.__game = { pist, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };

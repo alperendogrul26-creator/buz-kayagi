@@ -109,19 +109,25 @@ export class Assets {
     this.promise = this._loadAll();
   }
 
+  // inen dosyaların oranı (yükleme çubuğu)
+  oran() { return this.say ? this.say.bitti / this.say.top : 0; }
+  _say(p) { const s = this.say ||= { top: 0, bitti: 0 }; s.top++; p.then(() => { s.bitti++; }); return p; }
+
   _t(name, srgb, repeat = true) {
-    return new Promise((res) => {
+    return this._say(new Promise((res) => {
       this.tex.load(BASE + name, (t) => {
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
         res(t);
       }, undefined, () => res(null));
-    });
+    }));
   }
 
   async _loadAll() {
-    const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
+    const glb = (name) => this._say(new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null))));
+    // yapı kitinin dokuları da şimdiden insin (Düşük'te kullanılmaz); kit.js bunları alır
+    if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
     const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor, cliffDiff, cliffNor] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
