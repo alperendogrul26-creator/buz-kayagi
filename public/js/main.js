@@ -8,6 +8,8 @@ import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { createShop } from './shop.js';
+import { createGardirop } from './gardirop.js';
+import { acik } from './features.js';
 import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
 import { watchUpdates } from './update.js';
 import { autoLevel, autoReport, clearLowMem, crashSafe, lowMem } from './assets.js';
@@ -27,8 +29,8 @@ const profile = loadProfile();
 const world = new World($('game'));
 loadPhysics(); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
-const shop = createShop({
-  profile, world, getColor: () => settings.color,
+const shop = (acik('kayakci') ? createGardirop : createShop)({
+  profile, world, sfx, getColor: () => settings.color,
   onChange: () => { updateWallet(); if (joined && socket.id) socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) }); },
   toast: (m) => { const el = $('connInfo'); flashMsg(m); },
 });

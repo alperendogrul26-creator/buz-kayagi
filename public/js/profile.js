@@ -1,5 +1,6 @@
 // Oyuncu profili: altın, satın alınan aksesuarlar, renkler, stickerlar ve tek oyunculu ilerleme.
 // Telefonda (localStorage) saklanır.
+import { VARSAYILAN, YUVALAR, rastgele } from './esya.js';
 const KEY = 'buzkayagi_profile';
 
 const DEFAULT = {
@@ -10,6 +11,8 @@ const DEFAULT = {
   ownedColors: {},   // "helmet:classic" -> ['#..', ...]
   stickers: [],      // satın alınan sticker id'leri
   applied: {},       // "helmet" | "skis" -> [sticker id, ...] (en fazla 3)
+  gard: { equip: { ...VARSAYILAN }, renk: {} }, // parçalı kayakçı: yuva -> eşya, "yuva:eşya" -> [renk, renk, renk]
+  kutu: { cikan: [], sayac: 0 },                // sandıktan çıkanlar ve son Epik'ten beri açılan sandık
   levels: {},        // bölüm id -> { done: true, best: … }
   stats: { tricks: 0, coins: 0, wins: 0 },
 };
@@ -101,6 +104,7 @@ export function lookOf(p) {
     const id = p.equip[c];
     L[c] = { id, color: p.colors[c + ':' + id] || null };
   }
+  L.g = Object.fromEntries(YUVALAR.map((y) => { const id = p.gard.equip[y], c = p.gard.renk[y + ':' + id]; return [y, c ? { id, c } : { id }]; }));
   L.jacketAccent = itemOf('jacket', p.equip.jacket).accent || '#ebebeb';
   L.stickers = { helmet: (p.applied.helmet || []).map((s) => STICKERS.find((x) => x.id === s)?.e).filter(Boolean), skis: (p.applied.skis || []).map((s) => STICKERS.find((x) => x.id === s)?.e).filter(Boolean) };
   return L;
@@ -122,6 +126,7 @@ export function randomLook(seed) {
     L[c] = { id: it.id, color: r() < 0.4 ? PALETTE[Math.floor(r() * PALETTE.length)] : null };
   }
   L.jacketAccent = itemOf('jacket', L.jacket.id).accent || '#ebebeb';
+  L.g = rastgele(seed);
   const st = () => (r() < 0.5 ? [STICKERS[Math.floor(r() * STICKERS.length)].e] : []);
   L.stickers = { helmet: st(), skis: st() };
   return L;

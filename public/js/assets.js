@@ -5,6 +5,8 @@ import { buildFir, buildDeadTree, firMaterials, firWind } from './fir.js';
 import { noiseTex } from './vista.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareSkierAsset } from './skier.js';
+import { loadTakim } from './takim.js';
+import { acik } from './features.js';
 
 const BASE = 'assets/';
 
@@ -122,17 +124,20 @@ export class Assets {
 
   async _loadAll() {
     const glb = (name) => new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null)));
+    // parçalı kayakçı; inmezse eski tek parça kayakçı kullanılır (karşılaştırma için ?kapali=kayakci)
+    const takim = acik('kayakci') ? loadTakim(this.renderer, lowMem()).catch(() => null) : Promise.resolve(null);
     const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor, cliffDiff, cliffNor] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
-      glb('rock_07.glb'), glb('skier_ai.glb').then((g) => g || glb('skier.glb')),
+      glb('rock_07.glb'), takim.then((t) => t ? null : glb('skier_ai.glb').then((g) => g || glb('skier.glb'))),
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
-      this._t('skier_shade.jpg', false, false), this._t('skier_nor.jpg', false, false),
+      takim.then((t) => t ? null : this._t('skier_shade.jpg', false, false)), takim.then((t) => t ? null : this._t('skier_nor.jpg', false, false)),
       this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false),
     ]);
+    this.takim = await takim;
     if (skier && lowMem()) {
       // kayakçı dokuları 2048 -> 1024 (telefon ekranında fark edilmez, bellek 4'te 1)
       skier.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) shrinkTex(o.material[k], 1024); });
