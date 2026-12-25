@@ -1,5 +1,10 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b2447; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; }
+/* Ana ekrandan açılan oyun (iOS): telefon dikken sayfa, üstteki saat çubuğu kadar kısa başlar ve altta boşluk kalır.
+   Kök 100vh olunca iOS sayfayı bütün ekrana büyütür. Safari sekmesinde 100vh fazla uzun olur, o yüzden yalnız burada. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body { height: 100vh; }
+}
 body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
 .hidden { display: none !important; }
@@ -432,4 +437,8 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
   .jMavi { --w: 31; --x: 0; --y: -44; }
   .jKirmizi { --w: 46; --x: -36; --y: 14; }
   .jSari { --w: 42; --x: -5; --y: 18; }
+}
+/* sayfa büyürken (açılıştan yarım saniye kadar sonra) jenerik ve menü görüntüsü yerinden oynamasın */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  #jenerik, #poster { bottom: auto; height: 100vh; }
 }
