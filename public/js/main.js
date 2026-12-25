@@ -1,7 +1,7 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
 import { MAPS, SPEEDS, OBSTACLES, getMap, tuneMap, buildTrack, trackSteps } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
-import { loadPhysics, physicsReady, PhysWorld } from './physics.js';
+import { loadPhysics, physicsReady, PhysWorld, FX } from './physics.js';
 import { World } from './world.js';
 import { parcali } from './adim.js';
 import { Sfx } from './audio.js';
@@ -1104,11 +1104,30 @@ function sendStates(now) {
       dr: s.drifting ? s.driftDir : 0, g: s.ghostT > 0 ? 1 : 0, sp: s.spinT > 0 ? 1 : 0, sa: +s.spinAngle.toFixed(2),
       w: s.wobbleT > 0 ? 1 : 0, b: s.itemBoostT > 0 ? 2 : s.boostT > 0 || s.turboT > 0 ? 1 : 0, dl: s.drifting ? driftLevel(s) : 0,
       cr: s.crashT > 0 ? 1 : 0, prog: +s.prog.toFixed(1), fin: s.finished ? 1 : 0, rp: s.onRamp > 0 ? 1 : 0,
-      y: s.y != null ? +(s.y - 1).toFixed(2) : null, tr: s.trick, tp: s.trick >= 0 ? +(s.trickT / TRICKS[s.trick].dur).toFixed(2) : 0, td: s.trickDir,
+      y: s.y != null ? +(s.y - 1).toFixed(2) : null, vy: +(s.vy || 0).toFixed(2), tr: s.trick, tp: s.trick >= 0 ? +(s.trickT / TRICKS[s.trick].dur).toFixed(2) : 0, td: s.trickDir,
     });
   }
   // tek pakette gönder (aynı anda birden fazla "volatile" paket düşebiliyor)
   if (batch.length) socket.volatile.emit('state', batch);
+}
+
+// Uzaktaki kayakçının yüksekliği. Yatay konum gibi yükseklik de paketin yaşı kadar ileri taşınır; yoksa yokuş aşağı
+// inen kayakçı hep biraz önceki (daha yüksek) yerinde çizilir ve uçuyor görünür. Yerdeyken kar yüzeyine oturur.
+function remoteY(n, v, age, px, pz, k, dt) {
+  if (n.y == null) { v.y = null; return; }
+  const h = track.heightAt, base = track.groundAt || h;
+  if (n.air == null) n.air = n.y - h(n.x, n.z) > 0.15;
+  let py;
+  if (n.air || n.rp) {
+    // havada: paketteki düşey hızla eğri; eski sürüm hız göndermezse zeminin eğimi kadar iner
+    const vy = n.vy ?? (h(n.x + n.vx * 0.1, n.z + n.vz * 0.1) - h(n.x, n.z)) * 10;
+    py = Math.max(n.y + vy * age - (n.air ? 0.5 * FX.G * age * age : 0), h(px, pz));
+  } else py = h(px, pz);
+  v.y = v.y == null || Math.abs(py - v.y) > 15 ? py : v.y + (py - v.y) * k;
+  const g = h(v.x, v.z), gap = v.y - g;
+  const contact = n.rp ? g - base(v.x, v.z) > 0.1 : !n.air;
+  if (gap < 0) v.y = g;
+  else if (contact) v.y = gap < 0.1 ? g : g + gap * Math.exp(-dt * 18); // iniş: kalan boşluk hızla kapanır
 }
 
 function updateRemotes(dt, now) {
@@ -1122,7 +1141,7 @@ function updateRemotes(dt, now) {
     v.heading = angWrap(v.heading + angWrap(n.h - v.heading) * k);
     v.vdir = n.vd; v.vx = n.vx; v.vz = n.vz; v.speed = n.s; v.steer = n.st; v.drift = n.dr;
     v.ghost = !!n.g; v.spinning = !!n.sp; v.spin = n.sa; v.wobble = !!n.w; v.boost = n.b; v.prog = n.prog; v.crash = !!n.cr; v.dl = n.dl || 0;
-    if (n.y != null) v.y = v.y == null || Math.abs(n.y - v.y) > 15 ? n.y : v.y + (n.y - v.y) * k; else v.y = null;
+    remoteY(n, v, age, px, pz, k, dt);
     v.trick = n.tr ?? -1; v.trickDir = n.td || 1;
     if (v.trick >= 0) v.trickP = Math.min(1, (v.trickP || 0) < n.tp ? n.tp + age / TRICKS[v.trick].dur : (v.trickP || 0) + dt / TRICKS[v.trick].dur); else v.trickP = 0;
   }

@@ -522,7 +522,7 @@ export class PhysWorld {
     const body = b.body;
     const t = body.translation();
     let v = body.linvel();
-    p.x = t.x; p.z = t.z; p.y = t.y;
+    p.x = t.x; p.z = t.z; p.y = t.y; p.vy = v.y;
     // yere yapışıkken görüntü yüksekliği tam zeminde (adım içi küçük titreşim görünmesin)
     if (p.glued && L.active) { const g = this.track.heightAt(t.x, t.z) + FX.R; if (t.y - g < FX.absorb) p.y = g; }
     if (!L.active) { p.vx = p.vz = p.speed = 0; this._track(p); return; }
