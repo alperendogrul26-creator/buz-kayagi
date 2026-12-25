@@ -1,6 +1,6 @@
 {
-  "name": "Buz Kayağı Yarışı",
-  "short_name": "Buz Kayağı",
+  "name": "Ski Cross",
+  "short_name": "Ski Cross",
   "start_url": "./",
   "display": "standalone",
   "orientation": "landscape",

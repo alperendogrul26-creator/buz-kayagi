@@ -149,9 +149,9 @@ if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) $('code').value = location.hash.sli
 $('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); };
 $('shareBtn').onclick = async () => {
   const url = location.origin + location.pathname + '#' + socket.code;
-  const text = `Buz Kayağı odama gel! Oda kodu: ${socket.code}\n${url}`;
+  const text = `Ski Cross odama gel! Oda kodu: ${socket.code}\n${url}`;
   try {
-    if (navigator.share) await navigator.share({ title: 'Buz Kayağı', text, url });
+    if (navigator.share) await navigator.share({ title: 'Ski Cross', text, url });
     else { await navigator.clipboard.writeText(text); $('shareBtn').textContent = 'Kopyalandı ✓'; }
   } catch (e) { /* vazgeçildi */ }
 };
