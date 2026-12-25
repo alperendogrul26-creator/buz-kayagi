@@ -193,8 +193,11 @@ button.shopB { background: linear-gradient(135deg, #e0b63a, #c98a10); }
 .menuHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .menuHead h1 { font-size: 27px; }
 .menuHead .ghostBtn { flex: none; min-height: 44px; font-weight: 700; }
-.setHead { display: flex; align-items: center; gap: 8px; }
+.setHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .setHead h2 { margin: 0; flex: 1; white-space: nowrap; }
+#langSeg { min-width: 172px; }
+#langSeg button { min-height: 36px; padding: 0 10px; }
+@media (max-width: 560px) { #langSeg { order: 1; flex: 1 1 100%; } } /* dik ekranda kendi satırında */
 .setHead button.big { width: auto; margin-top: 0; padding: 10px 18px; font-size: 16px; }
 .setGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
 @media (max-width: 640px) { .setGrid { grid-template-columns: 1fr; } }

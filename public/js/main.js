@@ -14,6 +14,7 @@ import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
 import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
 import { watchUpdates } from './update.js';
+import { cev, dil, dilSec } from './dil.js';
 import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,9 +55,9 @@ let joined = false;
 socket.on('disconnect', () => {
   if (!joined) return;
   joined = false;
-  leaveToMenu('Oda kapandı ya da bağlantı koptu. Odayı kuran kişi uygulamadan çıkmış olabilir.');
+  leaveToMenu(cev('Oda kapandı ya da bağlantı koptu. Odayı kuran kişi uygulamadan çıkmış olabilir.'));
 });
-socket.on('full', () => { joined = false; leaveToMenu('Oda dolu (en fazla 8 kişi).'); });
+socket.on('full', () => { joined = false; leaveToMenu(cev('Oda dolu (en fazla 8 kişi).')); });
 socket.on('hello', (d) => { myId = d.id; room = d.room; join(); renderLobby(); });
 socket.on('room', (r) => { room = r; renderLobby(); onHazirla(); });
 
@@ -87,7 +88,7 @@ renderColors();
 
 function join() {
   joined = true;
-  socket.emit('join', { v: 2, name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) });
+  socket.emit('join', { v: 2, name: settings.name || cev('Kayakçı'), color: settings.color, look: lookOf(profile) });
 }
 
 // Yönlendirme: 'tilt' telefonu eğerek, 'btn' ekrandaki sol/sağ tuşlarla. İlk oyunda bir kez sorulur.
@@ -108,7 +109,7 @@ for (const b of $('controlAsk').querySelectorAll('button')) {
 
 async function prepare() {
   if (!settings.control) await askControl(); // seçim de bir dokunuş: iOS sensör izni hemen ardından istenebilir
-  settings.name = $('name').value.trim().slice(0, 14) || 'Kayakçı';
+  settings.name = $('name').value.trim().slice(0, 14) || cev('Kayakçı');
   saveSettings();
   sfx.unlock();
   if (!btnMode()) await requestTilt();
@@ -121,21 +122,21 @@ function busy(on, msg) {
 
 $('hostBtn').onclick = async () => {
   await prepare();
-  busy(true, 'Oda kuruluyor…');
+  busy(true, cev('Oda kuruluyor…'));
   try {
     await socket.host();
     busy(false);
     show('lobby');
   } catch (e) {
-    busy(false, 'Oda kurulamadı. İnternet bağlantını kontrol et. (' + (e.type || e.message) + ')');
+    busy(false, cev('Oda kurulamadı. İnternet bağlantını kontrol et. ({0})', e.type || e.message));
   }
 };
 
 $('joinBtn').onclick = async () => {
   const code = $('code').value.trim().toUpperCase();
-  if (code.length < 4) { $('connInfo').textContent = 'Arkadaşının ekranındaki 4 haneli oda kodunu yaz.'; return; }
+  if (code.length < 4) { $('connInfo').textContent = cev('Arkadaşının ekranındaki 4 haneli oda kodunu yaz.'); return; }
   await prepare();
-  busy(true, 'Odaya bağlanılıyor…');
+  busy(true, cev('Odaya bağlanılıyor…'));
   try {
     await socket.join(code);
     busy(false);
@@ -150,10 +151,10 @@ if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) $('code').value = location.hash.sli
 $('leaveBtn').onclick = () => { joined = false; leaveToMenu(''); };
 $('shareBtn').onclick = async () => {
   const url = location.origin + location.pathname + '#' + socket.code;
-  const text = `Ski Cross odama gel! Oda kodu: ${socket.code}\n${url}`;
+  const text = `${cev('Ski Cross odama gel! Oda kodu: {0}', socket.code)}\n${url}`;
   try {
     if (navigator.share) await navigator.share({ title: 'Ski Cross', text, url });
-    else { await navigator.clipboard.writeText(text); $('shareBtn').textContent = 'Kopyalandı ✓'; }
+    else { await navigator.clipboard.writeText(text); $('shareBtn').textContent = cev('Kopyalandı ✓'); }
   } catch (e) { /* vazgeçildi */ }
 };
 
@@ -192,8 +193,8 @@ function renderLobby() {
   pl.innerHTML = '';
   for (const p of room.players) {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="dot" style="background:${p.color}"></span><span></span>${p.id === room.hostId ? '<span class="tag">KURUCU</span>' : ''}`;
-    li.children[1].textContent = p.name + (p.id === myId ? ' (sen)' : '');
+    li.innerHTML = `<span class="dot" style="background:${p.color}"></span><span></span>${p.id === room.hostId ? `<span class="tag">${cev('KURUCU')}</span>` : ''}`;
+    li.children[1].textContent = p.name + (p.id === myId ? cev(' (sen)') : '');
     pl.appendChild(li);
   }
   for (let i = 0; i < room.bots; i++) {
@@ -208,8 +209,8 @@ function renderLobby() {
     const b = document.createElement('button');
     b.className = 'map' + (m.id === room.mapId ? ' sel' : '');
     b.innerHTML = `<b></b><span></span>`;
-    b.children[0].textContent = m.name;
-    b.children[1].textContent = m.desc;
+    b.children[0].textContent = cev(m.name);
+    b.children[1].textContent = cev(m.desc);
     b.disabled = !host;
     b.onclick = () => socket.emit('config', { mapId: m.id });
     ml.appendChild(b);
@@ -219,13 +220,13 @@ function renderLobby() {
     markSeg(id, room[key] || 'normal');
     for (const b of $(id).children) b.disabled = !host;
   }
-  $('raceSetNote').textContent = host ? 'Herkes bu ayarla yarışır.' : 'Kurucu seçer, herkes aynı ayarla yarışır.';
+  $('raceSetNote').textContent = host ? cev('Herkes bu ayarla yarışır.') : cev('Kurucu seçer, herkes aynı ayarla yarışır.');
   document.querySelectorAll('.step').forEach((b) => { b.disabled = !host; });
   $('startBtn').classList.toggle('hidden', !host);
   $('startBtn').disabled = room.phase !== 'lobby';
   $('lobbyNote').textContent = room.phase !== 'lobby'
-    ? 'Yarış sürüyor, bir sonrakine katılacaksın.'
-    : host ? 'Kurucusun: haritayı seç ve başlat. Yalnızsan bot ekleyebilirsin.' : 'Kurucu yarışı başlatınca başlayacak.';
+    ? cev('Yarış sürüyor, bir sonrakine katılacaksın.')
+    : host ? cev('Kurucusun: haritayı seç ve başlat. Yalnızsan bot ekleyebilirsin.') : cev('Kurucu yarışı başlatınca başlayacak.');
 }
 document.querySelectorAll('.step').forEach((b) => {
   b.onclick = () => {
@@ -234,9 +235,11 @@ document.querySelectorAll('.step').forEach((b) => {
   };
 });
 for (const [id, key, list] of [['speedSeg', 'speed', SPEEDS], ['obstSeg', 'obst', OBSTACLES]]) {
-  for (const o of list) { const b = document.createElement('button'); b.dataset.v = o.id; b.textContent = o.name; $(id).appendChild(b); }
+  for (const o of list) { const b = document.createElement('button'); b.dataset.v = o.id; $(id).appendChild(b); }
   $(id).onclick = (e) => { if (e.target.dataset.v && isHost()) socket.emit('config', { [key]: e.target.dataset.v }); };
 }
+function lobiSecenekleri() { for (const [id, list] of [['speedSeg', SPEEDS], ['obstSeg', OBSTACLES]]) list.forEach((o, i) => { $(id).children[i].textContent = cev(o.name); }); }
+lobiSecenekleri();
 $('startBtn').onclick = async () => {
   const t = await pistBekle(room.mapId, room.speed, room.obst);
   if (!t) return;
@@ -276,7 +279,7 @@ function tiltProblem(kind) {
   tilt.state = kind;
   const w = $('tiltWarn');
   if (w) {
-    w.textContent = '⚠️ ' + TILT_MSG[kind]; w.classList.remove('hidden');
+    w.textContent = '⚠️ ' + cev(TILT_MSG[kind]); w.classList.remove('hidden');
     clearTimeout(tiltProblem.t); tiltProblem.t = setTimeout(() => w.classList.add('hidden'), 9000);
   }
 }
@@ -344,7 +347,7 @@ $('tiltTest').onclick = async () => {
   await requestTilt();
   const t = setInterval(() => {
     if ($('lobby').classList.contains('hidden')) return clearInterval(t);
-    $('tiltVal').textContent = tilt.ok ? `Direksiyon: ${(tiltSteer() * 100).toFixed(0)}%` : (TILT_MSG[tilt.state] || 'Sensör verisi bekleniyor…');
+    $('tiltVal').textContent = tilt.ok ? cev('Direksiyon: {0}%', (tiltSteer() * 100).toFixed(0)) : cev(TILT_MSG[tilt.state] || 'Sensör verisi bekleniyor…');
   }, 100);
 };
 
@@ -478,18 +481,19 @@ function renderSettings() {
   const cur = gfxPick || gfxChoice();
   markSeg('gfxSeg', cur);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
+  markSeg('langSeg', dil());
   markSeg('ctrlSeg', btnMode() ? 'btn' : 'tilt');
   markSeg('feelSeg', settings.btnFeel);
-  $('gfxInfo').textContent = GFX_INFO[cur] + (cur === 'auto' ? ` Şu an: ${GFX_NAME[autoLevel()]}.` : '') + (crashSafe() ? ' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.' : lowMem() ? ' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.' : '');
+  $('gfxInfo').textContent = cev(GFX_INFO[cur]) + (cur === 'auto' ? cev(' Şu an: {0}.', cev(GFX_NAME[autoLevel()])) : '') + (crashSafe() ? cev(' Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.') : lowMem() ? cev(' Bu telefonda çökmeyi önleyen bellek tasarrufu açık.') : '');
   // çökme sonrası tasarruf açıkken Yüksek'e yeniden dokunmak da bir değişikliktir
   const pending = !!gfxPick && (gfxPick !== gfxChoice() || (gfxPick === 'high' && crashSafe()));
   $('gfxApply').classList.toggle('hidden', !pending);
   $('gfxDone').classList.toggle('hidden', pending || !gfxDone);
   const inRace = settingsReturn === 'hud' && !!race;
   $('abortBtn').classList.toggle('hidden', !inRace || !isHost());
-  $('closeSettings').textContent = inRace ? 'Devam' : 'Geri';
+  $('closeSettings').textContent = cev(inRace ? 'Devam' : 'Geri');
 }
-function openSettings() { gfxPick = null; gfxDone = false; show('settings'); renderSettings(); }
+function openSettings() { gfxPick = null; gfxDone = false; $('langNote').classList.add('hidden'); show('settings'); renderSettings(); }
 $('gfxSeg').onclick = (e) => {
   const v = e.target.dataset.v;
   if (!v) return;
@@ -499,12 +503,12 @@ $('gfxSeg').onclick = (e) => {
 $('gfxApply').onclick = () => {
   const b = $('gfxApply');
   if (b.disabled || !gfxPick) return;
-  b.disabled = true; b.textContent = 'Uygulanıyor…';
+  b.disabled = true; b.textContent = cev('Uygulanıyor…');
   setTimeout(() => { // önce yazı görünsün, sonra sahne değişsin
     settings.gfx = gfxPick; saveSettings();
     if (gfxPick === 'high') clearLowMem(); // oyuncu yüksek grafiği seçerse çökme sonrası tasarrufu da kaldır
     gfxPick = null;
-    try { grafikDegisti(); gfxDone = true; } finally { b.disabled = false; b.textContent = 'Uygula'; renderSettings(); }
+    try { grafikDegisti(); gfxDone = true; } finally { b.disabled = false; b.textContent = cev('Uygula'); renderSettings(); }
   }, 60);
 };
 $('soundSeg').onclick = (e) => {
@@ -514,6 +518,21 @@ $('soundSeg').onclick = (e) => {
   sfx.setEnabled(settings.sound);
   if (settings.sound) { sfx.unlock(); sfx.play('ready'); }
   renderSettings();
+};
+// Yazılar hemen değişir. Pistteki tabelalar pistle birlikte kurulur: yarışta değilsek pist yeni dilde baştan hazırlanır.
+$('langSeg').onclick = (e) => {
+  const v = e.target.dataset.v;
+  if (!v || v === dil()) return;
+  const adsiz = [$('name').value, settings.name].map((ad) => ad === cev('Kayakçı')); // kendi adını yazmamış oyuncu
+  settings.lang = v; dilSec(v);
+  if (adsiz[0]) $('name').value = cev('Kayakçı');
+  if (adsiz[1]) settings.name = cev('Kayakçı');
+  saveSettings();
+  $('connInfo').textContent = '';
+  lobiSecenekleri(); renderLobby(); renderSettings();
+  hudAir = null; // zıplama tuşunun yazısı yenilensin
+  $('langNote').classList.toggle('hidden', !race);
+  if (!race) { pistBirak(); track = null; world.dropTrack(); canli(false); }
 };
 $('ctrlSeg').onclick = (e) => {
   const v = e.target.dataset.v;
@@ -534,10 +553,10 @@ $('autoCenter').checked = settings.autoCenter;
 $('autoCenter').onchange = () => { settings.autoCenter = $('autoCenter').checked; tilt.center = null; saveSettings(); };
 $('calibBtn').onclick = async () => {
   await requestTilt();
-  if (!tilt.ok) { $('calibBtn').textContent = 'Sensör verisi yok'; setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1500); return; }
+  if (!tilt.ok) { $('calibBtn').textContent = cev('Sensör verisi yok'); setTimeout(() => { $('calibBtn').textContent = cev('Direksiyonu ortala'); }, 1500); return; }
   settings.center = filterTilt(); tilt.center = null; saveSettings();
-  $('calibBtn').textContent = 'Ortalandı ✓';
-  setTimeout(() => { $('calibBtn').textContent = 'Direksiyonu ortala'; }, 1200);
+  $('calibBtn').textContent = cev('Ortalandı ✓');
+  setTimeout(() => { $('calibBtn').textContent = cev('Direksiyonu ortala'); }, 1200);
 };
 bindBtn($('menuBtn'), openSettings);
 $('settingsBtn').onclick = openSettings;
@@ -581,7 +600,7 @@ socket.on('hazirlan', async (r) => {
 socket.on('hazirDurum', (d) => {
   if (!race || !race.bekliyor || !race.hazirDedi || d.raceId !== race.id || !d.bekle.length) return;
   const n = d.bekle.length;
-  $('yukleYazi').textContent = `${d.bekle.slice(0, 2).join(', ')}${n > 2 ? ` ve ${n - 2} kişi` : ''} bekleniyor`;
+  $('yukleYazi').textContent = cev('{0} bekleniyor', n > 2 ? cev('{0} ve {1} kişi', d.bekle.slice(0, 2).join(', '), n - 2) : d.bekle.join(', '));
 });
 socket.on('race', (r) => {
   if (!joined) return;
@@ -597,7 +616,7 @@ socket.on('race', (r) => {
 // Menü hemen gelsin diye pist açılışta kurulmaz: oyuncu menüdeyken, büyük olasılıkla oynayacağı pist arka planda
 // küçük parçalar hâlinde kurulur (ekran donmaz). Yarış, pist ve bütün görseller hazır olunca başlar.
 const pist = { key: null, track: null, p: null, sira: 0, acele: false };
-const pistKey = (id, speed, obst) => [id, speed || 'normal', obst || 'normal', gfxQuality()].join('|');
+const pistKey = (id, speed, obst) => [id, speed || 'normal', obst || 'normal', gfxQuality(), dil()].join('|');
 let sahneCanli = false; // 3D sahne çiziliyor mu; değilse menünün arkasında durağan görüntü durur
 function canli(on) { sahneCanli = on; document.body.classList.toggle('canli', on); }
 function pistBirak() { pist.sira++; pist.key = pist.track = pist.p = null; }
@@ -641,7 +660,7 @@ const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.
 const bekleme = { on: false, no: 0, t: 0 };
 function yukleAc() {
   bekleme.on = true; pist.acele = true;
-  $('yukleYazi').textContent = 'Pist hazırlanıyor';
+  $('yukleYazi').textContent = cev('Pist hazırlanıyor');
   $('yukle').classList.remove('yaris'); $('yukle').classList.add('on');
   clearInterval(bekleme.t);
   let v = 0;
@@ -657,7 +676,7 @@ async function pistBekle(id, speed, obst) {
   let t = null;
   for (let i = 0; i < 2 && !t && no === bekleme.no; i++) t = await pistHazirla(id, speed, obst); // yarıda kesildiyse bir kez daha
   if (no !== bekleme.no) return null;
-  if (!t) { yukleKapat(); flashMsg('Pist yüklenemedi, yeniden dene'); }
+  if (!t) { yukleKapat(); flashMsg(cev('Pist yüklenemedi, yeniden dene')); }
   return t; // ekran yarış başlayınca kapanır (startRace, frame)
 }
 // mağaza kayakçıyı pistin üstünde gösterir: sahne yoksa önce hazırlanır
@@ -706,7 +725,7 @@ function startRace(r) {
     if (ro.bot) st.skill = (soloMode ? levelDifficulty(soloMode).bot : 0.9) + Math.random() * (soloMode ? 0.04 : 0.08);
     const e = { ro, local, bot: ro.bot ? {} : null, st, view: null, net: null };
     race.entries.set(ro.id, e);
-    world.addSkier(ro.id, ro.color, ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
+    world.addSkier(ro.id, ro.color, ro.bot ? cev(ro.name) : ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
   }
   for (const b of track.boxes) world.setBoxActive(b.i, true);
@@ -716,7 +735,7 @@ function startRace(r) {
   $('missionHud').classList.toggle('hidden', !race.mission);
   if (race.mission) $('missionHud').textContent = '🎯 ' + missionText(race.mission);
   updateGoldHud();
-  $('lap').textContent = `BİTİŞE ${Math.round(track.finishD)} m`;
+  $('lap').textContent = cev('BİTİŞE {0} m', Math.round(track.finishD));
   $('finishNote').innerHTML = '';
   setItem(null);
   input.tapQueued = input.boostQueued = input.itemQueued = input.jumpQueued = false;
@@ -752,7 +771,7 @@ socket.on('item', (d) => {
   if (!e.st.item) {
     e.st.item = d.type;
     if (d.pid === myId) {
-      toast(`${ITEM_ICON[d.type]} ${ITEM_NAME[d.type]}`); sfx.play('pickup');
+      toast(`${ITEM_ICON[d.type]} ${cev(ITEM_NAME[d.type])}`); sfx.play('pickup');
       const ib = $('itemBtn'); ib.classList.remove('pop'); void ib.offsetWidth; ib.classList.add('pop');
     }
     world.fxPickup(e.st.x, e.st.z, ITEM_COLOR[d.type]);
@@ -787,8 +806,8 @@ socket.on('results', (r) => {
   ol.innerHTML = '';
   r.results.forEach((x, i) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="rk">${i + 1}.</span><span class="dot" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${x.color}"></span><span class="nm"></span><span class="t">${x.time == null ? 'bitiremedi' : fmtTime(x.time)}</span>`;
-    li.querySelector('.nm').textContent = x.name + (x.pid === myId ? ' (sen)' : '');
+    li.innerHTML = `<span class="rk">${i + 1}.</span><span class="dot" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${x.color}"></span><span class="nm"></span><span class="t">${x.time == null ? cev('bitiremedi') : fmtTime(x.time)}</span>`;
+    li.querySelector('.nm').textContent = oyuncuAdi(x.pid, x.name) + (x.pid === myId ? cev(' (sen)') : '');
     ol.appendChild(li);
   });
   // ödüller: yarışta toplanan altın + takla + derece
@@ -802,14 +821,14 @@ socket.on('results', (r) => {
   profile.stats.tricks += race.tricks; profile.stats.coins += race.coinsGot; if (myPlace === 1 && finished) profile.stats.wins++;
   if (mission && mission.ok) profile.levels[race.mission.id] = { done: true, at: Date.now() };
   saveProfile(profile);
-  $('rewardBox').innerHTML = (mission ? `<div style="font-size:18px;margin-bottom:6px">${mission.ok ? '✅ Görev tamam!' : '❌ Görev başarısız'} <small>(${mission.text})</small></div>` : '') +
-    `🪙 Toplanan altın: <b>${race.coinGold}</b><br>🤸 Takla ödülü: <b>${race.trickGold}</b> (${race.tricks} hareket)<br>🏅 Derece ödülü: <b>${pr}</b>` +
-    (missionGold ? `<br>🎯 Görev ödülü: <b>${missionGold}</b>` : '') + `<br><span style="font-size:18px">Toplam: <b>+${total}</b> · Kasan: <b>${profile.gold}</b></span>`;
+  $('rewardBox').innerHTML = (mission ? `<div style="font-size:18px;margin-bottom:6px">${cev(mission.ok ? '✅ Görev tamam!' : '❌ Görev başarısız')} <small>(${mission.text})</small></div>` : '') +
+    `🪙 ${cev('Toplanan altın')}: <b>${race.coinGold}</b><br>🤸 ${cev('Takla ödülü')}: <b>${race.trickGold}</b> ${cev('({0} hareket)', race.tricks)}<br>🏅 ${cev('Derece ödülü')}: <b>${pr}</b>` +
+    (missionGold ? `<br>🎯 ${cev('Görev ödülü')}: <b>${missionGold}</b>` : '') + `<br><span style="font-size:18px">${cev('Toplam')}: <b>+${total}</b> · ${cev('Kasan')}: <b>${profile.gold}</b></span>`;
   lastMission = mission;
   const li = soloMode ? LEVELS.indexOf(soloMode) : -1;
   $('nextLevel').classList.toggle('hidden', !(soloMode && mission && mission.ok && LEVELS[li + 1]));
   $('retryLevel').classList.toggle('hidden', !soloMode);
-  $('backLobby').textContent = soloMode ? 'Bölümlere dön' : 'Lobiye dön';
+  $('backLobby').textContent = cev(soloMode ? 'Bölümlere dön' : 'Lobiye dön');
   freePhys();
   race = null;
   world.updateAim(false);
@@ -821,7 +840,7 @@ socket.on('results', (r) => {
   checkRotate();
   if (gfxChoice() === 'auto' && autoReport(world._perf)) {
     grafikDegisti();
-    flashMsg(`Otomatik grafik: ${GFX_NAME[world.quality]}`);
+    flashMsg(cev('Otomatik grafik: {0}', cev(GFX_NAME[world.quality])));
   }
 });
 
@@ -891,8 +910,8 @@ function renderLevels() {
     const meter = Array.from({ length: 10 }, (_, k) => `<i${k < score ? ' class="on"' : ''}></i>`).join('');
     const b = document.createElement('button');
     b.className = 'lvl' + (done ? ' done' : '') + (open ? '' : ' locked');
-    b.innerHTML = `<span class="chap">${lv.chap}</span><b>${i + 1}. ${lv.name} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? Math.round(lv.reward * 0.25) + ' (tekrar)' : lv.reward} · ${lv.bots ? lv.bots + ' rakip' : 'tek başına'}</div><div class="diff" role="img" aria-label="Zorluk ${score}/10">Zorluk <span class="meter" style="--h:${Math.round(150 - (score - 1) * 16.5)}">${meter}</span></div>`;
-    b.onclick = () => { if (open) startSolo(lv); else flashMsg('Önce önceki bölümü tamamla'); };
+    b.innerHTML = `<span class="chap">${cev(lv.chap)}</span><b>${i + 1}. ${cev(lv.name)} ${done ? '✅' : open ? '' : '🔒'}</b><div class="goal">🎯 ${missionText(lv.mission)}</div><div class="meta">🪙 ${done ? cev('{0} (tekrar)', Math.round(lv.reward * 0.25)) : lv.reward} · ${lv.bots ? cev('{0} rakip', lv.bots) : cev('tek başına')}</div><div class="diff" role="img" aria-label="${cev('Zorluk {0}/10', score)}">${cev('Zorluk')} <span class="meter" style="--h:${Math.round(150 - (score - 1) * 16.5)}">${meter}</span></div>`;
+    b.onclick = () => { if (open) startSolo(lv); else flashMsg(cev('Önce önceki bölümü tamamla')); };
     box.appendChild(b);
   });
 }
@@ -961,7 +980,7 @@ function handleEvents(e, ev) {
         socket.emit('fx', { x: v.x, z: v.z, n: 16 });
         break;
       case 'crash':
-        if (me) { race.crashes++; world.shake(0.8); sfx.play('crash'); toast('KAZA!', '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
+        if (me) { race.crashes++; world.shake(0.8); sfx.play('crash'); toast(cev('KAZA!'), '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
         world.burst(v.x, v.z, 0xffffff, 45);
         socket.emit('fx', { x: v.x, z: v.z, n: 40 });
         break;
@@ -975,7 +994,7 @@ function handleEvents(e, ev) {
         socket.emit('fx', { k: 'boost', x: e.st.x, z: e.st.z, h: e.st.heading, c, p: v.level, s: e.st.speed });
         if (me) {
           race.turbos++;
-          toast((race.perfect ? 'MÜKEMMEL DRİFT · ' : '') + ['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level], '#' + c.toString(16).padStart(6, '0'));
+          toast((race.perfect ? cev('MÜKEMMEL DRİFT · ') : '') + cev(['', 'TURBO!', 'SÜPER TURBO!', 'ULTRA TURBO!'][v.level]), '#' + c.toString(16).padStart(6, '0'));
           race.perfect = false;
           sfx.play('boost'); world.shake(0.15 + v.level * 0.1);
           if (navigator.vibrate) navigator.vibrate(20 + v.level * 15);
@@ -997,7 +1016,7 @@ function handleEvents(e, ev) {
         }
         break;
       case 'badLanding':
-        if (me) { toast('KÖTÜ İNİŞ!', '#ff8a8a'); sfx.play('crash'); world.shake(0.4); race.crashes++; }
+        if (me) { toast(cev('KÖTÜ İNİŞ!'), '#ff8a8a'); sfx.play('crash'); world.shake(0.4); race.crashes++; }
         break;
       case 'driftLevel':
         if (me) { sfx.play('ready'); if (navigator.vibrate) navigator.vibrate(15); }
@@ -1012,11 +1031,11 @@ function handleEvents(e, ev) {
         }
         if (!me) break;
         if (v.t === 'driftStart') { sfx.play('drift'); race.perfect = false; }
-        else if (v.t === 'barFull') { toast('BOOST HAZIR!', '#ffb347'); sfx.play('ready'); }
+        else if (v.t === 'barFull') { toast(cev('BOOST HAZIR!'), '#ffb347'); sfx.play('ready'); }
         else if (v.t === 'boost' || v.t === 'itemBoost') { sfx.play('boost'); world.shake(0.15); }
-        else if (v.t === 'ghost') { toast('👻 HAYALET MODU', '#cfe8ff'); sfx.play('ghost'); }
-        else if (v.t === 'draft') { toast('RÜZGAR KORİDORU!', '#aef'); sfx.play('draft'); }
-        else if (v.t === 'driftLost') toast('DRİFT BOZULDU', '#ff8a8a');
+        else if (v.t === 'ghost') { toast('👻 ' + cev('HAYALET MODU'), '#cfe8ff'); sfx.play('ghost'); }
+        else if (v.t === 'draft') { toast(cev('RÜZGAR KORİDORU!'), '#aef'); sfx.play('draft'); }
+        else if (v.t === 'driftLost') toast(cev('DRİFT BOZULDU'), '#ff8a8a');
         else if (v.t === 'driftPerfect') race.perfect = true;
     }
   }
@@ -1113,9 +1132,9 @@ function simStep(dt, now) {
         st.boostT = 0; st.itemBoostT = 0; st.turboT = 0;
         world.burst(b.x, b.z, 0xffa53a, 40);
         socket.emit('hit', { id, victim: e.ro.id });
-        if (b.owner === myId && e.ro.id !== myId) { race.hits++; toast('İSABET! 🎯 ' + race.hits, '#ffd24a'); }
+        if (b.owner === myId && e.ro.id !== myId) { race.hits++; toast(cev('İSABET! 🎯 {0}', race.hits), '#ffd24a'); }
         removeBullet(id);
-        if (e.ro.id === myId) { toast('VURULDUN!', '#ff6b6b'); sfx.play('hit'); world.shake(0.6); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
+        if (e.ro.id === myId) { toast(cev('VURULDUN!'), '#ff6b6b'); sfx.play('hit'); world.shake(0.6); if (navigator.vibrate) navigator.vibrate([60, 40, 60]); }
         break;
       }
     }
@@ -1179,9 +1198,11 @@ function updateRemotes(dt, now) {
   }
 }
 
+// bot adları her telefonda o telefonun dilinde görünür; oyuncu adlarına dokunulmaz
+const oyuncuAdi = (id, ad) => (String(id).startsWith('bot') ? cev(ad) : ad);
 function standings() {
   const list = [...race.entries.values()].map((e) => ({
-    id: e.ro.id, name: e.ro.name, color: e.ro.color,
+    id: e.ro.id, name: oyuncuAdi(e.ro.id, e.ro.name), color: e.ro.color,
     prog: e.local ? e.st.prog : e.view.prog,
     fi: race.finishList.findIndex((f) => f.pid === e.ro.id),
   }));
@@ -1221,10 +1242,10 @@ function updateHud(dt, now) {
     const pg = missionProgress(race.mission, race, st);
     const txt = '🎯 ' + missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : race.mission.type === 'clean' ? (race.crashes ? ' ❌' : ' ✓') : '');
     if (txt !== race.mhTxt) { race.mhTxt = txt; $('missionHud').textContent = txt; }
-    if (pg && race.mission.type !== 'clean' && pg[0] >= pg[1] && !race.missionDone) { race.missionDone = true; toast('GÖREV TAMAM! Bitişe ulaş', '#7dffb5'); sfx.play('finish'); }
+    if (pg && race.mission.type !== 'clean' && pg[0] >= pg[1] && !race.missionDone) { race.missionDone = true; toast(cev('GÖREV TAMAM! Bitişe ulaş'), '#7dffb5'); sfx.play('finish'); }
   }
   const inAir = st.wasAir && st.trick < 0;
-  if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = inAir ? 'TAKLA' : 'ZIPLA'; }
+  if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = cev(inAir ? 'TAKLA' : 'ZIPLA'); }
   $('speedo').classList.toggle('boost', boosting);
   const sl = $('speedLines');
   const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
@@ -1242,7 +1263,7 @@ function updateHud(dt, now) {
     if (n === 1) autoCalibrate('sample');
   } else if (left > -900) {
     if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); autoCalibrate('apply'); }
-    cd.textContent = 'BAŞLA!';
+    cd.textContent = cev('BAŞLA!');
   } else cd.textContent = '';
 
   const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
@@ -1266,16 +1287,16 @@ function updateHud(dt, now) {
     const list = standings();
     const myRank = list.findIndex((x) => x.id === myId) + 1;
     $('pos').innerHTML = `${myRank}<sup>/${list.length}</sup>`;
-    $('lap').textContent = st.finished ? 'BİTTİ' : `BİTİŞE ${Math.max(0, Math.round(track.finishD - st.trackD))} m`;
+    $('lap').textContent = st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD)));
     $('progFill').style.width = `${Math.min(100, (st.trackD / track.finishD) * 100)}%`;
     $('standings').innerHTML = list.map((x, i) =>
       `<div class="${x.id === myId ? 'me' : ''}">${i + 1}. <span style="color:${x.color}">●</span> ${escapeHtml(x.name)}</div>`).join('');
     if (race.myFinished) {
       const fi = race.finishList.findIndex((f) => f.pid === myId);
-      $('finishNote').innerHTML = `🏁 BİTİRDİN${fi >= 0 ? ` — ${fi + 1}.` : ''}<small>${fmtTime(st.finishTime)} · diğerleri bekleniyor</small>`;
+      $('finishNote').innerHTML = `🏁 ${cev('BİTİRDİN')}${fi >= 0 ? ` — ${cev('{0}.', fi + 1)}` : ''}<small>${fmtTime(st.finishTime)} · ${cev('diğerleri bekleniyor')}</small>`;
     } else if (race.finishDeadline) {
       const s = Math.max(0, Math.ceil((race.finishDeadline - now) / 1000));
-      $('finishNote').innerHTML = `<small>Yarışın bitmesine ${s} sn</small>`;
+      $('finishNote').innerHTML = `<small>${cev('Yarışın bitmesine {0} sn', s)}</small>`;
     }
   }
 }

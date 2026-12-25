@@ -9,6 +9,7 @@ import { Air, arch, puff, range, ringAt } from './air.js';
 import { placer } from './gates.js';
 import { canvas } from './gear.js';
 import { START, vnoise } from './tracks.js';
+import { tabela } from './dil.js';
 
 const COL = { main: 0x1a66dc, dark: 0x0b338c, acc: 0xffb31a, navy: 0x0a2a72, word0: 0x0b3a9c, word1: 0x1554cc, wordS: 0x071f57, side: 0x8fa3c4 };
 const WHITE = [0xd3dbe6, 0xffffff, 0x9aa5b4], ALU = 0xc4ccd4, SL = 0.21; // SL: yazıyla aynı eğim
@@ -18,7 +19,7 @@ export const START_X = START.lane * START.lanes / 2 + 0.35; // yan duvarın orta
 const slant = (u0, u1, y0, y1) => [[u0 + y0 * SL, y0], [u1 + y0 * SL, y0], [u1 + y1 * SL, y1], [u0 + y1 * SL, y1]];
 
 export function* buildStart(g, track, hAt, A, updaters, hi) {
-  const { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), place = placer(track, hAt), p = place(track.startD - START.back);
+  const { half } = track, name = tabela(track.map.resort || track.map.name), place = placer(track, hAt), p = place(track.startD - START.back);
   const L = START.lane, X = START_X, N = START.lanes;
   // yapı pistin yan eğimine paralel durur (dikmeler dik kalır): tavan, kapak sırası ve zemin birbirine koşut görünür
   const roll = (p.gy(X, 0) - p.gy(-X, 0)) / (2 * X), G = (x, z) => p.gy(x, z) - roll * x;
@@ -102,7 +103,7 @@ function* tent(g, kit, air, { A, G, ymid, name, hi }) {
   }
   // ön kemer: yokuş aşağı bakan yüzde kupa ve pist adı; kayakçıya bakan yüzde kulvar numaraları (1 soldadır)
   const bf = front.beam(1), bb = front.beam(-1), yb = ymid(zf), cp = 0.36;
-  for (const [u, t] of [[-8.6, name], [0, 'BUZ KAYAĞI KUPASI'], [8.6, name]]) { const tw = textWidth(t, cp), a = u - (tw + 0.72) / 2; air.print(bf, flakeFlat(0.25, { u: a + 0.25 }), 0xffffff, 'out', 0.12).print(bf, textFlat(t, cp, { u: a + 0.72, y: -cp / 2, align: 'left' }), 0xffffff, 'out', 0.12); }
+  for (const [u, t] of [[-8.6, name], [0, tabela('BUZ KAYAĞI KUPASI')], [8.6, name]]) { const tw = textWidth(t, cp), a = u - (tw + 0.72) / 2; air.print(bf, flakeFlat(0.25, { u: a + 0.25 }), 0xffffff, 'out', 0.12).print(bf, textFlat(t, cp, { u: a + 0.72, y: -cp / 2, align: 'left' }), 0xffffff, 'out', 0.12); }
   for (let i = 0; i < N; i++) {
     const u = (i - N / 2 + 0.5) * L, y = -0.1;
     air.print(bb, polyFlat(slant(u - 0.36, u + 0.36, y - 0.24, y + 0.24)), 0xffffff, 'in', 0.12).print(bb, textFlat(String(i + 1), 0.33, { u: u - 0.01, y: y - 0.165 }), COL.word1, 'in', 0.1, 0.022);
@@ -112,10 +113,10 @@ function* tent(g, kit, air, { A, G, ymid, name, hi }) {
     }
   }
   // yastık tabela: mavi tüp çerçevenin içinde kabarık beyaz gövde, üstünde BAŞLANGIÇ
-  { const wc = 1.06, W = textWidth('BAŞLANGIÇ', wc, 0.02) + 1.5, H = 1.86, rt = 0.2, rc = 0.42, y = yb + R + H / 2 + 0.02, T = (a, b) => 0.36 * Math.sqrt(Math.max(0, 1 - Math.abs(2 * a / W) ** 7) * Math.max(0, 1 - Math.abs(2 * b / H) ** 2.4)), f = (o) => (a, b) => [o * a, y + b, zf + o * T(a, b), b / H + 0.5, a / 2];
+  { const wc = 1.06, W = textWidth(tabela('BAŞLANGIÇ'), wc, 0.02) + 1.5, H = 1.86, rt = 0.2, rc = 0.42, y = yb + R + H / 2 + 0.02, T = (a, b) => 0.36 * Math.sqrt(Math.max(0, 1 - Math.abs(2 * a / W) ** 7) * Math.max(0, 1 - Math.abs(2 * b / H) ** 2.4)), f = (o) => (a, b) => [o * a, y + b, zf + o * T(a, b), b / H + 0.5, a / 2];
     const as = [...arc(k(10), -W / 2, -W / 2 + 1.6), ...range(-W / 2 + 1.6, W / 2 - 1.6, k(14)).slice(1, -1), ...arc(k(10), W / 2 - 1.6, W / 2)], bs = arc(k(14), -H / 2, H / 2), shade = (a, b) => mul(SNOW, 0.62 + 0.38 * Math.min(1, T(a, b) / 0.26));
     air.skin(f(1), as, bs, shade).skin(f(-1), as, bs, shade);
-    air.print(f(1), textFlat('BAŞLANGIÇ', wc, { y: -wc / 2 + 0.06, track: 0.02 }), COL.word1).print(f(1), polyFlat(slant(-W / 2 + 0.75, W / 2 - 0.75, -H / 2 + 0.2, -H / 2 + 0.31)), COL.acc).print(f(-1), flakeFlat(0.55), COL.word1);
+    air.print(f(1), textFlat(tabela('BAŞLANGIÇ'), wc, { y: -wc / 2 + 0.06, track: 0.02 }), COL.word1).print(f(1), polyFlat(slant(-W / 2 + 0.75, W / 2 - 0.75, -H / 2 + 0.2, -H / 2 + 0.31)), COL.acc).print(f(-1), flakeFlat(0.55), COL.word1);
     // çerçeve: köşeleri yuvarlak kapalı halka
     const sx = W / 2 - rc, sy = H / 2 - rc, qa = rc * Math.PI / 2, sides = [[sx, H / 2, -1, 0], [-W / 2, sy, 0, -1], [-sx, -H / 2, 1, 0], [W / 2, -sy, 0, 1]], P = 2 * (2 * sx + 2 * sy) + 4 * qa, m = Math.round(P / 0.95), ang = [Math.PI / 2, Math.PI, 1.5 * Math.PI, 0];
     const path = (l) => { l = ((l % P) + P) % P; for (let i = 0; i < 4; i++) { const w2 = i % 2 ? 2 * sy : 2 * sx, [x0, yy, dx, dy] = sides[i]; if (l < w2) return [x0 + dx * l, yy + dy * l, ang[i]]; l -= w2; if (l < qa) { const t = ang[i] + l / rc, cx = [-sx, -sx, sx, sx][i], cy = [sy, -sy, -sy, sy][i]; return [cx + rc * Math.cos(t), cy + rc * Math.sin(t), t]; } l -= qa; } return [sx, H / 2, ang[0]]; };
@@ -154,9 +155,9 @@ function startLamps(g, M4, y, z) {
 }
 // öne devrilen kapaklar: üstünde kulvar numarası; yalnız açılırken hareket eder
 function gates(g, p, A, updaters) {
-  const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth('BUZ KAYAĞI', 1), L = [];
+  const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth(tabela('BUZ KAYAĞI'), 1), L = [];
   const body = plate([[-w + c, 0.02], [w - c, 0.02], [w, 0.02 + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, 0.02 + c]], -0.035, 0.07, COL.dark, COL.main, 0x14171c);
-  const art = [plate([[-w + 0.04, 0.09], [w - 0.04, 0.09], [w - 0.04, 0.16], [-w + 0.04, 0.16]], 0.035, 0.012, COL.acc), plate(slant(-w + 0.02, -w + 0.5, 0.21, h - 0.05), 0.035, 0.02, ...WHITE), text3D('BUZ KAYAĞI', cp, 0.03, 0xe9eef5, 0xffffff, COL.side, { u: -w + 0.72, y: 0.48 - cp / 2, z0: 0.035, align: 'left', bevel: 0.01 })];
+  const art = [plate([[-w + 0.04, 0.09], [w - 0.04, 0.09], [w - 0.04, 0.16], [-w + 0.04, 0.16]], 0.035, 0.012, COL.acc), plate(slant(-w + 0.02, -w + 0.5, 0.21, h - 0.05), 0.035, 0.02, ...WHITE), text3D(tabela('BUZ KAYAĞI'), cp, 0.03, 0xe9eef5, 0xffffff, COL.side, { u: -w + 0.72, y: 0.48 - cp / 2, z0: 0.035, align: 'left', bevel: 0.01 })];
   for (let i = 0; i < START.lanes; i++) { // 1 numara soldadır
     const no = text3D(String(i + 1), 0.4, 0.03, COL.word0, COL.word1, COL.wordS, { u: -w + 0.35, y: 0.28, z0: 0.055, bevel: 0.01 }), parts = [body];
     for (const f of [...art, no]) { parts.push(f.clone().rotateY(Math.PI), f); }
@@ -180,7 +181,7 @@ function sideBoards(g, p, A, half, name) {
   if (b - a < 0.5) return;
   const n = Math.max(1, Math.round((b - a) / 3.4)), w = (b - a) / n;
   for (const sd of [-1, 1]) for (let i = 0; i < n; i++) {
-    const x = sd * (a + (i + 0.5) * w), blue = i % 2 === 0, e = w / 2 - 0.05, ya = p.gy(x - e, z), yb = p.gy(x + e, z), y = (ya + yb) / 2, txt = blue ? name : 'BUZ KAYAĞI KUPASI', r = Math.atan2(yb - ya, 2 * e);
+    const x = sd * (a + (i + 0.5) * w), blue = i % 2 === 0, e = w / 2 - 0.05, ya = p.gy(x - e, z), yb = p.gy(x + e, z), y = (ya + yb) / 2, txt = blue ? name : tabela('BUZ KAYAĞI KUPASI'), r = Math.atan2(yb - ya, 2 * e);
     kit.add('print', plate([[-e, -0.3], [e, -0.3], [e, H], [-e, H]], -0.04, 0.08, ...(blue ? [COL.dark, COL.main, 0x14171c] : WHITE)), null, x, y + 0.1, z, 0, 0, r);
     const cap = Math.min(0.42, 0.42 * (e * 2 - 0.5) / textWidth(txt, 0.42));
     if (w > 1.6) for (const ry of [Math.PI, 0]) kit.add('print', text3D(txt, cap, 0.03, ...(blue ? [0xe9eef5, 0xffffff, COL.side] : [COL.word0, COL.word1, COL.wordS]), { y: H / 2 - cap / 2, z0: 0.04, bevel: 0.01 }), null, x, y + 0.1, z, 0, ry, r);

@@ -34,6 +34,7 @@
   <link rel="modulepreload" href="js/air.js">
   <link rel="modulepreload" href="js/assets.js">
   <link rel="modulepreload" href="js/audio.js">
+  <link rel="modulepreload" href="js/dil.js">
   <link rel="modulepreload" href="js/esya.js">
   <link rel="modulepreload" href="js/features.js">
   <link rel="modulepreload" href="js/fir.js">
@@ -41,6 +42,7 @@
   <link rel="modulepreload" href="js/gates.js">
   <link rel="modulepreload" href="js/gear.js">
   <link rel="modulepreload" href="js/glyphs.js">
+  <link rel="modulepreload" href="js/ingilizce.js">
   <link rel="modulepreload" href="js/kit.js">
   <link rel="modulepreload" href="js/kutu.js">
   <link rel="modulepreload" href="js/lettering.js">
@@ -157,22 +159,22 @@
         <button id="joinBtn" class="big alt">Odaya Katıl</button>
       </div>
       <p id="connInfo" class="small"></p>
-      <p id="iosHint" class="hidden">📱 iPhone'da <b>tam ekran</b> için: Safari'de alttaki <b>Paylaş</b> (⬆️) › <b>Ana Ekrana Ekle</b>. Sonra oyunu ana ekrandaki <b>Ski Cross</b> simgesinden aç; tarayıcı çubuğu görünmez.</p>
+      <p id="iosHint" class="hidden" data-cev="ios">📱 iPhone'da <b>tam ekran</b> için: Safari'de alttaki <b>Paylaş</b> (⬆️) › <b>Ana Ekrana Ekle</b>. Sonra oyunu ana ekrandaki <b>Ski Cross</b> simgesinden aç; tarayıcı çubuğu görünmez.</p>
       <details class="how">
         <summary>Nasıl oynanır?</summary>
         <ul>
-          <li><b>Telefonu yan tut</b> ve direksiyon gibi çevir: sağa/sola döner. Eğmek zor gelirse <b>Ayarlar › Yönlendirme › Tuş</b>: ekrandaki ◀︎ ▶︎ tuşlarıyla dönersin.</li>
-          <li>Zirveden aşağı kayarsın, kendiliğinden hızlanırsın. <b>Ekrana basılı tut</b> = fren.</li>
-          <li><b>Telefonu viraja eğip ekrana bas</b> = drift başlar; eğimle sürersin (az eğim geniş, çok eğim dar yay). <b>Telefonu düzleyince</b> drift yumuşakça biter. Drift seni virajın çizgisinde tutar, çitten ve ağaçlardan uzaklaştırır; sert virajları drift ile dönmek en kolayı. Basılı tutup düz gidersen fren. Kontrollü (iyi açılı, hızlı) drift boost'u daha çok doldurur. Drift sürdükçe kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost halkasını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
-          <li style="opacity:.7;font-size:12px">Pist rotaları gerçek pistlerden: © OpenStreetMap katkıcıları (ODbL).</li>
-          <li>Ağaçlara ve kayalara hızla çarparsan <b>hızın kesilir</b>. Yol <b>turuncu çitle</b> sınırlı, dışına çıkamazsın. Yerdeki <b>mavi oklar</b> yönü gösterir.</li>
-          <li><b>ZIPLA</b> tuşu: zıplarsın. Sarı oklu <b>yassı kahverengi kayaların</b> üstünden zıplayarak geçebilirsin; gri, sivri ve buz kayalar ise yüksektir, onlardan kaç.</li>
-          <li><b>Karlı rampalardan</b> uçunca kayakçı uçuş süresine göre gerçek bir hareket yapar: telefonu eğik tutarsan dönüş (360, 720, Cork 720, 1080, Double Cork), düz tutarsan takla (Backflip, Frontflip, Misty, Rodeo, Double Backflip). Havadayken <b>TAKLA</b> tuşuna basarak ek hareket yapabilirsin. Hareket bitmeden yere inersen düşersin!</li>
-          <li>Yoldaki <b>altınları</b> topla. Taklalar ve yarış derecesi (1. en çok) de altın kazandırır. Altınlarla <b>Mağaza</b>dan kask, gözlük, eldiven, mont, kayak, renk ve sticker alırsın.</li>
-          <li><b>BOOST</b> tuşunun çevresindeki halka dolunca tuşa bas.</li>
-          <li>Rotadaki güç simgelerinden birini al, sol alttaki tuşla kullan: ⚡ hız, 👻 hayalet (engellerden de geçersin), 🎯 tek mermi: tuşa basılı tut, sağa sola kaydırarak nişan al, bırakınca ateş et.</li>
-          <li>Birinin tam arkasında kal: <b>rüzgar koridoru</b> seni hızlandırır.</li>
-          <li>Rakiplere çarparak dengelerini bozabilirsin.</li>
+          <li data-cev="egim"><b>Telefonu yan tut</b> ve direksiyon gibi çevir: sağa/sola döner. Eğmek zor gelirse <b>Ayarlar › Yönlendirme › Tuş</b>: ekrandaki ◀︎ ▶︎ tuşlarıyla dönersin.</li>
+          <li data-cev="fren">Zirveden aşağı kayarsın, kendiliğinden hızlanırsın. <b>Ekrana basılı tut</b> = fren.</li>
+          <li data-cev="drift"><b>Telefonu viraja eğip ekrana bas</b> = drift başlar; eğimle sürersin (az eğim geniş, çok eğim dar yay). <b>Telefonu düzleyince</b> drift yumuşakça biter. Drift seni virajın çizgisinde tutar, çitten ve ağaçlardan uzaklaştırır; sert virajları drift ile dönmek en kolayı. Basılı tutup düz gidersen fren. Kontrollü (iyi açılı, hızlı) drift boost'u daha çok doldurur. Drift sürdükçe kayaklardan önce <b style="color:#42b8ff">mavi</b>, sonra <b style="color:#ffa53a">turuncu</b>, sonra <b style="color:#c35bff">mor</b> kıvılcım çıkar; drifti bitirince renge göre turbo alırsın. Drift boost halkasını da doldurur. Bir yere çarparsan o driftin kazancı gider.</li>
+          <li data-cev="rota" style="opacity:.7;font-size:12px">Pist rotaları gerçek pistlerden: © OpenStreetMap katkıcıları (ODbL).</li>
+          <li data-cev="kaza">Ağaçlara ve kayalara hızla çarparsan <b>hızın kesilir</b>. Yol <b>turuncu çitle</b> sınırlı, dışına çıkamazsın. Yerdeki <b>mavi oklar</b> yönü gösterir.</li>
+          <li data-cev="zipla"><b>ZIPLA</b> tuşu: zıplarsın. Sarı oklu <b>yassı kahverengi kayaların</b> üstünden zıplayarak geçebilirsin; gri, sivri ve buz kayalar ise yüksektir, onlardan kaç.</li>
+          <li data-cev="rampa"><b>Karlı rampalardan</b> uçunca kayakçı uçuş süresine göre gerçek bir hareket yapar: telefonu eğik tutarsan dönüş (360, 720, Cork 720, 1080, Double Cork), düz tutarsan takla (Backflip, Frontflip, Misty, Rodeo, Double Backflip). Havadayken <b>TAKLA</b> tuşuna basarak ek hareket yapabilirsin. Hareket bitmeden yere inersen düşersin!</li>
+          <li data-cev="altin">Yoldaki <b>altınları</b> topla. Taklalar ve yarış derecesi (1. en çok) de altın kazandırır. Altınlarla <b>Mağaza</b>dan kask, gözlük, eldiven, mont, kayak, renk ve sticker alırsın.</li>
+          <li data-cev="boost"><b>BOOST</b> tuşunun çevresindeki halka dolunca tuşa bas.</li>
+          <li data-cev="guc">Rotadaki güç simgelerinden birini al, sol alttaki tuşla kullan: ⚡ hız, 👻 hayalet (engellerden de geçersin), 🎯 tek mermi: tuşa basılı tut, sağa sola kaydırarak nişan al, bırakınca ateş et.</li>
+          <li data-cev="ruzgar">Birinin tam arkasında kal: <b>rüzgar koridoru</b> seni hızlandırır.</li>
+          <li data-cev="carp">Rakiplere çarparak dengelerini bozabilirsin.</li>
         </ul>
       </details>
     </div>
@@ -202,7 +204,7 @@
           <h3>Harita</h3>
           <div id="mapList" class="maps"></div>
           <div class="row">
-            <span>Bot</span>
+            <span translate="no">Bot</span>
             <button class="step" data-k="bots" data-d="-1">−</button><b id="botsVal">0</b><button class="step" data-k="bots" data-d="1">+</button>
           </div>
           <button id="startBtn" class="big">Yarışı Başlat</button>
@@ -240,7 +242,7 @@
     <div id="wind"></div>
     <button id="leftBtn" class="hudBtn steerBtn onlyBtn" aria-label="Sola dön"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
     <button id="rightBtn" class="hudBtn steerBtn onlyBtn" aria-label="Sağa dön"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
-    <div id="btnHint" class="hidden">◀︎ ▶︎ basılı tut: dön<br>Dönerken ekrana bas: drift</div>
+    <div id="btnHint" class="hidden" data-cev="ipucu">◀︎ ▶︎ basılı tut: dön<br>Dönerken ekrana bas: drift</div>
     <button id="itemBtn" class="hudBtn" aria-label="Gücü kullan"><span id="aimKnob"><svg class="ic" aria-hidden="true"><use id="itemIcon" href=""/></svg></span><span class="lb">GÜÇ</span></button>
     <button id="jumpBtn" class="hudBtn"><svg class="ic icJump" aria-hidden="true"><use href="#i-jump"/></svg><svg class="ic icTrick" aria-hidden="true"><use href="#i-trick"/></svg><span class="lb" id="jumpLabel">ZIPLA</span></button>
     <div id="trickName"></div>
@@ -257,9 +259,11 @@
     <div class="panel wide">
       <div class="setHead">
         <h2>⚙️ Ayarlar</h2>
+        <div id="langSeg" class="seg" role="group" aria-label="Dil / Language" translate="no"><button data-v="tr" lang="tr">Türkçe</button><button data-v="en" lang="en">English</button></div>
         <button id="abortBtn" class="big danger hidden">Yarışı bitir</button>
         <button id="closeSettings" class="big">Geri</button>
       </div>
+      <p id="langNote" class="small note hidden">Pistteki tabelalar bir sonraki yarışta değişir.</p>
       <div class="setGrid">
         <div>
           <h3>Grafik</h3>
@@ -273,7 +277,7 @@
         <div>
           <h3>Yönlendirme</h3>
           <div id="ctrlSeg" class="seg"><button data-v="tilt">📱 Eğme</button><button data-v="btn">◀︎ ▶︎ Tuş</button></div>
-          <p class="small onlyBtn">Ekranın sol ve sağ alt köşesindeki tuşlara basılı tutarak dönersin. Kısa dokunuş az, basılı tutmak çok döndürür. <b>Drift</b> için dönerken öteki parmağınla ekranın boş bir yerine bas.</p>
+          <p class="small onlyBtn" data-cev="tus">Ekranın sol ve sağ alt köşesindeki tuşlara basılı tutarak dönersin. Kısa dokunuş az, basılı tutmak çok döndürür. <b>Drift</b> için dönerken öteki parmağınla ekranın boş bir yerine bas.</p>
           <div class="onlyBtn">
           <label>Tuş hassasiyeti</label>
           <div id="feelSeg" class="seg"><button data-v="soft">Yumuşak</button><button data-v="normal">Normal</button><button data-v="sharp">Sert</button></div>
@@ -336,6 +340,8 @@
 
   <div id="rotate" class="hidden"><div>📱↻<br>Telefonunu yan çevir</div></div>
 
+  <!-- dil, oyun kodunu beklemeden uygulanır -->
+  <script type="module" src="js/dil.js"></script>
   <script defer src="vendor/peerjs.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>

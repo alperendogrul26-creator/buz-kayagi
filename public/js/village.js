@@ -6,6 +6,7 @@ import { Kit, kitMaterials } from './kit.js';
 import { canvas, clothMaterial, paintedMerge } from './gear.js';
 import { firWind } from './fir.js';
 import { vnoise } from './tracks.js';
+import { tabela } from './dil.js';
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 const rand = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -128,7 +129,7 @@ export function buildLift(g, track, lift, hAt, A, updaters, hi) {
     const kit = new Kit().at(t.x, t.y - 0.5, t.z, t.yaw + (top ? 0 : Math.PI)); // +z: hatta doğru
     station(kit, col, hi);
     for (const m of kit.build(A, 'istasyon')) g.add(m);
-    const st = signMesh('TELESİYEJ', '#' + new THREE.Color(col).getHexString(), 5.2, 0.85);
+    const st = signMesh(tabela('TELESİYEJ'), '#' + new THREE.Color(col).getHexString(), 5.2, 0.85);
     for (const s of [1, -1]) { const c = st.clone(); const ry = t.yaw + (top ? 0 : Math.PI) + s * Math.PI / 2; c.position.set(t.x + Math.sin(ry) * 4.2, t.y + 6.45, t.z + Math.cos(ry) * 4.2); c.rotation.y = ry; g.add(c); }
   }
 }
@@ -250,16 +251,16 @@ function chaletHi(kit, r, o) {
 
 // evlerin yeri: d (pist boyunca), lat (pistten yana), seçenekler
 function houseSpots(track, lift) {
-  const { half } = track, other = -(lift.side || 1), S = track.startD, F = track.finishD, resort = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
+  const { half } = track, other = -(lift.side || 1), S = track.startD, F = track.finishD, resort = tabela(track.map.resort || track.map.name);
   const h = track.visualH || track.heightAt, SM = track.samples, at = (d, lat) => { const s = SM[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))]; return h(s.x + s.nx * lat, s.z + s.nz * lat); };
   let cost = 0;
   const flat = (d0, lat, w) => { let b = d0, m = 1e9; for (let e = -w; e <= w; e += 6) { const d = d0 + e, y = at(d, lat), sg = Math.sign(lat), c = Math.abs(at(d, lat - sg * 9) - y) * 1.2 + Math.abs(at(d - 7, lat - sg * 6) - at(d + 7, lat - sg * 6)) * 1.5 + Math.max(0, at(d, lat + sg * 6) - y - 2) + Math.abs(e) * 0.012; if (c < m) { m = c; b = d; } } cost = m; return b; };
   if (track._houses) return track._houses;
   const L = [
-    [S - 10, other * (half + 14), { sign: 'KAYAK OKULU', w: 8, d: 6 }],
+    [S - 10, other * (half + 14), { sign: tabela('KAYAK OKULU'), w: 8, d: 6 }],
     [S + 30, other * (half + 30), {}],
-    [flat((S + F) / 2, other * (half + 18), 220), other * (half + 18), { sign: 'KAFE', terrace: true, w: 12, d: 8 }],
-    [F + 30, other * (half + 16), { sign: resort + ' OTEL', balcony: true, floors: 2, w: 16, d: 10, h: 5.8 }],
+    [flat((S + F) / 2, other * (half + 18), 220), other * (half + 18), { sign: tabela('KAFE'), terrace: true, w: 12, d: 8 }],
+    [F + 30, other * (half + 16), { sign: resort + ' ' + tabela('OTEL'), balcony: true, floors: 2, w: 16, d: 10, h: 5.8 }],
     [F + 55, other * (half + 33), { balcony: true, floors: 2, h: 5.6 }],
     [F + 10, (lift.side || 1) * (half + 40), {}],
   ];

@@ -4,12 +4,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ESYA, YUVALAR, SEVIYE, VARSAYILAN, bul } from './esya.js';
 import { saveProfile } from './profile.js';
 import { createEsya } from './takim.js';
+import { cev } from './dil.js';
 
 export const ORAN = [55, 30, 12, 3]; // Sıradan, Nadir, Epik, Efsanevi (yüzde)
 const GARANTI = 10;                  // en geç bu kadar sandıkta bir Epik ya da Efsanevi
 const EK = { kask: 'Kask', gozluk: 'Gözlük', maske: 'Maske', mont: 'Mont', pantolon: 'Pantolon', eldiven: 'Eldiven', bot: 'Bot', kayak: 'Kayak', baton: 'Baton' };
 
-export const tamAd = (y, e) => (y === 'kask' && e.sekil === 'bere' || e.ad.endsWith(EK[y]) ? e.ad : `${e.ad} ${EK[y]}`);
+export const tamAd = (y, e) => (y === 'kask' && e.sekil === 'bere' || e.ad.endsWith(EK[y]) ? cev(e.ad) : `${cev(e.ad)} ${cev(EK[y])}`);
 const kalanlar = (k) => YUVALAR.flatMap((y) => ESYA[y].items.filter((e) => VARSAYILAN[y] !== e.id && !k.cikan.includes(y + ':' + e.id)).map((e) => ({ y, e })));
 // Seviye oranla seçilir; o seviyede eşya kalmadıysa oran kalan seviyelere paylaşılır
 export function cek(kutu, rnd = Math.random) {
@@ -167,11 +168,11 @@ export function createKutu({ profile, world, sfx, tak }) {
   function ciz() {
     const q = (s) => el.querySelector(s), son = durum === 'sonuc', bitti = !kalanlar(K).length;
     el.className = 'k-' + durum; el.style.setProperty('--sev', cikan ? SEVIYE[cikan.e.sev][1] : '#fff');
-    q('.kSay').textContent = `Koleksiyon ${acilan()} / ${hepsi}`;
-    q('.kBas').innerHTML = durum === 'bekle' ? '<h1>Buz Sandığı</h1><p>İçinden 1 eşya çıkar. Çıkan eşya ikinci kez çıkmaz.</p>' : durum === 'ac' ? `<h1 class="kPat">${SEVIYE[cikan.e.sev][0]}!</h1>` : `<em>${SEVIYE[cikan.e.sev][0]}</em><h1>${tamAd(cikan.y, cikan.e)}</h1>`;
+    q('.kSay').textContent = cev('Koleksiyon {0} / {1}', acilan(), hepsi);
+    q('.kBas').innerHTML = durum === 'bekle' ? `<h1>${cev('Buz Sandığı')}</h1><p>${cev('İçinden 1 eşya çıkar. Çıkan eşya ikinci kez çıkmaz.')}</p>` : durum === 'ac' ? `<h1 class="kPat">${cev(SEVIYE[cikan.e.sev][0])}!</h1>` : `<em>${cev(SEVIYE[cikan.e.sev][0])}</em><h1>${tamAd(cikan.y, cikan.e)}</h1>`;
     q('.kKart').innerHTML = durum === 'bekle'
-      ? `<ul>${SEVIYE.map(([ad, r], i) => `<li><i style="background:${r}"></i>${ad}<b>%${ORAN[i]}</b></li>`).join('')}</ul><p>En geç ${GARANTI} sandıkta bir Epik ya da Efsanevi çıkar.<br><b>Deneme sürümü: sandıklar bedava, gerçek para yok.</b></p>${bitti ? '<button class="k1" data-e="sifir">Koleksiyonu sıfırla ve baştan dene</button>' : '<button class="k1" data-e="ac">Sandığı aç</button>'}`
-      : son ? `<button class="k1" data-e="tak">Hemen tak</button><button class="k2" data-e="${bitti ? 'bekle' : 'ac'}">${bitti ? 'Koleksiyon tamam' : 'Bir sandık daha'}</button>` : '';
+      ? `<ul>${SEVIYE.map(([ad, r], i) => `<li><i style="background:${r}"></i>${cev(ad)}<b>${cev('%{0}', ORAN[i])}</b></li>`).join('')}</ul><p>${cev('En geç {0} sandıkta bir Epik ya da Efsanevi çıkar.', GARANTI)}<br><b>${cev('Deneme sürümü: sandıklar bedava, gerçek para yok.')}</b></p>${bitti ? `<button class="k1" data-e="sifir">${cev('Koleksiyonu sıfırla ve baştan dene')}</button>` : `<button class="k1" data-e="ac">${cev('Sandığı aç')}</button>`}`
+      : son ? `<button class="k1" data-e="tak">${cev('Hemen tak')}</button><button class="k2" data-e="${bitti ? 'bekle' : 'ac'}">${cev(bitti ? 'Koleksiyon tamam' : 'Bir sandık daha')}</button>` : '';
     for (const b of el.querySelectorAll('[data-e]')) b.onclick = (ev) => { ev.stopPropagation(); is(b.dataset.e); };
   }
   function is(k) {
@@ -197,7 +198,7 @@ export function createKutu({ profile, world, sfx, tak }) {
   function show() {
     if (!world.assets.takim || el) return;
     el = document.createElement('div'); el.id = 'kutu';
-    el.innerHTML = '<div class="kUst"><button data-e="kapat" aria-label="Kapat">✕</button><span class="kSay"></span></div><div class="kBas"></div><div class="kKart"></div>';
+    el.innerHTML = `<div class="kUst"><button data-e="kapat" aria-label="${cev('Kapat')}">✕</button><span class="kSay"></span></div><div class="kBas"></div><div class="kKart"></div>`;
     el.onclick = () => { if (durum === 'ac') S.gec(); };
     document.body.append(el); document.body.classList.add('kutuda'); durum = 'bekle'; cikan = null; S = new Sahne(world); ciz();
     world.sahne = kare; world.assets.takim.yakinYukle();

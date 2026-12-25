@@ -2,6 +2,7 @@
 // Bir telefon "Oda kur" der ve oda kodunu alır, diğerleri kodla katılır.
 // Odayı kuran telefon aynı zamanda oyunun "sunucusu"dur.
 import { Room } from './room.js';
+import { cev } from './dil.js';
 
 const PREFIX = 'buzkayagi-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
@@ -124,7 +125,7 @@ export class Net {
       const peer = new window.Peer(undefined, peerOptions());
       let done = false;
       const fail = (msg) => { if (!done) { done = true; peer.destroy(); reject(new Error(msg)); } };
-      const timer = setTimeout(() => fail('Odaya bağlanılamadı (zaman aşımı).'), 15000);
+      const timer = setTimeout(() => fail(cev('Odaya bağlanılamadı (zaman aşımı).')), 15000);
       peer.on('open', (id) => {
         const conn = peer.connect(PREFIX + code, { serialization: 'json', reliable: true });
         const lost = () => { if (this.conn === conn) { this.conn = null; clearInterval(this.hb); this.fire('disconnect', {}); } };
@@ -148,8 +149,8 @@ export class Net {
         conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') lost(); });
       });
       peer.on('error', (err) => {
-        if (err.type === 'peer-unavailable') fail('Bu kodla bir oda bulunamadı.');
-        else if (!done) fail('Bağlantı hatası: ' + err.type);
+        if (err.type === 'peer-unavailable') fail(cev('Bu kodla bir oda bulunamadı.'));
+        else if (!done) fail(cev('Bağlantı hatası: {0}', err.type));
         else if (err.type === 'network' || err.type === 'disconnected') { /* eşleştirme servisi koptu, oyun bağlantısı sürebilir */ }
       });
     });

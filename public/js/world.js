@@ -17,6 +17,7 @@ import { bitir, parcali, nefes } from './adim.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tabela } from './dil.js';
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -1700,12 +1701,12 @@ export class World {
       }
       void arch;
     };
-    const resortName = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
+    const resortName = tabela(track.map.resort || track.map.name);
     this.gate = null;
     const gateUp = [];
     if (yeni('kapi')) { const hi = this.quality === 'high'; const son = buildFinish(g, track, hAt, this.assets, gateUp, hi); yield; const bas = yield* buildStart(g, track, hAt, this.assets, gateUp, hi); this.gate = { ...son, ...bas }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
-    else { makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true); }
+    else { makeGate(track.startD, `❄ ${resortName} · ${tabela('BAŞLANGIÇ')} ❄`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `🏁 ${resortName} · ${tabela('BİTİŞ')} 🏁`, '#e63946', '#f4a100', true); }
 
     yield;
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
