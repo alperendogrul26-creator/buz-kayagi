@@ -1110,6 +1110,9 @@ export class World {
     return true;
   }
 
+  // ekran kartı verilen işi bitirene kadar bekler (piksel okumak kuyruğu boşaltır); yalnız perde kapalıyken kullanılır
+  gpuBekle() { const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+
   // yarışın ortasında ilk kez ortaya çıkan efektler: birer örneği hazırlıkta çizilir. Efekt bitince malzemesi silindiği
   // için programı da silinirdi; buradaki örnekler programları elde tutar.
   warmExtras() {

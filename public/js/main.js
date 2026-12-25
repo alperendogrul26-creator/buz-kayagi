@@ -8,7 +8,7 @@ import { Sfx } from './audio.js';
 import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
-import { BOT_NAMES } from './room.js';
+import { BOT_NAMES, START_IN } from './room.js';
 import { createShop } from './shop.js';
 import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
@@ -33,7 +33,7 @@ const fizik = world.assets._say(loadPhysics()); // gerçek fizik motoru arka pla
 const sfx = new Sfx();
 const shop = (acik('kayakci') ? createGardirop : createShop)({
   profile, world, sfx, getColor: () => settings.color,
-  onChange: () => { updateWallet(); if (joined && socket.id) socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) }); },
+  onChange: () => { updateWallet(); if (joined && socket.id) join(); },
   toast: (m) => { const el = $('connInfo'); flashMsg(m); },
 });
 function updateWallet() { for (const id of ['menuGold', 'shopGold', 'soloGold']) { const el = $(id); if (el) el.textContent = profile.gold; } }
@@ -62,6 +62,7 @@ socket.on('room', (r) => { room = r; renderLobby(); onHazirla(); });
 
 function leaveToMenu(msg) {
   socket.close();
+  hazirlik = null;
   yukleKapat();
   if (race) { freePhys(); race = null; world.updateAim(false); world.clearSkiers(); for (const b of [...world.bullets.keys()]) world.removeBullet(b); sfx.setWind(0); }
   $('connInfo').textContent = msg || '';
@@ -86,7 +87,7 @@ renderColors();
 
 function join() {
   joined = true;
-  socket.emit('join', { name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) });
+  socket.emit('join', { v: 2, name: settings.name || 'Kayakçı', color: settings.color, look: lookOf(profile) });
 }
 
 // Yönlendirme: 'tilt' telefonu eğerek, 'btn' ekrandaki sol/sağ tuşlarla. İlk oyunda bir kez sorulur.
@@ -561,9 +562,35 @@ let track = null;
 let bulletSeq = 0;
 let lastSend = 0;
 
+// Yarış iki adımda başlar: 'hazirlan' gelince her telefon pistini kurar ve ilk kareleri perde arkasında çizer, sonra
+// 'hazir' der. Kurucu herkesi bekleyip 'race' ile ortak başlama anını gönderir; yavaş telefon geride kalmaz.
+let hazirlik = null; // pisti arka planda kurulan yarış: { r, startAt }
+socket.on('hazirlan', async (r) => {
+  if (!joined) return;
+  const h = hazirlik = { r, startAt: null };
+  bekleme.no++; // sürmekte olan başka bir pist beklemesi varsa bırakılır
+  yukleAc(); $('yukle').classList.add('yaris');
+  let t = null;
+  for (let i = 0; i < 2 && !t && hazirlik === h; i++) t = await pistHazirla(r.mapId, r.speed, r.obst);
+  if (hazirlik !== h) return;
+  hazirlik = null;
+  startRace(r);
+  if (h.startAt != null) race.startAt = h.startAt; // hazırlık çok uzun sürdü, sayım başlamış
+  else { race.bekliyor = true; race.bekleT = performance.now(); }
+});
+socket.on('hazirDurum', (d) => {
+  if (!race || !race.bekliyor || !race.hazirDedi || d.raceId !== race.id || !d.bekle.length) return;
+  const n = d.bekle.length;
+  $('yukleYazi').textContent = `${d.bekle.slice(0, 2).join(', ')}${n > 2 ? ` ve ${n - 2} kişi` : ''} bekleniyor`;
+});
 socket.on('race', (r) => {
   if (!joined) return;
-  startRace(r);
+  // pistin kurulması ya da mesajın gecikmesi başlama anını kaydırmasın
+  const startAt = Math.min(performance.now() + r.startIn, socket.yerelAn(r.at) ?? Infinity);
+  if (hazirlik && hazirlik.r.raceId === r.raceId) { hazirlik.startAt = startAt; return; }
+  if (!(race && race.bekliyor && race.id === r.raceId)) startRace(r);
+  race.bekliyor = false;
+  race.startAt = startAt;
 });
 
 // ---------------- Pist hazırlığı ----------------
@@ -614,6 +641,7 @@ const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.
 const bekleme = { on: false, no: 0, t: 0 };
 function yukleAc() {
   bekleme.on = true; pist.acele = true;
+  $('yukleYazi').textContent = 'Pist hazırlanıyor';
   $('yukle').classList.remove('yaris'); $('yukle').classList.add('on');
   clearInterval(bekleme.t);
   let v = 0;
@@ -660,7 +688,8 @@ function startRace(r) {
   race = {
     id: r.raceId,
     laps: r.laps,
-    startAt: performance.now() + r.startIn,
+    startAt: performance.now() + START_IN, // asıl an 'race' ile gelir
+    bekliyor: false, bekleT: 0, hazirDedi: false,
     entries: new Map(),
     bullets: new Map(),
     finishList: [],
@@ -746,11 +775,14 @@ socket.on('fx', (f) => {
 socket.on('finishList', (l) => { if (race) race.finishList = l; });
 socket.on('finishCountdown', (d) => { if (race) race.finishDeadline = performance.now() + d.ms; });
 socket.on('leftRace', (d) => {
+  if (hazirlik) hazirlik.r.roster = hazirlik.r.roster.filter((x) => !d.ids.includes(x.id));
   if (!race) return;
   for (const id of d.ids) { race.entries.delete(id); world.removeSkier(id); if (race.pw) race.pw.remove(id); }
 });
 socket.on('results', (r) => {
+  if (hazirlik && r.raceId === hazirlik.r.raceId) { hazirlik = null; yukleKapat(); show('lobby'); return; } // pist kurulurken yarış bitti
   if (!race || r.raceId !== race.id) return;
+  if (race.frame < 3) { $('veil').classList.remove('on'); yukleKapat(); }
   const ol = $('resultList');
   ol.innerHTML = '';
   r.results.forEach((x, i) => {
@@ -1362,6 +1394,10 @@ function frame(now) {
     world.render(dt, { x: s.x, z: s.z, heading: Math.atan2(s.tx, s.tz), vdir: Math.atan2(s.tx, s.tz), speed: 20, boost: 0 });
     return;
   }
+  if (race.bekliyor) {
+    if (race.hazirDedi) return; // bu telefon hazır, öbürleri bekleniyor
+    race.startAt = now + START_IN;
+  }
   race.acc += dt;
   let steps = 0;
   while (race.acc >= FIXED && steps < 5) {
@@ -1431,8 +1467,8 @@ function frame(now) {
   // çizilir ki pistin görüntüleri hazır olsun, "3" anında takılma olmasın.
   const wait = startIn - 3;
   // Perde, her şey hazır olana kadar kalkmaz (en geç 3-2-1'den az önce); o sürede sahne çizilmez.
-  const hazir = race.frame >= 3 || world.prepare() || wait < 0.4;
-  if (race.frame < 3 && hazir && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); yukleKapat(); }
+  const hazir = race.frame >= 3 || world.prepare() || wait < 0.4 || (race.bekliyor && now - race.bekleT > 15000);
+  if (race.frame < 3 && hazir && (race.frame < 2 || !race.bekliyor) && ++race.frame === 3) { race.introLen = wait > 0.7 ? wait : 0; $('veil').classList.remove('on'); yukleKapat(); }
   const intro = race.introLen && wait > 0 ? 1 - wait / race.introLen : null;
   $('hud').classList.toggle('intro', intro !== null || race.frame < 3);
   const me = race.entries.get(myId);
@@ -1447,6 +1483,11 @@ function frame(now) {
     updateHud(dt, now);
     drawMinimap(s);
   } else world.render(dt, null);
+  if (race.bekliyor && race.frame === 2 && (race.pw || !physicsReady())) {
+    world.gpuBekle();
+    race.hazirDedi = true;
+    socket.emit('hazir', { raceId: race.id });
+  }
 }
 requestAnimationFrame(frame);
 

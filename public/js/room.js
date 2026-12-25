@@ -5,7 +5,8 @@ const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5'
 export const BOT_NAMES = ['Kartopu', 'Buzkıran', 'Çığ', 'Ayaz', 'Tipi', 'Kırağı', 'Poyraz'];
 const MAX_PLAYERS = 8;
 
-const START_IN = 8200; // ms: yaklaşık 5 sn önden tanıtım çekimi, sonra 3-2-1
+export const START_IN = 8200; // ms: yaklaşık 5 sn önden tanıtım çekimi, sonra 3-2-1
+const BEKLE_EN_COK = 20000; // ms: pisti hazır olmayan telefon en fazla bu kadar beklenir
 export class Room {
   constructor(hostId, send, broadcast) {
     this.send = send;
@@ -13,6 +14,7 @@ export class Room {
     this.s = {
       phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0, speed: 'normal', obst: 'normal',
       players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
+      yaris: null, bekle: new Set(), bekleT: null, // hazırlık: yarış bilgisi, pisti henüz hazır olmayanlar
     };
   }
 
@@ -24,9 +26,24 @@ export class Room {
 
   connect(id) { this.send(id, 'hello', { id, room: this.publicRoom() }); }
 
+  // Herkesin telefonu pisti hazırlayınca (ya da süre dolunca) geri sayım bütün telefonlarda aynı anda başlar.
+  hazirBak() {
+    const s = this.s;
+    if (s.phase !== 'hazirlik') return;
+    if (s.bekle.size) { this.broadcast('hazirDurum', { raceId: s.raceId, bekle: s.roster.filter((r) => s.bekle.has(r.id)).map((r) => r.name) }); return; }
+    clearTimeout(s.bekleT);
+    s.phase = 'countdown';
+    this.broadcast('race', { ...s.yaris, roster: s.roster, startIn: START_IN, at: performance.now() + START_IN });
+    this.sendRoom();
+    const rid = s.raceId;
+    setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, START_IN);
+  }
+
   endRace() {
     const s = this.s;
     if (s.phase === 'lobby') return;
+    clearTimeout(s.bekleT);
+    s.bekle.clear();
     clearTimeout(s.finishTimer);
     s.finishTimer = null;
     const done = new Set(s.finish.map((f) => f.pid));
@@ -42,12 +59,14 @@ export class Room {
     const s = this.s;
     if (!s.players.has(id)) return;
     s.players.delete(id);
+    s.bekle.delete(id);
     if (s.phase !== 'lobby') {
       s.roster = s.roster.filter((r) => r.id !== id);
       this.broadcast('leftRace', { ids: [id] });
       if (!s.roster.length || s.roster.every((x) => s.finish.some((f) => f.pid === x.id))) this.endRace();
     }
     this.sendRoom();
+    this.hazirBak();
   }
 
   handle(id, ev, d) {
@@ -61,7 +80,7 @@ export class Room {
         if (!/^#[0-9a-f]{6}$/i.test(color)) color = COLORS[s.players.size % COLORS.length];
         let look = d && d.look && typeof d.look === 'object' ? d.look : null;
         try { if (look && JSON.stringify(look).length > 1500) look = null; } catch (e) { look = null; }
-        s.players.set(id, { id, name, color, look });
+        s.players.set(id, { id, name, color, look, v: Number(d && d.v) || 1 });
         this.sendRoom();
         break;
       }
@@ -94,13 +113,21 @@ export class Room {
         s.boxTypes = types;
         s.boxes = types.map(() => true);
         s.finish = [];
-        s.phase = 'countdown';
-        this.broadcast('race', { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst, roster, startIn: START_IN });
+        s.phase = 'hazirlik';
+        s.yaris = { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst };
+        s.bekle = new Set(humans.filter((p) => p.v >= 2).map((p) => p.id)); // eski sürümdeki telefon "hazırım" demeyi bilmez, beklenmez
+        this.broadcast('hazirlan', { ...s.yaris, roster });
         this.sendRoom();
         const rid = s.raceId;
-        setTimeout(() => { if (s.raceId === rid && s.phase === 'countdown') { s.phase = 'race'; this.sendRoom(); } }, START_IN);
+        clearTimeout(s.bekleT);
+        s.bekleT = setTimeout(() => { if (s.raceId === rid) { s.bekle.clear(); this.hazirBak(); } }, BEKLE_EN_COK);
+        this.hazirBak();
         break;
       }
+      case 'hazir':
+        if (!d || d.raceId !== s.raceId || !s.bekle.delete(id)) return;
+        this.hazirBak();
+        break;
       case 'state': {
         if (!Array.isArray(d) || s.phase === 'lobby') return;
         const ok = d.filter((x) => x && (x.id === id || (isHost && String(x.id).startsWith('bot'))));
