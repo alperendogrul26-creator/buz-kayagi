@@ -369,3 +369,67 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
   .kBas, .k-ac .kBas { top: calc(max(12px, env(safe-area-inset-top)) + 52px); left: 20px; right: 20px; }
   .kKart { left: 16px; right: 16px; top: auto; bottom: max(18px, env(safe-area-inset-bottom)); width: auto; transform: none; }
 }
+
+/* Giriş jeneriği. Yalnız transform ve opacity oynar: oyun kodu açılırken işlemci doluyken de takılmaz.
+   --u: sahnenin ölçü birimi, --son: şeritlerin sahneyi kapatmaya başladığı an */
+#jenerik { --u: min(1vw, 2.1vh); --son: 2.35s; position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
+.jSahne { position: absolute; inset: 0; overflow: hidden; background: #0b2447; pointer-events: auto; cursor: pointer; }
+.jSahne > * { position: absolute; }
+.jSahne img { display: block; pointer-events: none; }
+.jZemin { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 47% 60%; opacity: 0; transform-origin: 47% 62%; }
+.jK { left: 50%; top: 50%; width: calc(var(--w) * var(--u)); margin: calc(var(--y) * var(--u)) 0 0 calc(var(--x) * var(--u)); opacity: 0; }
+.jK img { width: 100%; }
+.jYesil { --w: 17; --x: -31; --y: -21; --gx: 22; --gy: 16; --d: .1s; }
+.jMavi { --w: 20; --x: 17; --y: -22; --gx: -22; --gy: 14; --d: .22s; }
+.jKirmizi { --w: 34; --x: -51; --y: -3; --gx: 30; --gy: -4; --d: .3s; }
+.jSari { --w: 32; --x: 20; --y: -6; --gx: -32; --gy: -4; --d: .42s; }
+.jYazi { left: 50%; top: 50%; width: calc(58 * var(--u)); height: calc(21.8 * var(--u)); margin: calc(-11.5 * var(--u)) 0 0 calc(-28 * var(--u)); }
+.jYazi svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; fill: #fff; filter: drop-shadow(calc(.35 * var(--u)) calc(.45 * var(--u)) 0 #071a3a); }
+.jYazi .jUst { clip-path: polygon(-5% -10%, 110% -10%, 110% 59%, -5% 85%); }
+.jYazi .jAlt { clip-path: polygon(-5% 87%, 110% 61%, 110% 115%, -5% 115%); }
+.jYazi .jB { transform-origin: 51% 50%; }
+.jB:nth-of-type(3) { --d: .62s; } .jB:nth-of-type(4) { --d: .74s; } .jB:nth-of-type(5) { --d: .68s; } .jB:nth-of-type(6) { --d: .8s; }
+.jKar { left: -20%; top: -20%; width: 140%; height: 140%; opacity: 0; background:
+  radial-gradient(circle at 20% 30%, #fff 0 2px, transparent 3px) 0 0/190px 170px, radial-gradient(circle at 70% 60%, rgba(255,255,255,.9) 0 1.5px, transparent 2.5px) 0 0/130px 150px, radial-gradient(circle at 45% 85%, rgba(255,255,255,.8) 0 3px, transparent 5px) 0 0/310px 270px; }
+.jGec { left: 0; right: 0; text-align: center; bottom: max(12px, env(safe-area-inset-bottom)); font-size: 13px; font-weight: 600; color: #0b2447; opacity: 0; }
+.jL { position: absolute; left: -45%; top: calc(var(--n) * 25% - 1px); width: 190%; height: calc(25% + 2px); background: var(--c); opacity: 0; }
+.jL:nth-of-type(1) { --n: 0; --c: #e4002b; --d: 0s; } .jL:nth-of-type(2) { --n: 1; --c: #00a651; --d: .07s; } .jL:nth-of-type(3) { --n: 2; --c: #1f6bff; --d: .03s; } .jL:nth-of-type(4) { --n: 3; --c: #ffc400; --d: .1s; }
+
+.go .jZemin { animation: jZemin 3.4s linear both; }
+.go .jK { animation: jGel .62s var(--d) cubic-bezier(.16, .8, .3, 1) both, jGit .5s calc(var(--son) - .2s + var(--d) * .4) cubic-bezier(.6, 0, .9, .5) forwards; }
+.go .jK img { animation: jSuz 2.6s var(--d) linear both; }
+.go .jUst { animation: jSol .42s .5s cubic-bezier(.12, .85, .25, 1) both; }
+.go .jAlt { animation: jSag .42s .56s cubic-bezier(.12, .85, .25, 1) both; }
+.go .jB { animation: jBar .5s var(--d) cubic-bezier(.2, .9, .25, 1.12) both; }
+.go .jKar { animation: jKar 3.4s linear both; }
+.go .jKar2 { animation: jPatla .7s .5s cubic-bezier(.1, .7, .4, 1) both; }
+.go .jGec { animation: jBelir .3s 1.1s both; }
+.go .jSahne { animation: jKapan .01s calc(var(--son) + .45s) forwards; }
+.go .jL { animation: jSerit .8s calc(var(--son) + var(--d)) cubic-bezier(.6, .1, .4, .9) both; }
+.gec .jL { animation: jSerit2 .8s var(--d) cubic-bezier(.6, .1, .4, .9) both; }
+.gec .jSahne { animation: jKapan2 .01s .45s forwards; }
+.sade .jSahne *, .sade .jL { animation: none; opacity: 1; } .sade .jL, .sade .jSahne .jKar { opacity: 0; }
+
+@keyframes jZemin { 0% { opacity: 0; transform: scale(1.02); } 7% { opacity: 1; } 100% { opacity: 1; transform: scale(1.2); } }
+@keyframes jGel { 0% { opacity: 0; transform: translate(calc(var(--gx) * var(--u)), calc(var(--gy) * var(--u))) scale(.06); } 18% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes jSuz { from { transform: none; } to { transform: scale(1.1) translateY(-2%); } }
+@keyframes jGit { to { opacity: 1; transform: translate(calc(var(--gx) * -1.6 * var(--u)), calc(18 * var(--u))) scale(2.3); } }
+@keyframes jSol { 0% { opacity: 0; transform: translate(-60%, 36%); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes jSag { 0% { opacity: 0; transform: translate(60%, -36%); } 25% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes jBar { 0% { opacity: 1; transform: scaleX(0); } 100% { opacity: 1; transform: none; } }
+@keyframes jKar { 0% { opacity: 0; transform: translate(6%, -8%) scale(1); } 12% { opacity: .75; } 100% { opacity: .75; transform: translate(-8%, 9%) scale(1.25); } }
+@keyframes jPatla { 0% { opacity: 0; transform: scale(.35); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes jBelir { to { opacity: .8; } }
+@keyframes jKapan { to { visibility: hidden; } }
+@keyframes jKapan2 { to { visibility: hidden; } }
+@keyframes jSerit { 0% { opacity: 1; transform: translateX(-105%) skewX(-14deg); } 100% { opacity: 1; transform: translateX(105%) skewX(-14deg); } }
+@keyframes jSerit2 { 0% { opacity: 1; transform: translateX(-105%) skewX(-14deg); } 100% { opacity: 1; transform: translateX(105%) skewX(-14deg); } }
+
+@media (orientation: portrait) {
+  #jenerik { --u: min(1.5vw, 1vh); }
+  .jZemin { object-position: 46% 60%; }
+  .jYesil { --w: 24; --x: -31; --y: -45; }
+  .jMavi { --w: 31; --x: 0; --y: -44; }
+  .jKirmizi { --w: 46; --x: -36; --y: 14; }
+  .jSari { --w: 42; --x: -5; --y: 18; }
+}

@@ -26,6 +26,8 @@ export function watchUpdates(isIdle) {
       if (sessionStorage.getItem(TRIED) === live) return; // bu sürüm için bir kez yenilendi, döngüye girme
       sessionStorage.setItem(TRIED, live);
     } catch (e) { return; }
+    // jenerik oynayıp bittiyse yenilenen sayfada baştan oynamasın
+    try { if (!document.getElementById('jenerik')) sessionStorage.setItem('buzkayagi_jenerik', '1'); } catch (e) { /* kayıt kapalı */ }
     location.replace(`${location.pathname}?v=${live}${location.hash}`);
   };
   check();
