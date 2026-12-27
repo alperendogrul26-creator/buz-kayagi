@@ -60,6 +60,11 @@ export const FX = {
   wallBounce: 0.25,
   vTerm: 50,        // düz, sabit eğimli inişte çömelmiş son hız (gerçekte arazi ve virajlar düşürür)
   absorb: 1.3,      // bacakların emebildiği tümsek yüksekliği (m)
+  slipBelow: 5,     // engele dayanınca bu hızın altında yanından kaymaya başlar (m/s)
+  slipV: 4.5,       // engelin yanından kayma hızı (m/s)
+  stuckT: 1.5,      // bu süre boyunca (sn) yerinde kalan oyuncu kurtarılır
+  stuckD: 1.5,      // "yerinde kalmak": bu kadar metreden az ilerlemek
+  freeT: 1.2,       // kurtarılırken engellerin içinden geçme süresi (sn)
 };
 
 const G_TERRAIN = 1, G_WALL = 2, G_OBST = 4, G_SKIER = 8, G_GHOST = 16;
@@ -196,6 +201,56 @@ export class PhysWorld {
     b.body.setNextKinematicTranslation({ x, y: this.track.heightAt(x, z) + FX.R, z });
   }
 
+  // Oyuncunun değdiği engel (yanından; üstündeyse ya da üstünden aşıyorsa sayılmaz)
+  _touching(t, pad) {
+    const base = this.track.groundAt || this.track.heightAt;
+    for (const o of this.track.obstaclesNear(t.x, t.z)) {
+      if (Math.hypot(t.x - o.x, t.z - o.z) > o.r + FX.R + pad) continue;
+      if (t.y - FX.R - base(o.x, o.z) > (o.h ?? 5) - 0.15) continue;
+      return o;
+    }
+    return null;
+  }
+
+  // Yavaşken engele dayanan oyuncunun kayacağı yan yön (engele teğet) ya da null.
+  // Yön direksiyondan, direksiyon düzse engelin hangi yanına yakınsa oradan gelir; çit dibinde
+  // pistin içine doğrudur. Temas sürdükçe yön değişmez (sağ-sol titremesin).
+  _slipSide(p, t, sp, fx, fz) {
+    const o = sp < FX.slipBelow ? this._touching(t, 0.15) : null;
+    const nx = o ? t.x - o.x : 0, nz = o ? t.z - o.z : 0, d = Math.hypot(nx, nz) || 1;
+    if (!o || (fx * nx + fz * nz) / d > -0.1) { p.slipDir = 0; return null; } // değmiyor ya da engelden uzağa bakıyor
+    const tx = nz / d, tz = -nx / d; // engelin çevresinde sola/sağa teğet
+    if (!p.slipDir) {
+      const right = -(tx * fz - tz * fx); // +: bu teğet oyuncunun sağına gider
+      const s = this.track.samples[p.hint || 0];
+      const inward = -(tx * s.nx + tz * s.nz) * Math.sign(p.lat || 0); // +: pistin ortasına gider
+      if (this.track.half - Math.abs(p.lat || 0) < 2 * FX.R + 2) p.slipDir = Math.sign(inward) || 1;
+      else if (Math.abs(p.steer) > 0.15) p.slipDir = Math.sign(right * p.steer) || 1;
+      else p.slipDir = Math.sign(fx * tx + fz * tz) || 1;
+    }
+    return { x: tx * p.slipDir, z: tz * p.slipDir };
+  }
+
+  // Güvenlik ağı: yarışta uzun süre yerinden kıpırdayamayan oyuncu kısa süre engellerden geçer
+  // ve yüzü pist yönüne döner. Bilerek fren yapan ya da düşmüş/vurulmuş oyuncu sayılmaz.
+  _unstick(p, inp, dt, ev, t) {
+    const waits = inp.brake || p.finished || p.crashT > 0 || p.spinT > 0;
+    if (waits || !p.stuckAt || Math.hypot(t.x - p.stuckAt.x, t.z - p.stuckAt.z) > FX.stuckD) {
+      p.stuckAt = { x: t.x, z: t.z }; p.stuckT = 0;
+    } else if ((p.stuckT += dt) > FX.stuckT) {
+      p.stuckT = 0;
+      p.freeT = FX.freeT;
+      p.ghostT = Math.max(p.ghostT, FX.freeT);
+      if (p.drifting) endDrift(p, false, ev);
+      ev.push({ t: 'unstuck', x: t.x, z: t.z });
+    }
+    if (p.freeT > 0) {
+      p.freeT -= dt;
+      const s = this.track.samples[Math.min(this.track.N - 1, (p.hint || 0) + 6)];
+      p.heading = angWrap(p.heading + angWrap(Math.atan2(s.x - t.x, s.z - t.z) - p.heading) * Math.min(1, dt * 6));
+    }
+  }
+
   // locals: [{p, inp, others, ev}] — hepsini kuvvetle sür, dünyayı bir kez adımla
   step(locals, dt, raceActive) {
     for (const L of locals) this._pre(L, dt, raceActive);
@@ -232,12 +287,15 @@ export class PhysWorld {
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       return;
     }
+    const t = body.translation();
+    this._unstick(p, inp, dt, ev, t);
+    // hayaletlik bir engelin içindeyken bitmez: içinden çıkınca biter, yoksa orada sıkışırdı
+    if (b.ghost && p.ghostT <= 0 && this._touching(t, -0.1)) p.ghostT = dt;
     this._setGhost(b, p.ghostT > 0);
 
     const crashed = p.crashT > 0;
     const spinning = p.spinT > 0 || crashed;
     const boosting = p.boostT > 0 || p.itemBoostT > 0 || p.turboT > 0;
-    const t = body.translation();
     const v = body.linvel();
     L.pre = { x: t.x, z: t.z, vx: v.x, vz: v.z };
     const [nX, nY, nZ] = this._normal(t.x, t.z);
@@ -418,14 +476,20 @@ export class PhysWorld {
       const dec = (mu + (p.drifting ? FX.skidDrift : FX.skid) * slip) * FX.G * nY;
       const k = sp > 1e-3 ? Math.min(sp, dec * dt) / sp : 0;
       tx -= tx * k; ty -= ty * k; tz -= tz * k;
-
-      // itiş: yavaşken patenle/batonla, hızlıyken çömelip pompalayarak (arcade tempo)
-      if (!spinning && !inp.brake) {
-        const sk = p.skill || 1;
-        const a = (FX.drive * Math.max(0, 1 - sp / (this.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
-        ax += px * a; ay += py * a; az += pz * a;
-      }
     }
+    // itiş: yavaşken patenle/batonla, hızlıyken çömelip pompalayarak (arcade tempo).
+    // Hız tam sıfırken de çalışır: yoksa taşın düz üstünde duran oyuncu bir daha kalkamaz.
+    if (grounded && !spinning && !inp.brake) {
+      const sk = p.skill || 1;
+      const a = (FX.drive * Math.max(0, 1 - sp / (this.driveV * sk)) + (sp < FX.pushV ? FX.push * (1 - sp / FX.pushV) : 0)) * dt;
+      ax += px * a; ay += py * a; az += pz * a;
+      const side = p.ghostT > 0 ? null : this._slipSide(p, t, sp, fx, fz);
+      if (side) {
+        // engel boyunca hızı en az slipV'ye tamamla
+        const add = Math.max(0, FX.slipV - (tx * side.x + tz * side.z));
+        ax += side.x * add; az += side.z * add;
+      }
+    } else p.slipDir = 0;
 
     // hava direnci: çömelince az, direksiyon çevirirken dik duruş daha çok
     const skill = p.skill || 1;
