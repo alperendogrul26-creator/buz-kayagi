@@ -510,13 +510,14 @@ vLat = plat;
           float spec = pow(max(dot(RX, VX), 0.0), 2.0);
           // telefon için ucuz: tek ölçek, yalnız yakında ve yalnız kristal düşen hücrede hesaplanır
           float gl = 0.0; vec3 tint = vec3(1.0);
-          if (distX < 30.0) {
-            vec3 cellX = floor(vWPosX * 22.0);
-            float hX = fract(sin(dot(cellX, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-            if (hX > 0.968) {
+          if (distX < 18.0) {
+            vec2 gX = vWPosX.xz * 24.0, cellX = floor(gX);
+            float hX = fract(sin(dot(cellX, vec2(12.9898, 78.233))) * 43758.5453);
+            if (hX > 0.972) {
               float ph = fract(hX * 31.7);
               float tw = smoothstep(0.7, 1.0, sin(dot(VX, vec3(31.0, 17.0, 23.0)) + ph * 6.2832) * 0.5 + 0.5);
-              gl = tw * smoothstep(30.0, 4.0, distX);
+              // hücrenin içinde küçük, yuvarlak ve kenarı yumuşak tek tane (kare görünmez)
+              gl = tw * smoothstep(18.0, 5.0, distX) * smoothstep(0.34, 0.06, length(gX - cellX - 0.5));
               tint = mix(vec3(1.0), vec3(0.75 + ph * 0.5, 0.9, 1.25 - ph * 0.4), 0.6);
             }
           }

@@ -105,7 +105,7 @@ export function paintMaterial(A) {
   return mat;
 }
 
-const BLUE = new THREE.Color(0x1f63ff), ORANGE = new THREE.Color(0xff5a10);
+const BLUE = new THREE.Color(0x2f7cf0), ORANGE = new THREE.Color(0xff5a10);
 
 // pist kenar çizgileri + yön okları
 export function buildPaint(track, hAt, mat) {
@@ -124,14 +124,14 @@ export function buildPaint(track, hAt, mat) {
   // oklar: iki kollu, yüzeye oturur; 40'lık öbekler (görüş dışı öbek çizilmez)
   const spots = [];
   const onRamp = (s) => track.rampAt && [-3, 0, 3].some((l) => [-1, 1.5, 4].some((f) => track.rampAt(s.x + s.nx * l + s.tx * f, s.z + s.nz * l + s.tz * f) > 0.02)); // rampanın kendi okları var
-  for (let d = track.startD + 14; d < track.finishD - 6; d += 9) { const s = samples[Math.min(N - 1, Math.round(d / 2))]; if (!onRamp(s)) spots.push(s); }
+  for (let d = track.startD + 14; d < track.finishD - 6; d += 18) { const s = samples[Math.min(N - 1, Math.round(d / 2))]; if (!onRamp(s)) spots.push(s); }
   for (let o = 0; o < spots.length; o += 40) {
     const pt = new Paint(hAt);
     for (const s of spots.slice(o, o + 40)) for (const sd of [-1, 1]) {
       const rows = [];
       for (let k = 0; k <= 4; k++) { // uçtan kola
-        const a = k / 4, lat = sd * (a * 2.9 - 0.02), mid = 2.6 * (1 - a) + 0.1;
-        rows.push([-0.92, -0.42, 0.42, 0.92].map((w, j) => { const f = mid + w * (1 - a * 0.25), x = s.x + s.nx * lat + s.tx * f, z = s.z + s.nz * lat + s.tz * f; return [x, hAt(x, z) + 0.17, z, j === 0 || j === 3 ? 0 : k === 4 ? 0.1 : 1]; }));
+        const a = k / 4, lat = sd * (a * 1.7 - 0.02), mid = 2.5 * (1 - a) + 0.1; // dar ve ileri uzun: yatık bakışta geniş şerit değil, ok gibi görünür
+        rows.push([-0.62, -0.34, 0.34, 0.62].map((w, j) => { const f = mid + w * (1 - a * 0.25), x = s.x + s.nx * lat + s.tx * f, z = s.z + s.nz * lat + s.tz * f; return [x, hAt(x, z) + 0.17, z, j === 0 || j === 3 ? 0 : k === 4 ? 0.1 : 0.55]; }));
       }
       pt.band(rows, BLUE);
     }
