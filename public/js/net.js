@@ -2,6 +2,7 @@
 // Bir telefon "Oda kur" der ve oda kodunu alır, diğerleri kodla katılır.
 // Odayı kuran telefon aynı zamanda oyunun "sunucusu"dur.
 import { Room } from './room.js';
+import { cev } from './dil.js';
 
 const PREFIX = 'buzkayagi-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
@@ -31,13 +32,28 @@ export class Net {
     this.room = null;
     this.isHost = false;
     this.code = null;
+    this.saat = [];         // client: kurucunun saatiyle fark ölçümleri { rtt, fark }
     this.volatile = { emit: (e, d) => this.emit(e, d) };
   }
 
   on(ev, fn) { if (!this.handlers.has(ev)) this.handlers.set(ev, []); this.handlers.get(ev).push(fn); }
   fire(ev, d) { for (const fn of this.handlers.get(ev) || []) { try { fn(d); } catch (e) { console.error(e); } } }
 
+  // Kurucunun saatindeki bir anı bu telefonun saatine çevirir; en az gecikmeli ölçüm en doğrusudur. Ölçüm yoksa null.
+  yerelAn(at) {
+    if (this.isHost) return at;
+    if (!Number.isFinite(at) || !this.saat.length) return null;
+    return at - this.saat.reduce((a, b) => (b.rtt < a.rtt ? b : a)).fark;
+  }
+  saatOlc(d) {
+    const now = performance.now(), rtt = now - (d && d.t);
+    if (!(rtt >= 0) || !Number.isFinite(d.h)) return;
+    this.saat.push({ rtt, fark: d.h - (d.t + rtt / 2) });
+    if (this.saat.length > 20) this.saat.shift();
+  }
+
   close() {
+    this.saat = [];
     clearInterval(this.hb);
     try { this.peer && this.peer.destroy(); } catch (e) { /* yok */ }
     this.peer = null; this.conn = null; this.conns.clear(); this.room = null; this.isHost = false; this.id = null;
@@ -75,7 +91,7 @@ export class Net {
       this.conns.set(conn.peer, conn);
       this.room.connect(conn.peer);
     });
-    conn.on('data', (m) => { if (m && typeof m.e === 'string') this.room.handle(conn.peer, m.e, m.d); });
+    conn.on('data', (m) => { if (m && m.e === 'saat') { conn.send({ e: 'saat', d: { t: m.d, h: performance.now() } }); return; } if (m && typeof m.e === 'string') this.room.handle(conn.peer, m.e, m.d); });
     const gone = () => { if (this.conns.get(conn.peer) === conn) { this.conns.delete(conn.peer); this.room.disconnect(conn.peer); } };
     conn.on('close', gone);
     conn.on('error', gone);
@@ -109,7 +125,7 @@ export class Net {
       const peer = new window.Peer(undefined, peerOptions());
       let done = false;
       const fail = (msg) => { if (!done) { done = true; peer.destroy(); reject(new Error(msg)); } };
-      const timer = setTimeout(() => fail('Odaya bağlanılamadı (zaman aşımı).'), 15000);
+      const timer = setTimeout(() => fail(cev('Odaya bağlanılamadı (zaman aşımı).')), 15000);
       peer.on('open', (id) => {
         const conn = peer.connect(PREFIX + code, { serialization: 'json', reliable: true });
         const lost = () => { if (this.conn === conn) { this.conn = null; clearInterval(this.hb); this.fire('disconnect', {}); } };
@@ -117,16 +133,24 @@ export class Net {
           done = true; clearTimeout(timer);
           this.peer = peer; this.id = id; this.conn = conn; this.code = code;
           this.lastRecv = performance.now();
-          this.hb = setInterval(() => { if (performance.now() - this.lastRecv > 7000) lost(); }, 1000);
+          let tik = performance.now();
+          const saatSor = () => { if (conn.open) conn.send({ e: 'saat', d: performance.now() }); };
+          this.hb = setInterval(() => {
+            const now = performance.now();
+            if (now - tik > 3000) this.lastRecv = now; // telefon bir süre donmuş: gelen mesajlar sırada bekliyor, kopma sayma
+            tik = now;
+            if (now - this.lastRecv > 7000) lost(); else saatSor();
+          }, 1000);
+          saatSor();
           resolve(code);
         });
-        conn.on('data', (m) => { this.lastRecv = performance.now(); if (m && typeof m.e === 'string' && m.e !== 'hb') this.fire(m.e, m.d); });
+        conn.on('data', (m) => { this.lastRecv = performance.now(); if (m && m.e === 'saat') { this.saatOlc(m.d); return; } if (m && typeof m.e === 'string' && m.e !== 'hb') this.fire(m.e, m.d); });
         conn.on('close', lost);
         conn.on('iceStateChanged', (st) => { if (st === 'failed' || st === 'closed') lost(); });
       });
       peer.on('error', (err) => {
-        if (err.type === 'peer-unavailable') fail('Bu kodla bir oda bulunamadı.');
-        else if (!done) fail('Bağlantı hatası: ' + err.type);
+        if (err.type === 'peer-unavailable') fail(cev('Bu kodla bir oda bulunamadı.'));
+        else if (!done) fail(cev('Bağlantı hatası: {0}', err.type));
         else if (err.type === 'network' || err.type === 'disconnected') { /* eşleştirme servisi koptu, oyun bağlantısı sürebilir */ }
       });
     });

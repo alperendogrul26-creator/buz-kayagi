@@ -37,6 +37,10 @@ Oyun tamamen statik: `public/` klasörünü HTTPS veren herhangi bir yere koymak
 
 Bilgisayarda test için: ← → direksiyon, Boşluk = drift/fren tuşu (yönle birlikte bas = drift, düz giderken basılı tut = fren), Shift/↑ = boost, E = eşya.
 
+## Dil
+
+Ayarlar'ın üstündeki **Türkçe / English** seçimiyle bütün yazılar ve pistteki tabelalar değişir. Kodda yazılar Türkçe durur (`cev('…')`, tabelalarda `tabela('…')`), İngilizce karşılıkları `public/js/ingilizce.js` içindedir; yeni yazı eklenince karşılığı oraya eklenir.
+
 ## Haritalar
 
 Haritaların rotaları gerçek pistlerin şeklinden birebir alındı (OpenStreetMap verisi; 2,2 km'den kısa pistler bu uzunluğa büyütüldü). Her birinde ratrakla düzlenmiş pist, telesiyej, dağ evleri ve kafe, kar makineleri, bitişte tribün ve seyirciler var.

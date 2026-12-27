@@ -1,6 +1,7 @@
 // Manzara, ışık ve hava (Orta/Yüksek): kabartmalı sıradağlar, karlı orta plan dağları, vadi sisi, alçak bulutlar,
 // sırtlardan savrulan kar, büyük ölçekli güneş/gölge, güneş huzmesi ve kar yağışı.
 // Hareketlerin hepsi gölgelendiricide; Düşük seviye world.js'teki sade hâli kullanır.
+import { bitir } from './adim.js';
 import * as THREE from 'three';
 import { firWind } from './fir.js';
 import { vnoise } from './tracks.js';
@@ -20,13 +21,15 @@ for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms && s.uniforms.fog
 // ---------------- ortak gürültü dokusu (yinelenir) ----------------
 // R: yumuşak bulut, G: ince ayrıntı, B: rüzgâr yönünde uzamış çizgi
 let _noise = null;
-export function noiseTex() {
+export const noiseTex = () => _noise || bitir(noiseSteps());
+export function* noiseSteps() {
   if (_noise) return _noise;
   const S = 256, d = new Uint8Array(S * S * 4), per = (x, y, f, sx = 1, sy = 1, o = 0) => { // köşeleri birleşen gürültü
     const fx = f * sx, fy = f * sy, u = x / S * fx, v = y / S * fy, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = (p, r) => vnoise(((p % fx) + fx) % fx + o * 97 + 0.0, ((r % fy) + fy) % fy + o * 31);
     const su = a * a * (3 - 2 * a), sv = b * b * (3 - 2 * b); return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
   };
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if (!x && y % 16 === 0) yield;
     let r = 0, g = 0, b = 0, a = 0.5; for (let o = 0; o < 5; o++) { r += per(x, y, 4 << o, 1, 1, o) * a; g += per(x, y, 16 << Math.min(o, 3), 1, 1, o + 9) * a; b += per(x, y, 4 << o, 1, 4, o + 17) * a; a *= 0.5; }
     const k = (y * S + x) * 4; d[k] = Math.max(0, Math.min(255, (r - 0.5) * 1.7 * 255 + 128)); d[k + 1] = Math.max(0, Math.min(255, (g - 0.5) * 1.9 * 255 + 128)); d[k + 2] = Math.max(0, Math.min(255, (b - 0.5) * 1.9 * 255 + 128)); d[k + 3] = 255;
   }

@@ -8,6 +8,7 @@ import { canvas, clothMaterial, paintedMerge } from './gear.js';
 import { lowMem } from './assets.js';
 import { firWind } from './fir.js';
 import { vnoise } from './tracks.js';
+import { tabela } from './dil.js';
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 const F = (w, px) => `${w} ${px}px system-ui, "Segoe UI", Roboto, sans-serif`;
@@ -75,8 +76,8 @@ function sign(kit, o) {
   const free = HX - eW - cw - 2.3, mid = cw + 1.55 + free / 2, yc = (y0 + y1) / 2;
   { const fr = Math.min(0.78, H * 0.33), avail = free - fr * 2 - 0.5; let cap = Math.min(1.24, H * 0.5); cap = Math.min(cap, cap * avail / textWidth(name, cap)); const tw = textWidth(name, cap), L = fr * 2 + 0.45 + tw, u0 = -mid - L / 2;
     parts.push(flake3D(fr, 0.09, 0xffffff, 0x9aa5b4, { u: u0 + fr, y: yc, z0: z1 - 0.05 }), text3D(name, cap, 0.12, 0xe9eef5, 0xffffff, C.side, { u: u0 + fr * 2 + 0.45, y: yc - cap / 2, z0: z1 - 0.05, align: 'left' })); }
-  { let cap = Math.min(0.84, H * 0.33); cap = Math.min(cap, cap * (free - 0.3) / textWidth('BUZ KAYAĞI', cap)); const w = textWidth('BUZ KAYAĞI', cap), cap2 = cap * 0.94, g = cap * 0.4, hh = cap + g + cap2, w2 = textWidth('KUPASI', cap2);
-    parts.push(text3D('BUZ KAYAĞI', cap, 0.1, 0xe9eef5, 0xffffff, C.side, { u: mid - w / 2 - 0.15 + (cap2 + g) * sl, y: yc + hh / 2 - cap, z0: z1 - 0.05, align: 'left' }), text3D('KUPASI', cap2, 0.1, C.acc, C.acc, C.side, { u: mid - w / 2, y: yc - hh / 2, z0: z1 - 0.05, align: 'left' }));
+  { let cap = Math.min(0.84, H * 0.33); cap = Math.min(cap, cap * (free - 0.3) / textWidth(tabela('BUZ KAYAĞI'), cap)); const w = textWidth(tabela('BUZ KAYAĞI'), cap), cap2 = cap * 0.94, g = cap * 0.4, hh = cap + g + cap2, w2 = textWidth(tabela('KUPASI'), cap2);
+    parts.push(text3D(tabela('BUZ KAYAĞI'), cap, 0.1, 0xe9eef5, 0xffffff, C.side, { u: mid - w / 2 - 0.15 + (cap2 + g) * sl, y: yc + hh / 2 - cap, z0: z1 - 0.05, align: 'left' }), text3D(tabela('KUPASI'), cap2, 0.1, C.acc, C.acc, C.side, { u: mid - w / 2, y: yc - hh / 2, z0: z1 - 0.05, align: 'left' }));
     for (const k of [0.24, 0.58]) { const a = yc - hh / 2 + cap2 * k, u = mid - w / 2 + w2 + 0.3; if (w - w2 > 0.9) parts.push(plate([[u + cap2 * k * sl, a], [mid + w / 2 + cap2 * k * sl, a], [mid + w / 2 + cap2 * (k + 0.15) * sl, a + cap2 * 0.15], [u + cap2 * (k + 0.15) * sl, a + cap2 * 0.15]], z1 - 0.05, 0.05, k < 0.4 ? C.acc : 0xffffff)); } }
   for (const g of parts) for (const ry of o.back ? [Math.PI, 0] : [Math.PI]) kit.add('print', g, null, 0, 0, 0, 0, ry, 0);
   // çerçeve profilleri ve alt ışık şeridi (tacın iki yanında)
@@ -109,7 +110,7 @@ export function placer(track, hAt) {
 }
 
 export function buildFinish(g, track, hAt, A, updaters, hi) {
-  const { half } = track, name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), place = placer(track, hAt);
+  const { half } = track, name = tabela(track.map.resort || track.map.name), place = placer(track, hAt);
   const at = (d) => track.samples[Math.max(0, Math.min(track.N - 1, Math.round(d / 2)))];
 
   // ---- BİTİŞ: baskılı levha kaplı iki kule, arada derin alın ve kabartma BİTİŞ ----
@@ -138,8 +139,8 @@ export function buildFinish(g, track, hAt, A, updaters, hi) {
       padding(kit, sd * (X + 0.2), y, 2.75, TD + 0.5, 0xd01b26, 0xd01b26);
       kit.cyl('paint', 0.05, 0.05, 0.7, 6, sd * X, top + 0.5, 0, 0x2a2f37).cyl('glow', 0.13, 0.13, 0.24, 10, sd * X, top + 0.92, 0, 0xff5a3a);
     }
-    kit.box('paint', HX * 2, y1 - y0, 0.9, 0, (y0 + y1) / 2, 0, 0x171a1f).box('paint', HX * 2, 0.16, 1.0, 0, y1 + 0.16, 0, 0x22262d); crestCore(kit, textWidth('BİTİŞ', wordCap, 0.03) / 2 + 0.7, y0, y1, 0.42, 0x14171c);
-    sign(kit, { HX, y0, y1, z0: 0.46, K: col, word: 'BİTİŞ', wordCap, name, checks: true, dot: true, back: hi });
+    kit.box('paint', HX * 2, y1 - y0, 0.9, 0, (y0 + y1) / 2, 0, 0x171a1f).box('paint', HX * 2, 0.16, 1.0, 0, y1 + 0.16, 0, 0x22262d); crestCore(kit, textWidth(tabela('BİTİŞ'), wordCap, 0.03) / 2 + 0.7, y0, y1, 0.42, 0x14171c);
+    sign(kit, { HX, y0, y1, z0: 0.46, K: col, word: tabela('BİTİŞ'), wordCap, name, checks: true, dot: true, back: hi });
     for (let x = -Math.floor(HX / 3) * 3; x <= HX - 1; x += 3) kit.cyl('metal', 0.24, 0.24, 0.05, 14, x, y0 - 0.02, 0, 0x5a616a).cyl('glow', 0.17, 0.17, 0.04, 12, x, y0 - 0.04, 0, 0xfff3dc); // alttan aydınlatma
     for (const m of kit.build(A, 'bitisKapi')) g.add(m);
     lineOnSnow(g, track, hAt, A, track.finishD, 2.6, (c, w, h) => { const n = 4, sz = h / n; for (let i = 0; i * sz < w; i++) for (let j = 0; j < n; j++) { c.fillStyle = (i + j) % 2 ? '#15171b' : '#f3f5f8'; c.fillRect(i * sz, j * sz, sz, sz); } }, 'bitisCizgi');
@@ -173,7 +174,7 @@ function ledClock(g, p, track, A, updaters) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 174; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
   const grid = document.createElement('canvas'); grid.width = 512; grid.height = 174; { const k = grid.getContext('2d'); k.fillStyle = 'rgba(0,0,0,.42)'; for (let i = 0; i < 512; i += 5) k.fillRect(i, 0, 1.4, 174); for (let i = 0; i < 174; i += 5) k.fillRect(0, i, 512, 1.4); } // LED noktaları
   let last = ''; const st = { ms: 0 };
-  const draw = (txt) => { last = txt; c.fillStyle = '#06080b'; c.fillRect(0, 0, 512, 174); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace'; c.fillText(txt, 256, 104); c.fillStyle = '#59d0ff'; drawText(c, 'SÜRE', 256, 32, 18, 'center', 0.15); c.drawImage(grid, 0, 0); t.needsUpdate = true; };
+  const draw = (txt) => { last = txt; c.fillStyle = '#06080b'; c.fillRect(0, 0, 512, 174); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace'; c.fillText(txt, 256, 104); c.fillStyle = '#59d0ff'; drawText(c, tabela('SÜRE'), 256, 32, 18, 'center', 0.15); c.drawImage(grid, 0, 0); t.needsUpdate = true; };
   draw('0:00.0');
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.set(wx, p.y0 + Y, wz); m.rotation.y = yaw; m.name = 'sureEkrani'; g.add(m);
   updaters.push((dt, time, cam) => { if (!cam || (cam.x - wx) ** 2 + (cam.z - wz) ** 2 > 150 * 150) return; const ds = Math.floor(st.ms / 100), txt = `${Math.floor(ds / 600)}:${String(Math.floor(ds / 10) % 60).padStart(2, '0')}.${ds % 10}`; if (txt !== last) draw(txt); });
@@ -201,9 +202,9 @@ function confetti(g, p, X, updaters, k = 1) {
 // ---------------- reklam panoları ----------------
 // Çit filesinin önünde, alüminyum çerçeveye gerilmiş vinil: hafif bombeli ve kırışık, köşelerinde bağlama halkası, üstünde kar. İsimler oyuna özel, gerçek marka değil.
 export function buildBoards(g, track, hAt, A) {
-  const name = (track.map.resort || track.map.name).toLocaleUpperCase('tr'), { half } = track, S = track.samples;
+  const name = tabela(track.map.resort || track.map.name), { half } = track, S = track.samples;
   const at = (d) => { const u = Math.max(0, Math.min(track.N - 1.001, d / 2)), i = Math.floor(u), f = u - i, a = S[i], b = S[i + 1], o = {}; for (const k of ['x', 'z', 'nx', 'nz', 'tx', 'tz']) o[k] = a[k] + (b[k] - a[k]) * f; return o; };
-  const B = [[name, '#c81f2b', '#8f1019', 'peaks'], ['BUZ KAYAĞI KUPASI', '#123a8c', '#0a2459', 'flake'], ['TOZKAR KAYAK', '#f2f4f6', '#d8dde2', 'peaks', '#14171c', '#e2541b'], ['KAR TANESİ KAFE', '#0e6d64', '#08433d', 'flake'], ['DAĞ KURTARMA 112', '#ef8a12', '#c9650a', 'cross'], ['BEYAZ ÇİZGİ KAYAK OKULU', '#23272e', '#0f1115', 'stripe', '#ffffff', '#3fb4ff']];
+  const B = [[name, '#c81f2b', '#8f1019', 'peaks'], [tabela('BUZ KAYAĞI KUPASI'), '#123a8c', '#0a2459', 'flake'], [tabela('TOZKAR KAYAK'), '#f2f4f6', '#d8dde2', 'peaks', '#14171c', '#e2541b'], [tabela('KAR TANESİ KAFE'), '#0e6d64', '#08433d', 'flake'], [tabela('DAĞ KURTARMA 112'), '#ef8a12', '#c9650a', 'cross'], [tabela('BEYAZ ÇİZGİ KAYAK OKULU'), '#23272e', '#0f1115', 'stripe', '#ffffff', '#3fb4ff']];
   const n = B.length, map = canvas(lowMem() ? 512 : 1024, (lowMem() ? 128 : 256) * n, (c, W, H) => {
     const k = W / 1024; c.scale(k, k);
     B.forEach(([t, c1, c2, art, ink = '#fff', ac = 'rgba(255,255,255,.9)'], i) => {

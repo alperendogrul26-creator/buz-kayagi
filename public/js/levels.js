@@ -2,6 +2,7 @@
 // Görev türleri: race (ilk N'de bitir), tricks (N hareket), hits (N isabet), coins (N altın),
 // time (süre altında bitir), clean (kazasız bitir), turbo (N drift turbosu), trickGold (taklalardan N altın)
 import { MAPS, bendRoute, registerVariant } from './tracks.js';
+import { cev } from './dil.js';
 
 const L = (id, chap, name, base, over, bots, mission, reward) => ({ id, chap, name, base, over, bots, mission, reward });
 
@@ -66,14 +67,14 @@ export function levelMapId(lv) {
 
 export function missionText(m) {
   switch (m.type) {
-    case 'race': return m.n === 1 ? 'Yarışı birinci bitir' : `İlk ${m.n}'te bitir`;
-    case 'tricks': return `${m.n} hareket (takla) yap ve bitir`;
-    case 'hits': return `Rakipleri en az ${m.n} kez vur`;
-    case 'coins': return `En az ${m.n} altın topla`;
-    case 'time': return `${m.n} saniyenin altında bitir`;
-    case 'clean': return 'Hiç kaza yapmadan bitir';
-    case 'turbo': return `${m.n} drift turbosu al`;
-    case 'trickGold': return `Taklalardan ${m.n} altın kazan`;
+    case 'race': return m.n === 1 ? cev('Yarışı birinci bitir') : cev('İlk {0}\'te bitir', m.n);
+    case 'tricks': return cev('{0} hareket (takla) yap ve bitir', m.n);
+    case 'hits': return cev('Rakipleri en az {0} kez vur', m.n);
+    case 'coins': return cev('En az {0} altın topla', m.n);
+    case 'time': return cev('{0} saniyenin altında bitir', m.n);
+    case 'clean': return cev('Hiç kaza yapmadan bitir');
+    case 'turbo': return cev('{0} drift turbosu al', m.n);
+    case 'trickGold': return cev('Taklalardan {0} altın kazan', m.n);
     default: return '';
   }
 }

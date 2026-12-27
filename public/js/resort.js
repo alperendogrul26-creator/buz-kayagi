@@ -23,6 +23,7 @@ function rand(seed) {
 import { yeni } from './features.js';
 import { buildLift, buildHouses, buildGuns, buildStands } from './village.js';
 import { buildBoards } from './gates.js';
+import { tabela } from './dil.js';
 
 export function planLift(track) {
   const { samples, N, half } = track;
@@ -132,7 +133,7 @@ function chalet(r, opts = {}) {
   return grp;
 }
 
-export function buildResort(g, track, lift, quality, A, addCells) {
+export function* buildResort(g, track, lift, quality, A, addCells) {
   const { samples, N, half } = track;
   const hAt = track.visualH || track.heightAt;
   const r = rand(track.map.id.length * 131 + 7);
@@ -254,6 +255,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
     }
   }
 
+  yield;
   // ---------------- dağ evleri ----------------
   const other = -(lift.side || 1), oldHouse = !yeni('evler');
   if (!oldHouse) buildHouses(g, track, lift, hAt, A, sAt, hi);
@@ -267,13 +269,14 @@ export function buildResort(g, track, lift, quality, A, addCells) {
     g.add(hsn);
   };
   const resort = track.map.resort || track.map.name;
-  placeHouse(track.startD - 10, other * (half + 14), { sign: 'BAŞLANGIÇ', balcony: false, w: 8, d: 6 });
+  placeHouse(track.startD - 10, other * (half + 14), { sign: tabela('BAŞLANGIÇ'), balcony: false, w: 8, d: 6 });
   placeHouse(track.startD + 30, other * (half + 30), {});
-  placeHouse((track.startD + track.finishD) / 2, other * (half + 16), { sign: 'KAFE', balcony: true, w: 14, d: 9 });
-  placeHouse(track.finishD + 30, other * (half + 15), { sign: resort.toUpperCase(), balcony: true, w: 16, d: 10, h: 5 });
+  placeHouse((track.startD + track.finishD) / 2, other * (half + 16), { sign: tabela('KAFE'), balcony: true, w: 14, d: 9 });
+  placeHouse(track.finishD + 30, other * (half + 15), { sign: tabela(resort), balcony: true, w: 16, d: 10, h: 5 });
   placeHouse(track.finishD + 55, other * (half + 32), { balcony: true });
   placeHouse(track.finishD + 10, (lift.side || 1) * (half + 40), {});
 
+  yield;
   // ---------------- kar topu makineleri (fan tipi) ----------------
   if (yeni('makine')) buildGuns(g, track, lift, hAt, A, sAt, addCells, hi);
   else {
@@ -298,6 +301,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
     g.userData.snowGuns = spots;
   }
 
+  yield;
   // ---------------- bitiş alanı: tribün, seyirci, panolar ----------------
   if (yeni('tribun')) buildStands(g, track, hAt, A, sAt, hi);
   else {
@@ -347,8 +351,8 @@ export function buildResort(g, track, lift, quality, A, addCells) {
   // reklam panoları (A tipi), bitiş düzlüğü ve başlangıç boyunca
   if (yeni('pano')) buildBoards(g, track, hAt, A);
   else {
-    const resortName = (track.map.resort || track.map.name).toUpperCase();
-    const texts = [resortName, 'KAYAK KULÜBÜ', resortName + ' 2026', 'KAYAK FEDERASYONU', 'DAĞ KURTARMA 112'];
+    const resortName = tabela(track.map.resort || track.map.name);
+    const texts = [resortName, tabela('KAYAK KULÜBÜ'), resortName + ' 2026', tabela('KAYAK FEDERASYONU'), tabela('DAĞ KURTARMA 112')];
     const colors = ['#d62828', '#1d4ed8', '#0f766e', '#7c3aed', '#ea580c'];
     const boardTex = tex(1024, 1280, (c, W, H) => {
       const rowH = H / texts.length;
@@ -386,7 +390,7 @@ export function buildResort(g, track, lift, quality, A, addCells) {
   {
     const diff = track.map.difficulty || 'red';
     const fill = { blue: '#1e5bd8', red: '#d32020', black: '#111' }[diff];
-    const label = { blue: 'MAVİ', red: 'KIRMIZI', black: 'SİYAH' }[diff];
+    const label = { blue: tabela('MAVİ'), red: tabela('KIRMIZI'), black: tabela('SİYAH') }[diff];
     const st = tex(256, 320, (c, W, H) => {
       c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, W, H);
       c.fillStyle = fill; c.beginPath(); c.arc(W / 2, 120, 95, 0, 7); c.fill();

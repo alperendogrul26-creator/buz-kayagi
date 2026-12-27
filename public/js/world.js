@@ -13,9 +13,11 @@ import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
-import { fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, GearBatch, optimizeMap, classifyMaterials, warmUp } from './perf.js';
+import { bitir, parcali, nefes } from './adim.js';
+import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
+import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tabela } from './dil.js';
 
 function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas');
@@ -140,7 +142,7 @@ function buildMountain(seed, rockHex) {
 }
 
 // kar yüzeyi için tekrarlanan normal haritası
-function snowNormalTex() {
+function* snowNormalTex() {
   const S = 256;
   const H = new Float32Array(S * S);
   const r = rand(11);
@@ -151,7 +153,8 @@ function snowNormalTex() {
       H[py * S + px] += amp * (1 - d) * (1 - d);
     }
   };
-  for (let i = 0; i < 220; i++) blob(r() * S, r() * S, 8 + r() * 18, (r() - 0.5) * 2);
+  for (let i = 0; i < 220; i++) { if (i % 40 === 0) yield; blob(r() * S, r() * S, 8 + r() * 18, (r() - 0.5) * 2); }
+  yield;
   for (let i = 0; i < 1800; i++) blob(r() * S, r() * S, 1 + r() * 2.5, (r() - 0.5) * 0.9);
   const c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const img = ctx.createImageData(S, S);
@@ -246,6 +249,7 @@ export class World {
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     }, false);
 
+    this.kurulum = 0;
     this.assets = new Assets(this.renderer);
     this.baseSunI = 2.7;
     this._initComposer();
@@ -1017,15 +1021,16 @@ export class World {
   // 360° gökyüzü fotoğrafı: arka plan, çevre ışığı, sis rengi ve güneş yönü
   _applySky(track) {
     const id = SKIES[track.map.id], g = this.mapGroup;
-    this.assets.promise.then(() => (id ? this.assets.sky(id) : null)).then((tex) => {
+    return this.assets.promise.then(() => (id ? this.assets.sky(id) : null)).then(async (tex) => {
       if (this.mapGroup !== g) return;
-      if (!tex) { this._mapReady(g); return; }
+      if (!tex) { await this._mapReady(g); return; }
       const info = (this.assets.skyInfo || {})[id] || {};
       this.scene.background = tex;
       this.scene.backgroundIntensity = 1;
       this.sky.visible = false;
       if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
       if (this.envRT) this.envRT.dispose();
+      if (this._yavas) { try { await tex.image.decode(); } catch (e) { /* çizilirken açılır */ } if (this.mapGroup !== g) return; }
       this.envRT = this.pmrem.fromEquirectangular(tex);
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.9;
@@ -1063,20 +1068,29 @@ export class World {
       if (M.hz && this.rangeUni) this.rangeUni.uHz.value.lerp(new THREE.Color(M.hz), 0.45);
       if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);
       if (this.rangeUni && this.rangeUni.uSun) { this.scene.fog.color.copy(this.rangeUni.uHz.value); if (!strong) this.rangeUni.uSunC.value.multiplyScalar(0.55); }
+      if (this._yavas) await nefes();
+      if (this.mapGroup !== g) return;
       this._bakeSun(track, g, strong);
+      if (this._yavas) await nefes();
+      if (this.mapGroup !== g) return;
       if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
       else if (this.rays) { this.rays.strength = 0; this.rays.mesh.visible = false; }
-      this._mapReady(g);
+      if (this._yavas) await nefes();
+      if (this.mapGroup === g) await this._mapReady(g);
     });
   }
 
   // haritanın bütün parçaları, gökyüzü ve pişmiş gölge hazır
-  _mapReady(g) {
-    this.batches = optimizeMap(g);
+  async _mapReady(g) {
+    if (this._yavas) {
+      const b = await parcali(optimizeSteps(g), () => this.mapGroup !== g, () => 4);
+      if (this.mapGroup !== g) return;
+      this.batches = b;
+    } else this.batches = bitir(optimizeSteps(g));
     this._readyMap = g;
     // yüksek bellekli cihazlarda malzemeleri önceden derle; az bellekte hepsini birden derlemek ani bellek sıçraması yapar.
     // Hedef, yarışta çizilen hedefle aynı olmalı: ekrana göre derlenen program son işlemli çizimde kullanılamaz.
-    if (!this.lowMem) setTimeout(() => {
+    if (!this.lowMem && !this._yavas) setTimeout(() => {
       if (this.mapGroup !== g || this._warmed === g) return;
       try { this.renderer.setRenderTarget(this.composer ? this.composer.rt : null); this.renderer.compile(this.scene, this.camera); } catch (e) { /* yok */ } finally { this.renderer.setRenderTarget(null); }
     }, 50);
@@ -1096,6 +1110,9 @@ export class World {
     }
     return true;
   }
+
+  // ekran kartı verilen işi bitirene kadar bekler (piksel okumak kuyruğu boşaltır); yalnız perde kapalıyken kullanılır
+  gpuBekle() { const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
 
   // yarışın ortasında ilk kez ortaya çıkan efektler: birer örneği hazırlıkta çizilir. Efekt bitince malzemesi silindiği
   // için programı da silinirdi; buradaki örnekler programları elde tutar.
@@ -1156,7 +1173,69 @@ export class World {
   }
 
   // ---------------- Harita ----------------
-  loadTrack(track) {
+  // dosyalar inerken yapılabilecek hesaplar (bir kez)
+  *onHazirlik() { yield* noiseSteps(); if (!this.snowNormal) this.snowNormal = yield* snowNormalTex(); }
+
+  loadTrack(track) { bitir(this._kur(track)); }
+
+  // Aynı işi ekranı dondurmadan yapar: menüde beklerken arka planda, dokular ve gökyüzü indikten sonra çağrılır.
+  // Gölgelendiriciler ve dokular da ekran kartına önceden verilir. Yarıda kesilirse false döner.
+  async loadTrackYavas(track, iptal, pace) {
+    this.kurulum = 0; // 0..1, yükleme çubuğu için
+    const say = function* (g, n, from, to, w) { let i = 0, r; while (!(r = g.next()).done) { w.kurulum = from + (to - from) * Math.min(1, ++i / n); yield; } };
+    await parcali(say(this._kur(track, true), 60, 0, 0.5, this), iptal, pace);
+    if (iptal()) return false;
+    const g = this.mapGroup;
+    await this._gok;
+    if (iptal()) return false;
+    await parcali(say(this._isit(g), 60, 0.5, 0.9, this), iptal, pace);
+    if (iptal()) return false;
+    // derleme ekran kartı sürücüsünde sürüyor: bitene kadar bekle ki ilk karede takılmasın (en çok 15 sn)
+    if (this.renderer.getContext().getExtension('KHR_parallel_shader_compile')) {
+      for (let i = 0; i < 300 && !this.renderer.info.programs.every((p) => p.isReady()); i++) { await nefes(50); if (iptal()) return false; }
+    }
+    for (const t of this._dokular(g)) {
+      try { if (t.image && t.image.decode) await t.image.decode(); } catch (e) { /* çizilirken açılır */ }
+      if (iptal()) return false;
+      this.renderer.initTexture(t);
+      await nefes(pace());
+      if (iptal()) return false;
+    }
+    return true;
+  }
+
+  // haritadaki malzemelerin gölgelendiricilerini teker teker derler (hedef, yarışta çizilen hedefle aynı olmalı)
+  *_isit(g) {
+    if (this.lowMem) return; // az bellekte hepsini birden derlemek ani bellek sıçraması yapar
+    classifyMaterials(g);
+    const R = this.renderer, seen = new Set(), rt = this.composer ? this.composer.rt : null;
+    const list = [];
+    for (const root of [g, ...this.warmExtras()]) root.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) list.push(o); });
+    this.scene.updateMatrixWorld();
+    for (const o of list) {
+      const mats = [].concat(o.material), key = mats.map((m) => m.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const kids = o.children; o.children = []; // yalnız bu ağ
+      R.setRenderTarget(rt);
+      try { R.compile(o, this.camera, this.scene); } catch (e) { /* çizilirken derlenir */ } finally { R.setRenderTarget(null); o.children = kids; }
+      yield;
+    }
+  }
+
+  _dokular(g) {
+    const out = new Set(), A = this.assets;
+    const ekle = (t) => { if (t && t.isTexture && !t.isRenderTargetTexture && t.image) out.add(t); };
+    ekle(this.scene.background);
+    if (this.quality !== 'low') { ekle(A.cliffDiff); ekle(A.cliffNor); } else { ekle(A.rockDiff); ekle(A.rockNor); }
+    g.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap']) ekle(m[k]); });
+    return out;
+  }
+
+  // haritayı bellekten atar (menü yeniden durağan görüntüye döner)
+  dropTrack() { this._sil(); this.mapGroup = this.track = null; this.boxMeshes = []; this.batches = null; this._readyMap = null; }
+
+  _sil() {
     if (this.mapGroup) {
       this.scene.remove(this.mapGroup);
       this.mapGroup.traverse((o) => {
@@ -1166,6 +1245,12 @@ export class World {
         for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (m[k] && m[k].isCanvasTexture) m[k].dispose();
       });
     }
+  }
+
+  // yavas: arka planda parça parça kuruluyor (`yield` ara verilebilecek yerler)
+  *_kur(track, yavas = false) {
+    this._sil();
+    this._readyMap = null; this._yavas = yavas;
     this.track = track;
     this.batches = null;
     let hAt = track.heightAt; // Yüksek'te aşağıda kaya kabartması eklenir (track.visualH)
@@ -1173,6 +1258,7 @@ export class World {
     const g = new THREE.Group();
     this.mapGroup = g;
     this.scene.add(g);
+    if (yavas) { yield* noiseSteps(); yield; }
     const th = track.map.theme;
     this.scene.background = new THREE.Color(th.fog);
     this.sky.visible = true;
@@ -1192,6 +1278,7 @@ export class World {
     else this._buildRanges(g, th);
     if (!this.snow || this.snow.userData.key !== this._snowKey()) this._initSnowfall();
 
+    yield;
     // ----- karlı arazi -----
     const snowTex = canvasTex(256, 256, (c, w, h) => {
       c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
@@ -1220,6 +1307,7 @@ export class World {
         col[k * 3] = (1 - onTrack * 0.22) * wv; col[k * 3 + 1] = (1 - onTrack * 0.1) * wv; col[k * 3 + 2] = wv;
       }
     }
+    yield;
     const idx = [];
     for (let j = 0; j < G.nz - 1; j++) for (let i = 0; i < G.nx - 1; i++) {
       const a = j * G.nx + i, b = a + 1, c = a + G.nx, d = c + 1;
@@ -1231,6 +1319,7 @@ export class World {
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     tg.setIndex(idx);
     tg.computeVertexNormals();
+    yield;
     // dik yamaçlarda kaya, kar arasından görünsün (ağırlık doku karışımında kullanılır)
     const rockW = new Float32Array(G.nx * G.nz);
     {
@@ -1265,6 +1354,7 @@ export class World {
         return base(x, z) + (dY[k] * (1 - a) + dY[k + 1] * a) * (1 - b) + (dY[k + G.nx] * (1 - a) + dY[k + G.nx + 1] * a) * b;
       };
     }
+    yield;
     if (this.quality !== 'low') {
       // yamaç gölgelendiricisinin yavaş gürültüleri (kıvrım, leke, kuloar): piksel yerine burada bir kez
       const nz = new Uint8Array(G.nx * G.nz * 4), B = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
@@ -1276,11 +1366,12 @@ export class World {
       }
       tg.setAttribute('nz', new THREE.BufferAttribute(nz, 4, true));
     }
+    yield;
     const sunOn = yeni('golge'), cloudOn = this.quality === 'high' && yeni('bulut');
     if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else this._sunBake = null;
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
-    if (!this.snowNormal) this.snowNormal = snowNormalTex();
+    if (!this.snowNormal) this.snowNormal = yield* snowNormalTex();
     const fallbackMat = new THREE.MeshStandardMaterial({ map: snowTex, normalMap: this.snowNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.78, metalness: 0, vertexColors: true });
     const terrain = new THREE.Mesh(tg, fallbackMat);
     const A = this.assets;
@@ -1292,6 +1383,7 @@ export class World {
     terrain.receiveShadow = true; terrain.name = 'arazi';
     g.add(terrain);
 
+    yield;
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const r = rand(track.map.id.length * 97 + N);
@@ -1339,6 +1431,7 @@ export class World {
         if (!nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.6 + r2() * 0.95, rot: r2() * 6, off: G.LAT[k] - half, near: false, kind: 'fir', slope: true });
       }
     }
+    yield;
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     this.decoRocks = [];
     for (let k = 0; k < Math.round(N / (this.quality === 'low' ? 30 : 18)); k++) {
@@ -1367,6 +1460,7 @@ export class World {
       keep(forest); keep(this.decoRocks);
     }
     const rocks = track.obstacles.filter((o) => o.rock);
+    yield;
     const placeNature = () => {
       if (this.mapGroup !== g) return;
       if (A.treeGeos && A.rockGeo) this._placeRealNature(g, forest, obstTrees, rocks, hAt);
@@ -1379,11 +1473,12 @@ export class World {
     this._ar = null;
     this._perf = null;
     if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
-    this._buildContactAO(g, track, forest, hAt);
-    this._buildSnowBanks(g, samples, half, hAt, N);
-    if (this.quality !== 'low') this._buildOldTracks(g, track);
-    this._buildRamps(g, track);
-    this._buildCoins(g, track);
+    yield;
+    this._buildContactAO(g, track, forest, hAt); yield;
+    this._buildSnowBanks(g, samples, half, hAt, N); yield;
+    if (this.quality !== 'low') { this._buildOldTracks(g, track); yield; }
+    this._buildRamps(g, track); yield;
+    this._buildCoins(g, track); yield;
 
     // ----- pist sınırı: iki yanda turuncu file çit ve direkler -----
     const netTex = canvasTex(64, 64, (c, w, h) => {
@@ -1437,6 +1532,7 @@ export class World {
       g.add(posts);
     }
 
+    yield;
     // ----- yolun kenar çizgileri (karın üstüne boyalı mavi şerit) -----
     const lineMat = new THREE.MeshBasicMaterial({ color: 0x1f6fff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, fog: true });
     if (hiPaint) for (const m of buildPaint(track, hAt, this._paintMat())) g.add(m);
@@ -1463,6 +1559,7 @@ export class World {
       g.add(line);
     }
 
+    yield;
     // ----- yolun ortasında boyalı yön okları (rotayı takip etmeyi kolaylaştırır) -----
     const arShape = new THREE.Shape();
     arShape.moveTo(0, 2.4); arShape.lineTo(2.0, 0); arShape.lineTo(1.1, 0); arShape.lineTo(0, 1.3); arShape.lineTo(-1.1, 0); arShape.lineTo(-2.0, 0); arShape.closePath();
@@ -1555,6 +1652,7 @@ export class World {
       }
     }
 
+    yield;
     // ----- başlangıç ve bitiş kapıları -----
     const makeGate = (d, text, c1, c2, checker) => {
       const s = samples[Math.min(N - 1, Math.round(d / 2))];
@@ -1603,16 +1701,18 @@ export class World {
       }
       void arch;
     };
-    const resortName = (track.map.resort || track.map.name).toLocaleUpperCase('tr');
+    const resortName = tabela(track.map.resort || track.map.name);
     this.gate = null;
     const gateUp = [];
-    if (yeni('kapi')) { const hi = this.quality === 'high'; this.gate = { ...buildFinish(g, track, hAt, this.assets, gateUp, hi), ...buildStart(g, track, hAt, this.assets, gateUp, hi) }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
-    else { makeGate(track.startD, `❄ ${resortName} · BAŞLANGIÇ ❄`, '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, `🏁 ${resortName} · BİTİŞ 🏁`, '#e63946', '#f4a100', true); }
+    if (yeni('kapi')) { const hi = this.quality === 'high'; const son = buildFinish(g, track, hAt, this.assets, gateUp, hi); yield; const bas = yield* buildStart(g, track, hAt, this.assets, gateUp, hi); this.gate = { ...son, ...bas }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
+    else { makeGate(track.startD, `❄ ${resortName} · ${tabela('BAŞLANGIÇ')} ❄`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `🏁 ${resortName} · ${tabela('BİTİŞ')} 🏁`, '#e63946', '#f4a100', true); }
 
+    yield;
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
-    this.resort = buildResort(g, track, lift, this.quality, this.assets, (gg, im, sz) => this._addCells(gg, im, sz));
+    this.resort = yield* buildResort(g, track, lift, this.quality, this.assets, (gg, im, sz) => this._addCells(gg, im, sz));
 
+    yield;
     // ----- uzaktaki dağlar (sırtlı, kayalık, karlı zirveler) -----
     if (vista) {
       const storm = track.map.id === 'firtina', hi = this.quality === 'high', put = () => {
@@ -1648,8 +1748,9 @@ export class World {
       });
       g.add(im);
     });
-    this._updateEnv();
-    this._applySky(track);
+    yield;
+    this._updateEnv(); yield;
+    this._gok = this._applySky(track); yield;
 
     // ----- güçler: her biri kendi simgesi ve rengiyle -----
     const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
@@ -2711,19 +2812,23 @@ export class World {
   _adaptRes() {
     const now = performance.now();
     const A = this._ar ||= { last: now, ema: 16.7, t0: now, good: 0, ban: 0, cap: this.maxPR };
-    const ms = Math.min(40, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
+    // beklenen kare aralığı (tempo.js): 45 ya da 30 kare/sn'lik bilinçli tempo takılma sanılmasın
+    const k = (this.kareMs || 16.7) / 16.7;
+    if (Math.abs(k - (A.k || 1)) > 0.1) { A.ema = 16.7 * k; A.t0 = now; A.good = A.bad = 0; } // tempo değişti: ölçüm baştan
+    A.k = k;
+    const ms = Math.min(40 * k, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
     A.ema += (ms - A.ema) * 0.05;
     if (now - A.t0 < 1500) return;
     A.t0 = now;
     const pr = this.renderer.getPixelRatio();
-    if (A.ema > 19.5) A.bad = (A.bad || 0) + (A.ema > 23 || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
+    if (A.ema > 19.5 * k) A.bad = (A.bad || 0) + (A.ema > 23 * k || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
     // otomatik grafik için yarış ölçümü; 30 kare/sn sabit ise telefon düşük güç modundadır, grafikle ilgisi yok
-    if (A.ema < 32.3 || A.ema > 34.5) {
+    if (!this.menude && (A.ema < 32.3 || A.ema > 34.5)) {
       const P = this._perf ||= { n: 0, red: 0, slow: 0, smooth: 0 };
       P.n++;
-      if (pr <= Math.max(this.minPR, this.maxPR - 0.5) + 0.01) { P.red++; if (A.ema > 25) P.slow++; }
-      if (pr >= this.maxPR - 0.01 && A.ema < 17.5) P.smooth++;
+      if (pr <= Math.max(this.minPR, this.maxPR - 0.5) + 0.01) { P.red++; if (A.ema > 25 * k) P.slow++; }
+      if (pr >= this.maxPR - 0.01 && A.ema < 17.5 * k) P.smooth++;
     }
     if (now > (A.capT || 0) + (A.wait || 8000)) A.cap = this.maxPR; // bir süre sonra üst kademeyi yeniden dene (yarış ~1 dk)
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
@@ -2732,7 +2837,7 @@ export class World {
       A.wait = A.up && now - A.up < 6000 ? Math.min(64000, (A.wait || 8000) * 3) : A.wait || 8000; // çıkar çıkmaz takıldıysa daha seyrek dene: her değişim küçük bir takılmadır
       this._setPR(Math.max(this.minPR, pr - 0.25));
       A.ban = now + 4000; A.good = 0;
-    } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
+    } else if (A.ema < 17.5 * k && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
       if (++A.good >= 2) { this._setPR(pr + 0.25); A.good = 0; A.up = now; }
     } else A.good = 0;
   }

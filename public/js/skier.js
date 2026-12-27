@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries as mergeGeos } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRig, createSkierAnim, P0 } from './skieranim.js';
+import { tabela } from './dil.js';
 
 const V1 = new THREE.Vector3();
 
@@ -495,7 +496,7 @@ export function createRealSkier(asset, color, look = null) {
     const x = bc.getContext('2d');
     x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, 256, 192);
     x.fillStyle = new THREE.Color(color).getStyle(); x.fillRect(0, 0, 256, 34); x.fillRect(0, 168, 256, 24);
-    x.fillStyle = '#fff'; x.font = 'bold 22px sans-serif'; x.textAlign = 'center'; x.fillText('BUZ KAYAĞI', 128, 25);
+    x.fillStyle = '#fff'; x.font = 'bold 22px sans-serif'; x.textAlign = 'center'; x.fillText(tabela('BUZ KAYAĞI'), 128, 25);
     x.fillStyle = '#14171c'; x.font = 'bold 104px sans-serif'; x.fillText(String(num), 128, 140);
     const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 4;
     const bibMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.75, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });

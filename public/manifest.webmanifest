@@ -1,6 +1,6 @@
 {
-  "name": "Buz Kayağı Deneme",
-  "short_name": "BK Deneme",
+  "name": "Ski Cross (Deneme)",
+  "short_name": "Ski Cross Deneme",
   "start_url": "./",
   "display": "standalone",
   "orientation": "landscape",
