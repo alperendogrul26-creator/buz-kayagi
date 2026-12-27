@@ -177,16 +177,17 @@ const FIR_FAR = 30;
 const LODD = 110; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
 const RELIEF = 9; // Yüksek: kaya yüzündeki girinti çıkıntının büyüklüğü (m)
 
-// Haritanın havası: uzaktaki pusun rengi (ne kadarı gökyüzü fotoğrafının ufkundan ayrılır) ve pozlama
+// Haritanın havası: uzaktaki pusun rengi (ne kadarı gökyüzü fotoğrafının ufkundan ayrılır) ve pozlama.
+// kar: pistteki karın gölgedeki ve güneşteki rengi (doğrusal, ekrandan ölçüldü); savrulan kar aynı tonda olsun diye. Zemin rengi ya da ışık değişirse yeniden ölçülmeli
 const HAVA = {
-  kartal: { pus: 0x8fc4f4, k: 0.65, isik: 1.24 },
-  orman: { pus: 0x9cc4e8, k: 0.75, isik: 1.24 },
-  zirve: { pus: 0xffb795, k: 0.6, isik: 1.08 },
-  yilan: { pus: 0x9fc6ea, k: 0.65, isik: 1.14 },
-  buzul: { pus: 0x8fd0ee, k: 0.65, isik: 1.14 },
-  park: { pus: 0x94c8f6, k: 0.65, isik: 1.24 },
-  kanyon: { pus: 0xf2a88c, k: 0.6, isik: 1.08 },
-  firtina: { pus: 0xa2bcd8, k: 0.75, isik: 1.16 },
+  kartal: { pus: 0x8fc4f4, k: 0.65, isik: 1.24, kar: [0.278, 0.402, 0.588, 0.582, 0.698, 0.845] },
+  orman: { pus: 0x9cc4e8, k: 0.75, isik: 1.24, kar: [0.369, 0.444, 0.565, 0.642, 0.705, 0.79] },
+  zirve: { pus: 0xffb795, k: 0.6, isik: 1.08, kar: [0.234, 0.317, 0.452, 0.492, 0.431, 0.498] },
+  yilan: { pus: 0x9fc6ea, k: 0.65, isik: 1.14, kar: [0.482, 0.576, 0.681, 0.6, 0.709, 0.833] },
+  buzul: { pus: 0x8fd0ee, k: 0.65, isik: 1.14, kar: [0.283, 0.422, 0.613, 0.601, 0.732, 0.884] },
+  park: { pus: 0x94c8f6, k: 0.65, isik: 1.24, kar: [0.478, 0.576, 0.683, 0.61, 0.729, 0.861] },
+  kanyon: { pus: 0xf2a88c, k: 0.6, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
+  firtina: { pus: 0xa2bcd8, k: 0.75, isik: 1.16, kar: [0.363, 0.436, 0.556, 0.575, 0.644, 0.74] },
 };
 
 export class World {
@@ -1081,6 +1082,7 @@ export class World {
       if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
       if (M.hz && this.rangeUni) this.rangeUni.uHz.value.lerp(new THREE.Color(M.hz), 0.45);
       const H = HAVA[track.map.id];
+      const K = (H || HAVA.kartal).kar; this._karG.setRGB(K[0], K[1], K[2]); this._karI.setRGB(K[3] - K[0], K[4] - K[1], K[5] - K[2]);
       if (H) { // gökyüzü fotoğrafının ufku çoğu haritada gri/kahverengi: pus haritanın kendi havasına çekilir
         this.renderer.toneMappingExposure = H.isik;
         const u = this.rangeUni ? this.rangeUni.uHz.value : this.scene.fog.color; u.lerp(new THREE.Color(H.pus), H.k); this.scene.fog.color.copy(u);
@@ -2154,7 +2156,7 @@ export class World {
     // taneler: kenardan yay çizerek kopar
     for (let n = Math.floor(say * (120 + donus * 330 + nit * 260) + R()); n > 0; n--) {
       const don = R() < donus, r = R(), sd = R() < 0.5 ? 1 : -1;
-      at(false, don ? 0.9 - R() * 1.3 : 0.5 + R() * 0.7, don ? yan * 0.2 : sd * 0.17, 0.88 + R() * 0.16, don ? yan * (1.5 + r * 6.5) : sd * (0.2 + r * (nit ? 4 : 1.8)), 1 + R() * (don ? 3.6 : nit ? 1.8 : 2), 0.3 + R() * 0.4, 0.008 + r * r * 0.016, 1, 0.6);
+      at(false, don ? 0.9 - R() * 1.3 : 0.5 + R() * 0.7, don ? yan * 0.2 : sd * 0.17, 0.88 + R() * 0.16, don ? yan * (1.5 + r * 6.5) : sd * (0.2 + r * (nit ? 4 : 1.8)), 1 + R() * (don ? 3.6 : nit ? 1.8 : 2), 0.3 + R() * 0.4, 0.01 + r * r * 0.02, 1, 0.6);
     }
   }
 
@@ -2238,7 +2240,7 @@ export class World {
     pts.frustumCulled = false;
     this.scene.add(pts);
     this.kar = new KarPuskurtme(null); this.scene.add(this.kar.mesh);
-    this._karI = new THREE.Color(); this._karG = new THREE.Color(0.16, 0.31, 0.56); this._karB = new THREE.Color(1, 1, 1);
+    this._karI = new THREE.Color(); this._karG = new THREE.Color(0.35, 0.45, 0.6);
     this.assets.promise.then(() => { this.kar.uni.uMap.value = this.assets.karTozu; });
   }
 
@@ -2779,7 +2781,7 @@ export class World {
     }
     this._stepParticles(dt);
     // karın üstündeki ışıkla aynı: güneşin ve gökyüzünün rengi
-    this.kar.adim(dt, this.time, this.camera, this.sunDir, this._karI.copy(this.sun.color).lerp(this._karB, 0.45).multiplyScalar(0.42 * this.sun.intensity), this._karG);
+    this.kar.adim(dt, this.time, this.camera, this.sunDir, this._karI, this._karG);
     this._stepWind(dt);
     firWind.value = this.time;
     this._stepFirLod();

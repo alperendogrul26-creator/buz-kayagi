@@ -47,21 +47,25 @@ export class KarPuskurtme {
           if (vD.w > 0.5) {
             vec4 m = texture2D(uMap, vU);
             // ömrü boyunca duman gibi soluklaşmaz, kenarından tane tane dağılır
-            a = smoothstep(vD.x * 0.45, vD.x * 0.45 + 0.75, m.a) * (1.0 - vD.x * vD.x) * vD.y * smoothstep(-0.04, 0.16, vH);
+            a = smoothstep(0.06 + vD.x * 0.45, vD.x * 0.45 + 0.6, m.a) * (1.0 - vD.x * vD.x) * vD.y * smoothstep(-0.04, 0.16, vH);
             if (a < 0.012) discard;
             // yakından bakınca pamuk değil kar: öbeğin içinde tek tek seçilen ince taneler
-            vec2 hc = floor(vQ); float hs = fract(sin(dot(hc, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(hs * 57.31);
-            float tn = smoothstep(0.5, 0.1, length(vQ - hc - 0.3 - 0.4 * vec2(h2, fract(hs * 91.7))) / (0.45 + 0.75 * h2)) * step(0.4, hs);
-            a = clamp(a * (0.76 + tn * 0.6), 0.0, 1.0);
+            // (satırlar kaydırılır ve bükülür: taneler ızgaraya dizilmez)
+            vec2 q = vQ + 0.42 * sin(vQ.yx * vec2(1.7, 1.3) + vec2(0.0, 2.0)); q.x += fract(sin(floor(q.y) * 78.233) * 437.585) * 7.0;
+            vec2 hc = floor(q); float hs = fract(sin(dot(hc, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(hs * 57.31);
+            float tn = smoothstep(0.42, 0.05, length(q - hc - 0.25 - 0.5 * vec2(fract(hs * 23.7), fract(hs * 91.7))) / (0.3 + 0.7 * h2)) * step(0.55, hs);
+            a = clamp(a * (0.84 + tn * 0.45), 0.0, 1.0);
             float yan = vL.x > 0.0 ? m.r * vL.x : -m.b * vL.x, ust = vL.y > 0.0 ? m.g * vL.y : -(1.0 - m.g) * vL.y * 0.6;
             float on = max(vL.z, 0.0) * 0.75 + max(-vL.z, 0.0) * (1.0 - m.a) * 0.9; // güneş arkadaysa düz aydınlık, karşıdaysa ince yer parlar
             // dipteki kar üsttekinin gölgesinde kalır: beyaz karın üstünde bile hacmi seçilir
             float dip = smoothstep(-0.05, 0.55, vH + (m.g - 0.5) * 0.25);
-            c = uGolge * (0.62 + 0.55 * m.g) + uIsik * vD.z * min(1.1, yan * 1.1 + ust + on * 0.8) * mix(0.25, 1.0, dip) * (0.9 + tn * 0.35);
+            // uGolge zemindeki karın gölge rengi, uIsik güneşin ona kattığı: güneşte de gölgede de pistle aynı ton
+            float isk = smoothstep(0.0, 0.74, yan * 1.1 + ust + on * 0.8) * mix(0.35, 1.0, dip);
+            c = uGolge * (0.8 + 0.5 * isk) + uIsik * vD.z * (0.35 + 1.9 * isk) * (0.88 + tn * 0.6);
           } else {
             float r = length(vU); a = smoothstep(1.0, 0.45, r) * vD.y * (1.0 - vD.x * vD.x * vD.x) * smoothstep(-0.03, 0.02, vH);
             if (a < 0.02) discard;
-            c = uGolge * 0.8 + uIsik * vD.z * (0.55 + 0.6 * smoothstep(-0.6, 0.6, vU.y));
+            c = uGolge * 1.1 + uIsik * vD.z * (1.1 + 0.9 * smoothstep(-0.6, 0.6, vU.y));
           }
           gl_FragColor = vec4(c, a);
           #include <tonemapping_fragment>
