@@ -356,16 +356,28 @@ $('tiltTest').onclick = async () => {
 const input = { brake: false, tapQueued: false, boostQueued: false, itemQueued: false, jumpQueued: false, keySteer: 0, btnSteer: 0, aim: 0, aiming: false };
 const touches = new Map();
 // Basınca: yeterli hız ve eğim varsa drift başlar (ikinci basış gerekmez); basılı tutup eğim yoksa fren.
-function pressStart(id) { touches.set(id, performance.now()); input.brake = true; input.tapQueued = true; }
-function pressEnd(id) {
-  const t0 = touches.get(id);
-  touches.delete(id);
-  input.brake = touches.size > 0;
+// Telefonu tutarken ekrana değen parmak kayakçıyı çıkışta tutmasın: sayım sırasında ve çıkıştan sonraki 2 saniyede
+// başlayan dokunuş ile ekranın yan kenarına değen avuç fren sayılmaz (kalkıp yeniden basınca sayılır).
+const FREN_KENAR = 24; // px
+function pressStart(id, x) {
+  const kenar = x !== undefined && (x < FREN_KENAR || x > innerWidth - FREN_KENAR);
+  touches.set(id, !kenar && !(race && performance.now() < race.startAt + 2000));
+  frenBak(); input.tapQueued = true;
+}
+function pressEnd(id) { touches.delete(id); frenBak(); }
+function frenBak() { input.brake = [...touches.values()].includes(true); }
+// Android bazen parmağın kalktığını bildirmez (sistem hareketi, ekran dönmesi): ekranda olmayan dokunuşlar silinir
+function dokunusEsle(e) {
+  const ekranda = new Set([...e.touches].map((t) => 't' + t.identifier));
+  for (const id of touches.keys()) if (id[0] === 't' && !ekranda.has(id)) touches.delete(id);
+  frenBak();
 }
 const canvas = $('game');
-canvas.addEventListener('touchstart', (e) => { e.preventDefault(); for (const t of e.changedTouches) pressStart('t' + t.identifier); }, { passive: false });
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); for (const t of e.changedTouches) pressStart('t' + t.identifier, t.clientX); }, { passive: false });
 canvas.addEventListener('touchend', (e) => { e.preventDefault(); for (const t of e.changedTouches) pressEnd('t' + t.identifier); }, { passive: false });
-canvas.addEventListener('touchcancel', (e) => { for (const t of e.changedTouches) { touches.delete('t' + t.identifier); } input.brake = touches.size > 0; });
+canvas.addEventListener('touchcancel', (e) => { for (const t of e.changedTouches) pressEnd('t' + t.identifier); });
+for (const n of ['touchstart', 'touchend', 'touchcancel']) window.addEventListener(n, dokunusEsle, { passive: true, capture: true });
+window.addEventListener('blur', () => { touches.clear(); frenBak(); });
 canvas.addEventListener('mousedown', () => pressStart('m'));
 window.addEventListener('mouseup', () => { if (touches.has('m')) pressEnd('m'); });
 function bindBtn(el, fn) {
