@@ -15,6 +15,7 @@ import { acik } from './features.js';
 import { LEVELS, levelMapId, levelDifficulty, levelScore, missionText, missionProgress, evalMission } from './levels.js';
 import { watchUpdates } from './update.js';
 import { cev, dil, dilSec } from './dil.js';
+import { Tempo } from './tempo.js';
 import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -480,6 +481,10 @@ function markSeg(id, val) {
 function renderSettings() {
   const cur = gfxPick || gfxChoice();
   markSeg('gfxSeg', cur);
+  $('fpsHigh').checked = settings.fps === 'high';
+  const hz = tempo.yarisHz(true), az = tempo.yarisHz(false);
+  $('fpsInfo').textContent = hz > az + 5 ? cev('Kapalıyken yarış saniyede {0} kare çizer. Açınca {1} kareye çıkar: daha akıcı, ama telefon daha çok ısınır.', az, hz)
+    : cev('Bu telefonda oyun zaten saniyede en çok {0} kare çizebiliyor, bu seçenek bir şey değiştirmez.', hz);
   markSeg('soundSeg', settings.sound ? 'on' : 'off');
   markSeg('langSeg', dil());
   markSeg('ctrlSeg', btnMode() ? 'btn' : 'tilt');
@@ -511,6 +516,7 @@ $('gfxApply').onclick = () => {
     try { grafikDegisti(); gfxDone = true; } finally { b.disabled = false; b.textContent = cev('Uygula'); renderSettings(); }
   }, 60);
 };
+$('fpsHigh').onchange = () => { settings.fps = $('fpsHigh').checked ? 'high' : 'normal'; saveSettings(); renderSettings(); };
 $('soundSeg').onclick = (e) => {
   const v = e.target.dataset.v;
   if (!v) return;
@@ -1406,8 +1412,16 @@ function findLock(s, dir) {
 // ---------------- Ana döngü ----------------
 let last = performance.now();
 let spraySide = 0;
+const tempo = new Tempo();
+// Mağazada parmakla döndürürken ve sandık açılırken sahne yarıştaki gibi akar; öbür menülerde 30 kare yeter.
+let sonDokunus = -1e9;
+for (const ad of ['pointerdown', 'pointermove']) addEventListener(ad, () => { sonDokunus = performance.now(); }, { passive: true, capture: true });
+const menuTempo = () => !race && !world.sahne && !(shop.open && performance.now() - sonDokunus < 1500);
 function frame(now) {
   requestAnimationFrame(frame);
+  const menu = menuTempo();
+  if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
+  world.kareMs = tempo.kareMs; world.menude = !race;
   const gecen = Math.max(0, (now - last) / 1000), onceki = last; // son kareden beri geçen gerçek süre
   let dt = Math.min(0.05, gecen);
   last = now;
@@ -1535,4 +1549,4 @@ watchUpdates(() => curScreen === 'menu' && !race && !bekleme.on && !joined && !$
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
 onHazirla();
-window.__game = { pist, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };
+window.__game = { pist, tempo, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile };

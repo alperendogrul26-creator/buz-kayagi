@@ -73,7 +73,9 @@ export const EN = {
   'Toplam': 'Total', 'Kasan': 'Your gold',
   // ayarlar
   'Yarışı bitir': 'End race', 'Devam': 'Resume', 'Grafik': 'Graphics', 'Otomatik': 'Auto', 'Düşük': 'Low', 'Orta': 'Medium', 'Yüksek': 'High',
-  'Uygula': 'Apply', 'Uygulanıyor…': 'Applying…', '✓ Uygulandı': '✓ Applied', 'Oyun sesi': 'Sound', '🔊 Açık': '🔊 On', '🔇 Kapalı': '🔇 Off',
+  'Uygula': 'Apply', 'Uygulanıyor…': 'Applying…', '✓ Uygulandı': '✓ Applied', 'Oyun sesi': 'Sound', 'Yüksek kare hızı': 'High frame rate',
+  'Kapalıyken yarış saniyede {0} kare çizer. Açınca {1} kareye çıkar: daha akıcı, ama telefon daha çok ısınır.': 'When off, races run at {0} frames per second. Turning it on raises this to {1}: smoother, but your phone gets hotter.',
+  'Bu telefonda oyun zaten saniyede en çok {0} kare çizebiliyor, bu seçenek bir şey değiştirmez.': 'On this phone the game already tops out at {0} frames per second, so this option changes nothing.', '🔊 Açık': '🔊 On', '🔇 Kapalı': '🔇 Off',
   'Telefonunun gücünü yarışta ölçüp en uygun seviyeyi kendisi seçer.': 'Measures your phone during races and picks the best level for it.',
   'En akıcı ve en az ısıtan ayar. Telefon takılıyor veya ısınıyorsa bunu seç.': 'The smoothest and coolest-running setting. Choose this if your phone stutters or gets hot.',
   'Dengeli: renkler ve gölgeler durur, çözünürlük biraz düşer, parlama efekti kapanır.': 'Balanced: colors and shadows stay, resolution drops slightly and the glow effect is off.',

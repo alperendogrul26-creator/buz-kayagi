@@ -2812,19 +2812,23 @@ export class World {
   _adaptRes() {
     const now = performance.now();
     const A = this._ar ||= { last: now, ema: 16.7, t0: now, good: 0, ban: 0, cap: this.maxPR };
-    const ms = Math.min(40, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
+    // beklenen kare aralığı (tempo.js): 45 ya da 30 kare/sn'lik bilinçli tempo takılma sanılmasın
+    const k = (this.kareMs || 16.7) / 16.7;
+    if (Math.abs(k - (A.k || 1)) > 0.1) { A.ema = 16.7 * k; A.t0 = now; A.good = A.bad = 0; } // tempo değişti: ölçüm baştan
+    A.k = k;
+    const ms = Math.min(40 * k, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
     A.ema += (ms - A.ema) * 0.05;
     if (now - A.t0 < 1500) return;
     A.t0 = now;
     const pr = this.renderer.getPixelRatio();
-    if (A.ema > 19.5) A.bad = (A.bad || 0) + (A.ema > 23 || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
+    if (A.ema > 19.5 * k) A.bad = (A.bad || 0) + (A.ema > 23 * k || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
     // otomatik grafik için yarış ölçümü; 30 kare/sn sabit ise telefon düşük güç modundadır, grafikle ilgisi yok
-    if (A.ema < 32.3 || A.ema > 34.5) {
+    if (!this.menude && (A.ema < 32.3 || A.ema > 34.5)) {
       const P = this._perf ||= { n: 0, red: 0, slow: 0, smooth: 0 };
       P.n++;
-      if (pr <= Math.max(this.minPR, this.maxPR - 0.5) + 0.01) { P.red++; if (A.ema > 25) P.slow++; }
-      if (pr >= this.maxPR - 0.01 && A.ema < 17.5) P.smooth++;
+      if (pr <= Math.max(this.minPR, this.maxPR - 0.5) + 0.01) { P.red++; if (A.ema > 25 * k) P.slow++; }
+      if (pr >= this.maxPR - 0.01 && A.ema < 17.5 * k) P.smooth++;
     }
     if (now > (A.capT || 0) + (A.wait || 8000)) A.cap = this.maxPR; // bir süre sonra üst kademeyi yeniden dene (yarış ~1 dk)
     if (A.bad >= 2 && pr > this.minPR + 0.01) {
@@ -2833,7 +2837,7 @@ export class World {
       A.wait = A.up && now - A.up < 6000 ? Math.min(64000, (A.wait || 8000) * 3) : A.wait || 8000; // çıkar çıkmaz takıldıysa daha seyrek dene: her değişim küçük bir takılmadır
       this._setPR(Math.max(this.minPR, pr - 0.25));
       A.ban = now + 4000; A.good = 0;
-    } else if (A.ema < 17.5 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
+    } else if (A.ema < 17.5 * k && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
       if (++A.good >= 2) { this._setPR(pr + 0.25); A.good = 0; A.up = now; }
     } else A.good = 0;
   }
