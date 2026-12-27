@@ -2053,7 +2053,7 @@ export class World {
     if (!st.ghost && camD2 < 4900 && (this.quality !== 'low' || Math.random() < 0.5)) {
       const fx2 = Math.sin(st.heading), fz2 = Math.cos(st.heading);
       const grounded = airH < 0.15;
-      if (grounded && st.speed > 6 && !st.crash && !st.boost && !st.fin) this._kayakKari(st, dt, fx2, fz2, camD2);
+      if (grounded && st.speed > 6 && !st.crash && !st.fin) this._kayakKari(st, dt, fx2, fz2, camD2);
       if (grounded && sk.wasAirH > 0.6 && !st.crash) {
 const n = Math.round((this.quality === 'low' ? 10 : 24) * Math.min(1, 0.4 + sk.wasAirH * 0.25)), v = st.speed * 0.8, eg = this._h(st.x + fx2, st.z + fz2) - this._h(st.x, st.z);
         for (let k = 0; k < n; k++) { // iniş: kayakların altından halka halinde fışkıran kar
