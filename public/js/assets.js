@@ -132,7 +132,7 @@ export class Assets {
     if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
     // parçalı kayakçı; inmezse eski tek parça kayakçı kullanılır (karşılaştırma için ?kapali=kayakci)
     const takim = acik('kayakci') ? this._say(loadTakim(this.renderer, lowMem()).catch(() => null)) : Promise.resolve(null);
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor, cliffDiff, cliffNor] = await Promise.all([
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor, cliffDiff, cliffNor, karTozu] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
@@ -141,7 +141,7 @@ export class Assets {
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
       takim.then((t) => t ? null : this._t('skier_shade.jpg', false, false)), takim.then((t) => t ? null : this._t('skier_nor.jpg', false, false)),
-      this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false),
+      this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false), this._t('kar_tozu.webp', false, false),
     ]);
     this.takim = await takim;
     if (skier && lowMem()) {
@@ -158,7 +158,8 @@ export class Assets {
       for (const t of [skShade, skNor]) { t.flipY = false; t.needsUpdate = true; }
       this.skier.shade = skShade; this.skier.nor = skNor;
     }
-    Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor });
+    Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu });
+    if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
     if (cliffNor) cliffNor.anisotropy = 2;
     if (cliffDiff) cliffDiff.anisotropy = gfxQuality() === 'high' ? 8 : 2; // yandan bakılan yakın yüz bulanık kalmasın (yalnız kaya pikselinde okunur)
