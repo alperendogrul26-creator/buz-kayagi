@@ -713,7 +713,7 @@ function startRace(r) {
     bullets: new Map(),
     finishList: [],
     myFinished: false,
-    acc: 0,
+    acc: 0, hak: 0,
     lastCount: 4,
     frame: 0, introLen: 0,
     finishDeadline: 0,
@@ -1042,6 +1042,7 @@ function handleEvents(e, ev) {
 }
 
 const FIXED = 1 / 60;
+const YETISME = 3; // geride kalan telefonda kayakçı en çok bu kat hızla ilerler
 // drift turbosu kademe renkleri: 0 kar tozu, 1 mavi, 2 turuncu, 3 mor
 const TURBO_COLORS = [0xd8f3ff, 0x42b8ff, 0xffa53a, 0xc35bff];
 function localInput(e) {
@@ -1072,7 +1073,9 @@ function localInput(e) {
   return inp;
 }
 
-function simStep(dt, now) {
+// oran: bu karedeki adımların kaçta kaçı bitti. Rakibin gövdesi kare başına değil adım adım taşınır; yoksa düşük kare
+// hızında tek adımda metrelerce sıçrayıp çarptığı kayakçıyı savurur.
+function simStep(dt, now, oran = 1) {
   const active = now >= race.startAt;
   // gerçek fizik: motor geri sayımda hazırsa bu yarış fizikle oynanır
   if (!race.pw && !race.noPhys && physicsReady()) {
@@ -1082,7 +1085,12 @@ function simStep(dt, now) {
   const locals = [];
   for (const e of race.entries.values()) {
     if (e.local) locals.push({ e, p: e.st, inp: localInput(e), others: othersFor(e), ev: [] });
-    else if (race.pw && e.view) race.pw.setRemote(e.ro.id, e.view.x, e.view.z, e.view.ghost);
+    else if (race.pw && e.view) {
+      const v = e.view, g = e.govde ||= { x: v.x, z: v.z, x0: v.x, z0: v.z };
+      if (oran >= 1 || (v.x - g.x0) ** 2 + (v.z - g.z0) ** 2 > 400) { g.x = v.x; g.z = v.z; } else { g.x = g.x0 + (v.x - g.x0) * oran; g.z = g.z0 + (v.z - g.z0) * oran; }
+      if (oran >= 1) { g.x0 = v.x; g.z0 = v.z; }
+      race.pw.setRemote(e.ro.id, g.x, g.z, v.ghost);
+    }
   }
   if (race.pw) race.pw.step(locals, dt, active);
   else for (const L of locals) stepPlayer(L.p, L.inp, dt, track, L.others, L.ev, active);
@@ -1400,7 +1408,8 @@ let last = performance.now();
 let spraySide = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const gecen = Math.max(0, (now - last) / 1000), onceki = last; // son kareden beri geçen gerçek süre
+  let dt = Math.min(0.05, gecen);
   last = now;
   if (!race) {
     // menüde arka plan olarak yavaşça dönen kamera
@@ -1419,17 +1428,26 @@ function frame(now) {
     if (race.hazirDedi) return; // bu telefon hazır, öbürleri bekleniyor
     race.startAt = now + START_IN;
   }
-  race.acc += dt;
+  // Kayakçı gerçek saatle ilerler: telefon donarsa ya da kare hızı düşerse geçen süre silinmez, sonraki karelerde
+  // en çok YETISME kat hızla yakalanır. Çıkıştaki donmanın tamamı, yarış ortasındakinin en çok yarım saniyesi sayılır.
+  const cikis = (now - race.startAt) / 1000;
+  const enCok = cikis < 0 ? 0.25 : onceki < race.startAt + 2000 ? Math.max(0.25, Math.min(6, cikis)) : 0.5;
+  race.acc += Math.min(gecen, enCok);
+  race.hak = race.hak % 1 + Math.min(gecen, 0.1) * YETISME / FIXED;
   let steps = 0;
-  while (race.acc >= FIXED && steps < 5) {
+  const adimT = performance.now(), plan = Math.min(Math.floor(race.acc / FIXED + 1e-9), Math.floor(race.hak));
+  while (race.acc >= FIXED && steps + 1 <= race.hak) {
+    if (steps >= 5 && performance.now() - adimT > 40) break; // hesap yetişmiyorsa kareyi uzatma
     // bir önceki fizik adımının durumu: ekran yenileme hızı (120 Hz ProMotion) fizikten (60 Hz)
     // farklı olunca konumu iki adım arasında yumuşatmak için
     for (const e of race.entries.values()) if (e.local) { const s = e.st; (e.prev ||= {}); e.prev.x = s.x; e.prev.z = s.z; e.prev.y = s.y; e.prev.heading = s.heading; e.prev.vdir = s.vdir; }
-    simStep(FIXED, now); race.acc -= FIXED; steps++;
+    race.acc -= FIXED; steps++;
+    simStep(FIXED, now - race.acc * 1000, plan > 1 ? steps / plan : 1); // adımın kendi anı: çıkış ve bitiş süresi kare hızından etkilenmez
     if (!race) return;
   }
-  if (steps === 5) race.acc = 0;
-  if (!race) return;
+  if (cikis > 10) race.acc = Math.min(race.acc, 0.5);
+  // kamera ve efektler kayakçının aldığı yola ayak uydurur (akıcı telefonda dt değişmez)
+  if (gecen > 0.05 || steps > 4 || race.acc > 0.05) dt = Math.max(dt, Math.min(0.25, Math.max(gecen, steps * FIXED)));
   const alpha = Math.max(0, Math.min(1, race.acc / FIXED));
   // fizik adımları arasında ara konum (titremesiz kamera ve kayakçı)
   const lerpA = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * alpha; };
