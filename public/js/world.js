@@ -2715,6 +2715,8 @@ export class World {
   }
 
   shake(a) { if (this.camShake < 0.02) this.shakeT0 = this.time; this.camShake = Math.max(this.camShake, a); }
+  // rüzgâr koridoruna giriş: çizgiler parlar, görüş açısı bir an genişler (hız hissi), hafif sarsıntı
+  koridorGiris() { this.cizgi.giris(); this.fovVur = 1; this.shake(0.07); }
 
   render(dt, focus) {
     // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
@@ -2848,7 +2850,8 @@ export class World {
       this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
       this.camera.rotateZ(this.camRoll + this.darbeS * 0.06);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
-      const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10;
+      this.fovVur = Math.max(0, (this.fovVur || 0) - dt / 0.7);
+      const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10 + this.fovVur * 4;
       // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
       cp.x -= this.rumX || 0; cp.y -= this.rumY || 0;
       // çarpma sarsıntısı da aynı yolla: sıfırdan başlayan sönümlü dalga (kare-kare rastgele değil)

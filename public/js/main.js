@@ -1271,7 +1271,7 @@ function handleEvents(e, ev) {
         else if (v.t === 'barFull') { toast(cev('BOOST HAZIR!'), '#ffb347'); sfx.play('ready'); }
         else if (v.t === 'boost' || v.t === 'itemBoost') { if (v.t === 'boost') race.boost++; sfx.play('nitro'); titre(45); world.shake(0.15); }
         else if (v.t === 'ghost') { toast(cev('HAYALET MODU'), '#cfe8ff'); sfx.play('ghost'); }
-        else if (v.t === 'draft') { toast(cev('RÜZGAR KORİDORU!'), '#aef'); sfx.play('draft'); }
+        else if (v.t === 'draft') { toast(cev('RÜZGAR KORİDORU!'), '#aef'); sfx.play('draft'); world.koridorGiris(); titre(30); }
         else if (v.t === 'driftLost') toast(cev('DRİFT BOZULDU'), '#ff8a8a');
         else if (v.t === 'driftPerfect') race.perfect = true;
     }
