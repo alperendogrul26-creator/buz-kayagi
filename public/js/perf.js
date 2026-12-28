@@ -424,7 +424,12 @@ export class Post {
         }
         void main(){
           vec2 dB = vUv - center; float k = strength * smoothstep(0.24, 0.68, length(dB)); vec3 c = texture2D(tDiffuse, vUv).rgb;
+          #ifdef OLCUM_KOPYA
+            gl_FragColor = vec4(c, 1.0); return;
+          #endif
+          #ifndef OLCUM_DUZ
           if (k < 0.004) c = yumusat(vUv, c);
+          #endif
           if (k > 0.0) { // hız bulanıklığı; parlama zaten yumuşak olduğundan 8 yerine 2 okuma aynı sonucu verir
             for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - dB * k * float(i) / 8.0).rgb;
             c = c / 8.0 + 0.5 * (glow(vUv - dB * k * 0.1875) + glow(vUv - dB * k * 0.6875));

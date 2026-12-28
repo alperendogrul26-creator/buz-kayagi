@@ -1412,7 +1412,9 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya });
+      const secenek = { sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya };
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, secenek);
+      this._araziYap = (q) => terrainMaterial(A, this.sunDir, half, q, secenek); // "Bu anı ölç": aynı zemin daha yalın gölgelendiriciyle
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true; terrain.name = 'arazi';

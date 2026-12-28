@@ -16,9 +16,9 @@ export async function teshis(world, ek, ilerleme) {
   // tek kare: [komutların verilmesi ms, ekran kartının bitirmesi ms, çizim sayısı, üçgen]
   const ciz = () => { R.info.reset(); world._teshisIc = true; const a = performance.now(); world.render(0, F); const t = performance.now() - a; world._teshisIc = false; return [t - world._bekleMs, world._bekleMs, R.info.render.calls, R.info.render.triangles]; };
   // ac/kapat sırayla: n çift kare. Dönen: açıkken ve kapalıyken ortalamalar
-  const cift = async (ac, kapat, n = 30) => {
+  const cift = async (ac, kapat, n = 30, isin = 2) => {
     const A = [0, 0, 0, 0], B = [0, 0, 0, 0];
-    for (let i = -2; i < n; i++) {
+    for (let i = -isin; i < n; i++) {
       await kare(); ac(); const a = ciz(); await kare(); kapat(); const b = ciz();
       if (i >= 0) for (let k = 0; k < 4; k++) { A[k] += a[k] / n; B[k] += b[k] / n; }
     }
@@ -36,6 +36,27 @@ export async function teshis(world, ek, ilerleme) {
     if (world.composer && world.composer.bloom) { const P = world.composer, b = P.bloom; V.push(['parlama', fark(await cift(() => { P.bloom = null; }, () => { P.bloom = b; }))]); P.bloom = b; }
     { const f = fark(await cift(() => { world.blurS = 0; }, () => { world.blurS = 0.055; })); V.push(['hız bulanıklığı', f]); world.blurS = 0; }
     { const f = fark(await cift(() => { C.hiz = 0; C.ruz = C.ruzH = 0; }, () => { C.hiz = 0.85; C.ruz = C.ruzH = 1; })); V.push(['hız ve rüzgâr çizgileri', f]); C.hiz = 0; C.ruz = C.ruzH = 0; }
+    // NEDENLER: parça yerinde kalır, yalnız gölgelendiricisinin bir bölümü çıkarılır (ilk kareler derleme içindir, sayılmaz)
+    const N = [], neden = async (ad, yalin, tam) => { ilerleme(cev('Ölçülüyor: nedenler {0}', N.length + 1)); try { const f = fark(await cift(yalin, tam, 30, 4)); N.push([ad, f.gpu, f.cpu]); } catch (e) { N.push([ad + ' (ölçülemedi)', 0, 0]); } tam(); };
+    {
+      const sm = R.shadowMap, gunes = world.sun, P = world.composer, zemin = []; S.traverse((o) => { if (o.isMesh && o.name === 'arazi') zemin.push(o); });
+      // gölge haritası çizilmeden: yalnız yüzeylerin gölgeyi okuması (her pikselde 16 okuma)
+      if (gunes && gunes.castShadow) { sm.autoUpdate = false; await neden('gölgeyi okuma: bütün yüzeyler', () => { gunes.castShadow = false; }, () => { gunes.castShadow = true; }); sm.autoUpdate = true; sm.needsUpdate = true; }
+      if (zemin.length) {
+        const m0 = zemin[0].material, tak = (m) => () => { for (const z of zemin) z.material = m; };
+        await neden('gölgeyi okuma: yalnız zemin', () => { for (const z of zemin) z.receiveShadow = false; }, () => { for (const z of zemin) z.receiveShadow = true; });
+        if (world._araziYap && world.quality !== 'low') {
+          for (const q of ['mid', 'low']) if (q !== world.quality) { const m = world._araziYap(q); await neden('zemin gölgelendiricisi: ' + (q === 'mid' ? 'Orta' : 'Düşük') + ' hali', tak(m), tak(m0)); m.dispose(); }
+        }
+        { const m = new m0.constructor({ color: 0xe6eef8, roughness: 1, metalness: 0 }); await neden('zemin gölgelendiricisi: dokusuz, yalnız ışık', tak(m), tak(m0)); m.dispose(); }
+      }
+      if (S.environment) { const e = S.environment; await neden('çevre ışığı: bütün yüzeyler', () => { S.environment = null; }, () => { S.environment = e; }); }
+      if (P && P.mat) {
+        const yap = (t) => { const m = P.mat.clone(); m.uniforms = P.mat.uniforms; m.defines = { ...P.mat.defines, [t]: '' }; return m; }, tak = (m) => () => { P.quad.material = m; };
+        for (const [ad, t] of [['son geçiş: kenar yumuşatma', 'OLCUM_DUZ'], ['son geçiş: tümü (yalın kopyaya göre)', 'OLCUM_KOPYA']]) { const m = yap(t); await neden(ad, tak(m), tak(P.mat)); m.dispose(); }
+      }
+    }
+    O.neden = N.sort((a, b) => b[1] - a[1]);
     // çözünürlük kare kare değiştirilemez (her değişim bellek ayırır): blok halinde
     if (pr0 > 1.5) {
       ilerleme(cev('Ölçülüyor: çözünürlük'));
@@ -69,7 +90,7 @@ export async function teshisAc(world, ek) {
   const serit = document.createElement('div');
   serit.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:61;background:#0a1a3a;color:#fff;font:700 13px system-ui;padding:6px 14px;border-radius:10px;pointer-events:none';
   document.body.appendChild(serit);
-  const ilerleme = (m) => { serit.textContent = m + ' · ' + cev('telefonu bırakma, 30 sn'); };
+  const ilerleme = (m) => { serit.textContent = m + ' · ' + cev('telefonu bırakma, 40 sn'); };
   ilerleme(cev('Ölçülüyor…'));
   let O = null, hata = '';
   try { O = await teshis(world, ek, ilerleme); } catch (e) { hata = String((e && e.message) || e); }
@@ -83,7 +104,7 @@ export async function teshisAc(world, ek) {
   const sol = [`${cev('SAHNE')}: ${cev('komut')} ${O.taban.cpu.toFixed(1)} + ${cev('ekran kartı')} ${O.taban.gpu.toFixed(1)} ms  (${cev('sonda')} ${O.tabanSon.cpu.toFixed(1)} + ${O.tabanSon.gpu.toFixed(1)})`,
     `${O.taban.cizim} ${cev('çizim')}, ${O.taban.ucgen} ${cev('bin üçgen')}`, `${cev('sahne gizli')}: ${O.bos.cpu.toFixed(1)} + ${O.bos.gpu.toFixed(1)} ms`,
     `${cev('yarışta kare arası')} ${O.yarisKare.toFixed(1)} ms`, `${O.kalite} x${O.pr}  ${O.boyut}`, `${O.gpu || ''}`, `${O.harita || ''} ${O.metre || ''} m  ${O.hiz || ''} km/sa`];
-  const sag = [cev('PARÇA KAPANINCA KAZANILAN: ekran kartı ms, komut ms, çizim, bin üçgen'), ...O.parcalar.map(([ad, g, c, n, u]) => `  ${f(g).padStart(5)} ${f(c).padStart(5)} ${String(n).padStart(4)} ${String(u).padStart(4)}  ${cev(ad)}`)];
+  const sag = [...(O.neden && O.neden.length ? [cev('NEDEN: bu bölüm çıkınca kazanılan (ekran kartı ms, komut ms)'), ...O.neden.map(([ad, g, c]) => `  ${f(g).padStart(5)} ${f(c).padStart(5)}  ${cev(ad)}`), ''] : []), cev('PARÇA KAPANINCA KAZANILAN: ekran kartı ms, komut ms, çizim, bin üçgen'), ...O.parcalar.map(([ad, g, c, n, u]) => `  ${f(g).padStart(5)} ${f(c).padStart(5)} ${String(n).padStart(4)} ${String(u).padStart(4)}  ${cev(ad)}`)];
   d.innerHTML = `<div style="margin-bottom:8px;display:flex;gap:10px"><button id="tsKopya" style="font:700 13px system-ui;padding:8px 14px">${cev('Kopyala')}</button><button id="tsKapat" style="font:700 13px system-ui;padding:8px 14px">${cev('Kapat')}</button><span style="align-self:center;opacity:.7">${cev('Kopyala deyip sohbete yapıştır.')}</span></div>
     <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><pre style="margin:0;font:inherit">${sol.join('\n')}</pre><pre style="margin:0;font:inherit">${sag.join('\n')}</pre></div>`;
   d.querySelector('#tsKapat').onclick = () => d.remove();
