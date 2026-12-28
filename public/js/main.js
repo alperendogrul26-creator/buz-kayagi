@@ -878,13 +878,13 @@ $('durKayit').onclick = () => {
   const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
   sm.render = function (a, b, c) { iz('ciz:golge'); ciz0.call(sm, a, b, c); iz('ciz:sahne'); };
   const pr0 = R.getPixelRatio();
-  world._teshis = true; world._kip = 'bekle'; // kayıt boyunca otomatik çözünürlük ve bekleme kararı karışmasın
+  world._teshis = true; // kayıt boyunca otomatik çözünürlük karışmasın
   const V = [
     { ad: 'olağan' },
     { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
     { ad: 'çözünürlük x1.5', ac: () => world._setPR(Math.min(pr0, 1.5)), kapat: () => world._setPR(pr0) },
-    { ad: 'bekleme yok', ac: () => { world._kip = 'gonder'; }, kapat: () => { world._kip = 'bekle'; } },
-    { ad: 'eski düzen', ac: () => { world._kip = 'yok'; hudHer = true; }, kapat: () => { world._kip = 'bekle'; hudHer = false; } },
+    { ad: 'bekleyerek', ac: () => { world._kip = 'bekle'; }, kapat: () => { world._kip = null; } },
+    { ad: 'eski düzen', ac: () => { world._kip = 'yok'; hudHer = true; }, kapat: () => { world._kip = null; hudHer = false; } },
     { ad: 'yazılar her karede', ac: () => { hudHer = true; }, kapat: () => { hudHer = false; } },
   ];
   devamEt();
@@ -1717,7 +1717,7 @@ function frame(now) {
   const menu = menuTempo();
   if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
   if (K.on) { if (!race || race.myFinished || (race.durdu && K.F.length)) kayitBitir(); else if (!race.durdu) kareBas(now); }
-  world.kareMs = tempo.kareMs; world.ekranMs = tempo.ekranMs; world.menude = !race;
+  world.kareMs = tempo.kareMs; world.menude = !race;
   let gecen = Math.max(0, (now - last) / 1000); const onceki = last; // son kareden beri geçen gerçek süre
   let dt = Math.min(0.05, gecen);
   last = now;
