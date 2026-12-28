@@ -875,22 +875,21 @@ if (location.pathname.includes('/deneme') || location.search.includes('olc')) $(
 // "Ölçerek devam et": yarış sürer, 15 saniye boyunca her karenin süresi bölümlerine ayrılıp kaydedilir, sonra sonuç gösterilir
 if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durKayit').classList.remove('hidden');
 $('durKayit').onclick = () => {
-  const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, P = world.composer, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
+  const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
   sm.render = function (a, b, c) { iz('ciz:golge'); ciz0.call(sm, a, b, c); iz('ciz:sahne'); };
-  const pr0 = R.getPixelRatio(), gizli = []; let bloom = null;
-  world._teshis = true; // kayıt boyunca otomatik çözünürlük karışmasın
+  const pr0 = R.getPixelRatio();
+  world._teshis = true; world._kip = 'bekle'; // kayıt boyunca otomatik çözünürlük ve bekleme kararı karışmasın
   const V = [
     { ad: 'olağan' },
     { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
-    { ad: 'çözünürlük x1', ac: () => world._setPR(1), kapat: () => world._setPR(pr0) },
-    { ad: 'gölge durdu', ac: () => { sm.autoUpdate = false; }, kapat: () => { sm.autoUpdate = true; sm.needsUpdate = true; } },
-    { ad: 'parlama yok', ac: () => { if (P && P.bloom) { bloom = P.bloom; P.bloom = null; } }, kapat: () => { if (bloom) { P.bloom = bloom; bloom = null; } } },
-    { ad: 'rakipler gizli', ac: () => { for (const [id, k] of world.skiers) if (id !== myId && k.root && k.root.visible) { k.root.visible = false; gizli.push(k.root); } }, kapat: () => { for (const o of gizli) o.visible = true; gizli.length = 0; } },
-    { ad: 'ekran kartı beklenir', ac: () => { world._gpuBekle = true; }, kapat: () => { world._gpuBekle = false; } },
+    { ad: 'çözünürlük x1.5', ac: () => world._setPR(Math.min(pr0, 1.5)), kapat: () => world._setPR(pr0) },
+    { ad: 'bekleme yok', ac: () => { world._kip = 'gonder'; }, kapat: () => { world._kip = 'bekle'; } },
+    { ad: 'eski düzen', ac: () => { world._kip = 'yok'; hudHer = true; }, kapat: () => { world._kip = 'bekle'; hudHer = false; } },
+    { ad: 'yazılar her karede', ac: () => { hudHer = true; }, kapat: () => { hudHer = false; } },
   ];
   devamEt();
-  baslat(V, window.__kayitBlok || 90, 3, async () => {
-    sm.render = ciz0; world._teshis = false;
+  baslat(V, window.__kayitBlok || 75, 4, async () => {
+    sm.render = ciz0; world._teshis = false; world._kip = null; hudHer = false;
     const st = race && race.entries.get(myId) && race.entries.get(myId).st;
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
     const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
@@ -1532,14 +1531,17 @@ function setItem(type) {
 }
 let hudT = 0;
 let hudAir = false;
+// Sürekli değişen göstergeler (süre, hız, halkalar, mini harita) üç karede bir, aynı karede yazılır: aradaki iki karede
+// tarayıcının yeniden işleyeceği yazı kalmaz (iPhone ölçümü: yazılar gizliyken geciken kare yarıya iniyor).
+let hudHer = false, hudTik = true;
 function updateHud(dt, now) {
   const me = race.entries.get(myId);
   if (!me) return;
-  const st = me.st;
+  const st = me.st, tik = hudTik = hudHer || tempo.cizilen % 3 === 0;
   // hız göstergesi ve hız çizgileri
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
-  yaz('spdNum', String(kmh));
+  if (tik) yaz('spdNum', String(kmh));
   if (race.mission) {
     const pg = missionProgress(race.mission, race, st);
     const txt = missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : ''), durum = race.mission.type === 'clean' && race.crashes ? 'kotu' : pg && race.mission.type !== 'clean' && pg[0] >= pg[1] ? 'iyi' : '';
@@ -1569,21 +1571,20 @@ function updateHud(dt, now) {
   } else yaz('countdown', '');
 
   const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
-  yaz('timer', fmtTime(tms));
+  if (tik) yaz('timer', fmtTime(tms));
   world.clockMs = tms; // bitişteki süre ekranı
   // boost barı
   const fill = Math.min(1, st.bar);
   const pend = Math.min(1, st.bar + st.driftPending);
-  setRing('boostFill', fill);
+  if (tik) { setRing('boostFill', fill); setRing('boostPending', pend); }
   $('boostFill').classList.toggle('full', st.bar >= 1);
-  setRing('boostPending', pend);
   $('boostBtn').classList.toggle('ready', st.bar >= 1);
   setItem(st.item);
-  stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
+  if (tik) stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
 
   hudT -= dt;
-  if (hudT <= 0) {
+  if (hudT <= 0 && tik) {
     hudT = 0.2;
     const list = standings();
     const myRank = list.findIndex((x) => x.id === myId) + 1;
@@ -1612,9 +1613,7 @@ function drawMinimap(me) {
     mini.cv = $('minimap');
     mini.ctx = mini.cv.getContext('2d');
   }
-  const now = performance.now();
-  if (now - mini.last < 45) return; // ~22 fps yeterli
-  mini.last = now;
+  if (!hudTik) return; // 20 kare/sn yeterli; öteki göstergelerle aynı karede
   const cv = mini.cv, ctx = mini.ctx;
   const css = cv.clientWidth || 120;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1718,7 +1717,7 @@ function frame(now) {
   const menu = menuTempo();
   if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
   if (K.on) { if (!race || race.myFinished || (race.durdu && K.F.length)) kayitBitir(); else if (!race.durdu) kareBas(now); }
-  world.kareMs = tempo.kareMs; world.menude = !race;
+  world.kareMs = tempo.kareMs; world.ekranMs = tempo.ekranMs; world.menude = !race;
   let gecen = Math.max(0, (now - last) / 1000); const onceki = last; // son kareden beri geçen gerçek süre
   let dt = Math.min(0.05, gecen);
   last = now;
