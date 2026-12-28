@@ -8,7 +8,7 @@ import { createTakimSkier } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
 import { yeni } from './features.js';
-import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
+import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
@@ -458,15 +458,16 @@ export class World {
     const r = rand(track.map.id.length * 53 + 11);
     const P = [], U = [];
     const I = [];
-    const count = Math.round(N / 30);
+    const count = Math.round(N / 45), ALT = 4; // ALT: 2 metrede ara nokta; iz kırık değil kavisli görünür
     for (let k = 0; k < count; k++) {
       const i0 = Math.floor(r() * (N - 80)), len = 30 + Math.floor(r() * 90);
-      const amp = 2.5 + r() * 5, lam = 16 + r() * 16, ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
+      const lam = 26 + r() * 22, amp = lam * (0.06 + r() * 0.06), ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
       let d = 0;
       const base = P.length / 3;
-      for (let j = 0; j <= len; j++) {
-        const sm = samples[Math.min(N - 1, i0 + j)];
-        const t = j * 2;
+      for (let j = 0; j <= len * ALT; j++) {
+        const ji = Math.min(N - 2, i0 + Math.floor(j / ALT)), jf = (j % ALT) / ALT, A0 = samples[ji], B0 = samples[ji + 1], mx = (p) => A0[p] + (B0[p] - A0[p]) * jf;
+        const sm = { x: mx('x'), z: mx('z'), tx: mx('tx'), tz: mx('tz'), nx: mx('nx'), nz: mx('nz') };
+        const t = j * 2 / ALT;
         const lat = Math.max(-half + 1.5, Math.min(half - 1.5, c + amp * Math.sin(t * 6.2832 / lam + ph)));
         const dl = amp * 6.2832 / lam * Math.cos(t * 6.2832 / lam + ph);
         // izin yönü: rota yönü + yana kayma
@@ -474,13 +475,13 @@ export class World {
         const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
         const cx = dz, cz = -dx;
         const x = sm.x + sm.nx * lat, z = sm.z + sm.nz * lat;
-        if (j > 0) d += 2;
+        if (j > 0) d += 2 / ALT;
         for (const sd of [1, -1]) {
           const ox = x + cx * 0.17 * sd, oz = z + cz * 0.17 * sd;
           P.push(ox + cx * 0.07, hAt(ox, oz) + 0.035, oz + cz * 0.07, ox - cx * 0.07, hAt(ox, oz) + 0.035, oz - cz * 0.07);
           U.push(0, d, 1, d);
         }
-        if (j < len) { const b = base + j * 4; I.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
+        if (j < len * ALT) { const b = base + j * 4; I.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
       }
       const L0 = len * 2;
       for (let q = base * 2 + 1; q < U.length; q += 2) U[q] /= L0; // 0..1 boyunca
@@ -496,7 +497,7 @@ export class World {
       vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vD;
         void main(){ vec4 c = texture2D(uMap, vec2(vUv.x, fract(vUv.y * 40.0) * 0.5));
-          c.a *= 0.8 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
+          c.a *= 0.6 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
           if (c.a < 0.01) discard; gl_FragColor = c;
           #include <colorspace_fragment>
         }`,
@@ -1777,21 +1778,13 @@ export class World {
     const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
     const iconTex = {};
     const makeBox = yeni('guc') ? boxFactory(ITEM, this.dotTex) : null;
-    if (!makeBox) for (const [k, [icon, color]] of Object.entries(ITEM)) {
-      iconTex[k] = canvasTex(128, 128, (c, w, h) => {
-        const gr = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
-        gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, color); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = gr; c.beginPath(); c.arc(w / 2, h / 2, w / 2, 0, 7); c.fill();
-        c.font = '64px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(icon, w / 2, h / 2 + 4);
-      }, false);
-    }
+    if (!makeBox) for (const [k, [, color]] of Object.entries(ITEM)) iconTex[k] = iconTexture(k, color);
     const ringGeo = new THREE.TorusGeometry(1.35, 0.13, 8, 28);
     const beamGeo = new THREE.CylinderGeometry(0.35, 0.6, 14, 10, 1, true);
     this.boxMeshes = track.boxes.map((b) => {
       if (makeBox) {
-        const { grp, ring, disc } = makeBox(b.type);
-        grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, shadow: disc };
+        const { grp, ring, disc, icon, glow } = makeBox(b.type);
+        grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, icon, glow, shadow: disc };
         grp.position.set(b.x, grp.userData.baseY, b.z); disc.position.set(b.x, hAt(b.x, b.z) + 0.16, b.z);
         g.add(disc, grp);
         return grp;
@@ -1807,7 +1800,7 @@ export class World {
       const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
       beam.position.y = 6;
       grp.add(beam, glow, ring, icon);
-      grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring };
+      grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, icon, glow };
       grp.position.set(b.x, grp.userData.baseY, b.z);
       const sh = new THREE.Mesh(new THREE.CircleGeometry(1.1, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false }));
       sh.rotation.x = -Math.PI / 2;
@@ -2125,11 +2118,36 @@ export class World {
       for (const m of sk.mats) {
         const b = m.userData.asil ||= { t: m.transparent, o: m.opacity }; // baştan saydam olan parça (vizör, kask çıkartması) güç bitince kendi hâline döner
         m.transparent = sk.ghost || b.t; m.opacity = sk.ghost ? 0.3 : b.o; m.needsUpdate = true;
+        // buz mavisi parıltı: beyaz karın üstünde de siluet hep seçilir
+        if (m.emissive) { b.e ||= { c: m.emissive.clone(), i: m.emissiveIntensity }; if (sk.ghost) { m.emissive.setHex(0x1668ff); m.emissiveIntensity = 0.75; } else { m.emissive.copy(b.e.c); m.emissiveIntensity = b.e.i; } }
       }
+      sk.yakin = false;
     }
     if (sk.ghost) {
-      const o = 0.22 + 0.12 * Math.sin(this.time * 10);
+      const o = 0.6 + 0.1 * Math.sin(this.time * 5);
       for (const m of sk.mats) m.opacity = o;
+      if (camD2 < 2500 && airH < 0.3 && st.speed > 5) this.emit(st.x - fx * 0.9, 0.12, st.z - fz * 0.9, this.quality === 'low' ? 1 : 2, { color: 0x8cc8ff, speed: 0.4, up: 0.3, life: 0.5, vx: fx * st.speed * 0.55, vz: fz * st.speed * 0.55, spread: 0.6, size: 0.14 });
+    } else if (!sk.isMe) this._yakinSolma(sk, y);
+  }
+
+  // Kameraya çok yaklaşan rakip yumuşakça saydamlaşır, dibine girince hiç çizilmez (kaskının içi görünmesin)
+  _yakinSolma(sk, y) {
+    const c = this.camera.position, d = Math.hypot(sk.root.position.x - c.x, y + 1.3 - c.y, sk.root.position.z - c.z);
+    const o = this.camInited2 ? THREE.MathUtils.smoothstep(d, 1.9, 3.7) : 1, yakin = o < 0.99;
+    sk.root.visible = o > 0.03;
+    if (!yakin && !sk.yakin) return;
+    if (yakin !== !!sk.yakin) {
+      sk.yakin = yakin;
+      for (const m of sk.mats) { const b = m.userData.asil ||= { t: m.transparent, o: m.opacity }; m.transparent = yakin || b.t; m.needsUpdate = true; }
+    }
+    for (const m of sk.mats) m.opacity = m.userData.asil.o * o;
+  }
+
+  // Ağaca çarpınca dallardan dökülen kar
+  agacKari(x, z) {
+    for (let k = this.quality === 'low' ? 24 : 70; k > 0; k--) {
+      const a = Math.random() * 6.283, r = 0.3 + Math.random() * 1.8;
+      this.emitCrystal(x + Math.sin(a) * r, 1.6 + Math.random() * 4, z + Math.cos(a) * r, { vx: Math.sin(a) * 0.6, vz: Math.cos(a) * 0.6, vy: -0.5 - Math.random() * 1.5, life: 0.7 + Math.random() * 0.6, size: Math.random() < 0.5 ? 0.35 + Math.random() * 0.4 : 0.14, drag: 0.8, op: 0.95 });
     }
   }
 
@@ -2345,7 +2363,7 @@ export class World {
       const delay = n * 0.1;
       this._fxAdd(ring, 0.5 + delay, (o, k, dt) => {
         const kk = Math.max(0, (k * (0.5 + delay) - delay) / 0.5);
-        const sc = 1 + kk * (4 + P * 1.5); o.scale.set(sc, sc * 0.8, 1); o.material.opacity = kk > 0 ? (1 - kk) * (0.22 + P * 0.06) : 0;
+        const sc = 1 + kk * (4 + P * 1.5); o.scale.set(sc, sc * 0.8, 1); o.material.opacity = kk > 0 ? (1 - kk) * (0.1 + P * 0.02) : 0;
         o.position.x += fx * dt * speed * 0.75; o.position.z += fz * dt * speed * 0.75;
       });
     }
@@ -2707,7 +2725,11 @@ export class World {
       this.introOn = front;
       this.roofed = front ? 0 : gs;
       if (this.snow.userData.uni) this.snow.userData.uni.uIn.value = this.roofed; // çatının altına kar yağmaz
-      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7; // yakın takip: kayakçı ekranda büyük
+      // taklada kamera geri ve yana açılır, kayakçı ekranın ortasında kalır; çarpınca ağacın yanından bakar
+      const yum = (v, hedef, hiz) => (v || 0) + (hedef - (v || 0)) * (1 - Math.exp(-dt * hiz));
+      this.takS = yum(this.takS, focus.trick && !front ? 1 : 0, focus.trick ? 5 : 3);
+      this.kazaS = yum(this.kazaS, focus.crash && !front ? 1 : 0, focus.crash ? 6 : 2.5);
+      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -2715,7 +2737,7 @@ export class World {
       const airY = airY0 < 2.5 ? airY0 * 0.45 : airY0 - 1.375;
       this.camAir = (this.camAir || 0) + (airY - (this.camAir || 0)) * Math.min(1, dt * 10);
       const py = pg + this.camAir;
-      const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
+      const tx = focus.x - fx * dist + fz * yana, tz = focus.z - fz * dist - fx * yana;
       // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
       if (focus.air) this.airT += dt;
       else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
@@ -2733,7 +2755,12 @@ export class World {
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
-      this.camera.lookAt(lx, THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, lz);
+      {
+        let hx = lx, hy = THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, hz = lz;
+        const kk = Math.max(this.takS * 0.8, this.kazaS * 0.6), oy = focus.y != null ? Math.max(focus.y, pg) : pg; // bakış kayakçıya yaklaşır
+        if (kk > 0.01) { hx += (focus.x + fx * 2 - hx) * kk; hz += (focus.z + fz * 2 - hz) * kk; hy += (oy + 0.7 - hy) * kk; }
+        this.camera.lookAt(hx, hy, hz);
+      }
       // keskin dönüşte ve driftte hafif yatış (virajın içine)
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
       const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
@@ -2778,6 +2805,7 @@ export class World {
     for (const m of this.boxMeshes) {
       if (!m.visible) continue;
       m.userData.ring.rotation.y += dt * 2.2;
+      { const c = this.camera.position, s = THREE.MathUtils.smoothstep(Math.hypot(m.position.x - c.x, m.position.y - c.y, m.position.z - c.z), 2.5, 9), u = m.userData; u.icon.scale.set(3 * s + 0.001, 3 * s + 0.001, 1); u.glow.scale.set(6 * s + 0.001, 6 * s + 0.001, 1); } // yanından geçerken simge ekranı kaplamaz
       m.position.y = m.userData.baseY + Math.sin(this.time * 2.5 + m.userData.phase) * 0.3;
       if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 4));
     }
@@ -2794,7 +2822,7 @@ export class World {
     this.scene.updateMatrixWorld();
     if (this.gear) this.gear.update();
     this.camera.updateMatrixWorld();
-    if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1;
+    if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1 + (this.kazaS || 0);
     else firGoz.value.w = 0;
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);

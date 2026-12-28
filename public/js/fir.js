@@ -129,7 +129,8 @@ export const firWind = { value: 0 };
 // xyz: kayakçının kameraya göre yeri, w: açıklık (0 kapalı)
 export const firGoz = { value: new THREE.Vector4(0, 0, -5, 0) };
 const GOZ = `float goz(vec3 p) { float zk = max(0.05, -p.z), zs = max(1.0, -uGoz.z), aci = length(p.xy / zk - uGoz.xy / zs);
-  return uGoz.w * max(smoothstep(0.5, 0.3, aci) * smoothstep(zs + 0.5, zs - 0.3, zk), smoothstep(3.2, 2.0, length(p))); }`;
+  float kz = clamp(uGoz.w - 1.0, 0.0, 1.0); // çarpma: kayakçının içinde durduğu ağaç da açılır
+  return min(uGoz.w, 1.0) * max(smoothstep(0.5 + 0.35 * kz, 0.3 + 0.2 * kz, aci) * smoothstep(zs + 0.5 + 3.5 * kz, zs - 0.3 + 2.5 * kz, zk), smoothstep(3.2, 2.0, length(p))) * (1.0 - 0.3 * kz); }`;
 // dalda köşe başına hesaplanır (yüzlerce küçük kart, ucuz); gövdenin köşeleri 10 m arayla durduğundan pikselde
 const gozAc = (sh, govde) => {
   sh.uniforms.uGoz = firGoz;

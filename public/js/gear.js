@@ -526,7 +526,7 @@ const ICONS = {
   ghost: (c) => { c.beginPath(); c.moveTo(-40, 52); c.lineTo(-40, -8); c.bezierCurveTo(-40, -74, 40, -74, 40, -8); c.lineTo(40, 52); c.quadraticCurveTo(27, 30, 14, 50); c.quadraticCurveTo(0, 32, -14, 50); c.quadraticCurveTo(-27, 30, -40, 52); c.fill(); c.globalCompositeOperation = 'destination-out'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 15, -12, 7.5, 11, 0, 0, 7); c.fill(); } c.globalCompositeOperation = 'source-over'; },
   bullet: (c) => { c.lineWidth = 11; c.beginPath(); c.arc(0, 0, 40, 0, 7); c.stroke(); c.beginPath(); c.arc(0, 0, 11, 0, 7); c.fill(); c.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; c.moveTo(Math.cos(a) * 26, Math.sin(a) * 26); c.lineTo(Math.cos(a) * 62, Math.sin(a) * 62); } c.stroke(); },
 };
-function iconTexture(type, color) {
+export function iconTexture(type, color) {
   // simge ayrı tuvalde beyaz çizilir, sonra parlak renkli cam rozetin üstüne basılır
   const ic = document.createElement('canvas'); ic.width = ic.height = 256; const x = ic.getContext('2d'); x.translate(128, 128); x.scale(0.98, 0.98); x.fillStyle = x.strokeStyle = '#fff'; ICONS[type](x);
   return canvas(256, 256, (c, w) => {
@@ -558,6 +558,6 @@ export function boxFactory(ITEM, dotTex) {
     const m = M[type], grp = new THREE.Group(), ring = new THREE.Mesh(ringGeo, m.ring), icon = new THREE.Sprite(m.icon), glow = new THREE.Sprite(m.glow), beam = new THREE.Mesh(beamGeo, m.beam);
     icon.scale.set(3, 3, 1); glow.scale.set(6.5, 6.5, 1); beam.position.y = 6;
     grp.add(beam, glow, ring, icon);
-    return { grp, ring, disc: new THREE.Mesh(discGeo, m.disc) };
+    return { grp, ring, icon, glow, disc: new THREE.Mesh(discGeo, m.disc) };
   };
 }

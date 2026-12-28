@@ -130,7 +130,10 @@ button.alt { background: linear-gradient(135deg, #00a6c4, #1d7bf2); }
 
 #goldHud { margin-top: 6px; font-weight: 900; font-size: 18px; color: #ffd24a; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
 #goldHud small { color: #fff3c4; font-size: 13px; }
-#trickName { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 34px; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 0 14px rgba(255,80,200,.9), 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+/* takla adı altta ve küçük: taklanın kendisini kapatmaz */
+#hud.takla #missionHud, #hud.takla #toast { opacity: 0; }
+#missionHud { transition: opacity .2s; }
+#trickName { position: absolute; left: 50%; bottom: max(26px, calc(env(safe-area-inset-bottom) + 14px)); transform: translateX(-50%); font-size: 22px; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 0 14px rgba(255,80,200,.9), 0 3px 8px rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
 #trickName.show { opacity: 1; }
 #rewardBox { margin: 10px 0; padding: 10px 14px; border-radius: 12px; background: rgba(255,200,60,.14); border: 1px solid rgba(255,200,60,.45); line-height: 1.6; }
 #rewardBox b { color: #ffd24a; }

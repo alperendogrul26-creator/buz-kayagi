@@ -998,8 +998,8 @@ function handleEvents(e, ev) {
         socket.emit('fx', { x: v.x, z: v.z, n: 16 });
         break;
       case 'crash':
-        if (me) { race.crashes++; world.shake(0.8); sfx.play('crash'); toast(cev('KAZA!'), '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
-        world.burst(v.x, v.z, 0xffffff, 45);
+        if (me) { race.crashes++; world.shake(0.8); clearTimeout(trickNameT); $('trickName').classList.remove('show'); sfx.play('crash'); toast(cev('KAZA!'), '#ff6b6b'); if (navigator.vibrate) navigator.vibrate([90, 50, 120]); }
+        world.burst(v.x, v.z, 0xffffff, 45); world.agacKari(v.x, v.z);
         socket.emit('fx', { x: v.x, z: v.z, n: 40 });
         break;
       case 'wall':
@@ -1271,6 +1271,7 @@ function updateHud(dt, now) {
     if (pg && race.mission.type !== 'clean' && pg[0] >= pg[1] && !race.missionDone) { race.missionDone = true; toast(cev('GÖREV TAMAM! Bitişe ulaş'), '#7dffb5'); sfx.play('finish'); }
   }
   const inAir = st.wasAir && st.trick < 0;
+  $('hud').classList.toggle('takla', st.trick >= 0);
   if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = cev(inAir ? 'TAKLA' : 'ZIPLA'); }
   $('speedo').classList.toggle('boost', boosting);
   const sl = $('speedLines');
@@ -1530,7 +1531,7 @@ function frame(now) {
   if (!hazir) return;
   if (me) {
     const s = me.st, ip = me.local ? ipos(me) : s;
-    world.render(dt, { ready: startIn > 0, intro, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
+    world.render(dt, { ready: startIn > 0, intro, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, trick: s.trick >= 0 || (!!s.air && !!world.takS && world.takS > 0.3), drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
     sfx.setWind(Math.min(1, s.speed / 70), s.drifting);
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;
