@@ -194,6 +194,7 @@ export class World {
   constructor(canvas) {
     // Orta/Yüksek ekrana yalnız son işlemin düz karesini çizer: tuvalin kendi kenar yumuşatması orada görünmez, yalnız bellek harcar
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: gfxQuality() === 'low', powerPreference: 'high-performance' });
+    this.renderer.debug.checkShaderErrors = false; // her program için hata dökümü istemek ilk kullanımı bekletir; hata olursa çizim zaten görünmez
     this._readQuality();
     this.renderer.setPixelRatio(this.maxPR);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1958,7 +1959,7 @@ export class World {
     // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
     let real = null;
     if (this.assets.takim) {
-      real = createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' });
+      real = createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', ara: this.dilim || null, dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' });
       real.group.scale.setScalar(1.4); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
@@ -1971,11 +1972,23 @@ export class World {
   }
 
   // mağaza için kayakçı önizlemesi (görünüm değişince yeniden kurulur)
-  setPreview(look, color) {
+  // poster arkasında hazırlık: verilen kökün gölgelendiricileri ekranı dondurmadan (arka planda) derlenir
+  async onDerle(root) {
+    const R = this.renderer; if (!R.compileAsync || !root) return;
+    try {
+      R.setRenderTarget(this.composer ? this.composer.rt : null); const p = R.compileAsync(root, this.camera, this.scene); R.setRenderTarget(null);
+      await Promise.race([p, new Promise((r) => setTimeout(r, 4000))]);
+    } catch (e) { R.setRenderTarget(null); }
+  }
+
+  // keskin: mağazada kayakçı yakından görünür, ekranın tam çözünürlüğü kullanılır. Ana menüde bütün vadi göründüğü için
+  // yarıştaki çözünürlük yeter (tam çözünürlükte menü sahnesi telefonu zorluyordu).
+  setPreview(look, color, keskin = false) {
     if (!this.track) return;
-    if (!look) { if (this.previewAt) this._magazaCoz(false); this.removeSkier('__preview'); this.previewAt = null; if (this.assets.takim) this.assets.takim.bosalt(); return; }
+    if (look && this.previewAt && keskin !== !!this._keskin) { this._keskin = keskin; this._magazaCoz(keskin); }
+    if (!look) { this._keskin = false; if (this.previewAt) this._magazaCoz(false); this.removeSkier('__preview'); this.previewAt = null; if (this.assets.takim) this.assets.takim.bosalt(); return; }
     const s = this.track.samples[Math.min(this.track.N - 1, 30)];
-    if (!this.previewAt) this._magazaCoz(true);
+    if (!this.previewAt) { this._keskin = keskin; this._magazaCoz(keskin); }
     this.previewAt = { x: s.x + s.nx * 3, z: s.z + s.nz * 3, heading: Math.atan2(s.tx, s.tz) };
     const sk = this.skiers.get('__preview');
     if (!sk) { this.prevRot = 0; this.prevVel = 0; } else if (sk.real && sk.real.giy) { sk.real.giy(look, color); return; }
@@ -2668,7 +2681,7 @@ export class World {
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
   // sert çarpmada kısa bir görüntü sıçraması: kamera bir an kayakçıya doğru atılır
-  darbe(a) { this.darbeS = a; }
+  darbe(a) { this.darbeK = a; }
   // Telefonun son yarışta oturduğu çözünürlük; bir sonraki yarış oradan başlar ki ilk saniyelerde takılıp düşmesin
   prKaydet() {
     const pr = this.renderer.getPixelRatio();
@@ -2698,7 +2711,7 @@ export class World {
     if (this.skiers.has('__preview')) this.updateSkier('__preview', { x: s.x, z: s.z, heading: h, vdir: h, speed: 0, steer: 0, drift: 0 }, dt);
   }
 
-  shake(a) { this.camShake = Math.max(this.camShake, a); }
+  shake(a) { if (this.camShake < 0.02) this.shakeT0 = this.time; this.camShake = Math.max(this.camShake, a); }
 
   render(dt, focus) {
     // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
@@ -2742,8 +2755,15 @@ export class World {
         const a = p.heading + 0.6;
         const sx = Math.sin(a), sz = Math.cos(a);
         const cy = y + (this.prevLookY ?? 0.85);
-        this.camera.position.set(p.x + sx * R, cy + R * 0.18, p.z + sz * R);
-        this.camera.lookAt(p.x, cy, p.z);
+        // yakın planda gösterilen parça (baş, eller) ortalanır: kayakçı öne eğik durduğu için bunlar gövde ekseninde değildir
+        let ox = 0, oz = 0;
+        { const s0 = this.skiers.get('__preview'), K = s0 && s0.real && s0.real.kemik; let n = 0;
+          if (K && this.prevOdak) for (const ad of this.prevOdak) if (K[ad]) { K[ad].getWorldPosition(_v); ox += _v.x - p.x; oz += _v.z - p.z; n++; }
+          if (n) { ox /= n; oz /= n; } if (Math.hypot(ox, oz) > 1.5) ox = oz = 0; }
+        this.prevOx = (this.prevOx || 0) + (ox - (this.prevOx || 0)) * yk; this.prevOz = (this.prevOz || 0) + (oz - (this.prevOz || 0)) * yk;
+        const ex = p.x + this.prevOx, ez = p.z + this.prevOz;
+        this.camera.position.set(ex + sx * R, cy + R * 0.18, ez + sz * R);
+        this.camera.lookAt(ex, cy, ez);
         if (Math.abs(this.camera.fov - 50) > 0.1) this.camera.fov = 50;
         this.camera.setViewOffset(cw, ch, cw / 2 - (fr.x0 + fr.x1) / 2, ch / 2 - (fr.y0 + fr.y1) / 2, cw, ch);
         this.camera.updateProjectionMatrix();
@@ -2764,7 +2784,7 @@ export class World {
       this.boostS += ((focus.boost ? 1 : 0) - this.boostS) * Math.min(1, dt * (focus.boost ? 4 : 1.6));
       this.driftS += ((focus.drift ? 1 : 0) - this.driftS) * Math.min(1, dt * 3);
       // driftte kamera hız yönüne daha çok bakar: kayakçı yan dönmüş görünür, kayma hissedilir
-      const vw = 0.4 + 0.35 * this.driftS;
+      const vw = (0.4 + 0.35 * this.driftS) * THREE.MathUtils.smoothstep(focus.speed, 1.5, 7); // dururken hız yönü belirsizdir, kamera savrulmasın
       const yawTarget = focus.heading + angDiff(focus.vdir, focus.heading) * vw;
       const prevYaw = this.camYaw;
       this.camYaw += angDiff(yawTarget, this.camYaw) * Math.min(1, dt * (focus.crash ? 1 : 5 + 3 * this.boostS));
@@ -2783,35 +2803,37 @@ export class World {
       const yum = (v, hedef, hiz) => (v || 0) + (hedef - (v || 0)) * (1 - Math.exp(-dt * hiz));
       this.takS = yum(this.takS, focus.trick && !front ? 1 : 0, focus.trick ? 5 : 3);
       this.kazaS = yum(this.kazaS, focus.crash && !front ? 1 : 0, focus.crash ? 6 : 2.5);
-      this.darbeS = (this.darbeS || 0) * Math.exp(-dt * 5);
+      // darbe ve iniş çökmesi bir karede değil, birkaç karede yumuşakça gelir: tek karelik sıçrama takılma gibi görünür
+      this.darbeK = (this.darbeK || 0) * Math.exp(-dt * 5); this.darbeS = yum(this.darbeS, this.darbeK, 22);
       const dist = 3.3 - this.darbeS * 0.9 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
-      // küçük zıplamada kamera yarım izler (ekran zıplamasın), rampa uçuşunda tam takip
-      const airY = airY0 < 2.5 ? airY0 * 0.45 : airY0 - 1.375;
-      this.camAir = (this.camAir || 0) + (airY - (this.camAir || 0)) * Math.min(1, dt * 10);
+      // küçük zıplamada kamera yarım izler (ekran zıplamasın), rampa uçuşunda tam takip.
+      // Kayakçının kendi yüksekliğinden aşağı doğru ölçülür: rampa ucunda alttaki zemin birden alçalınca kamera sıçramaz
+      const dus = airY0 < 2.5 ? airY0 * 0.55 : 1.375;
+      this.camDus = (this.camDus || 0) + (dus - (this.camDus || 0)) * Math.min(1, dt * 10);
+      this.camAir = Math.max(0, airY0 - this.camDus);
       const py = pg + this.camAir;
       const tx = focus.x - fx * dist + fz * yana, tz = focus.z - fz * dist - fx * yana;
       // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
       if (focus.air) this.airT += dt;
-      else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
-      this.landDip *= Math.exp(-dt * 6);
+      else { if (this.airT > 0.3) this.landK = Math.min(0.6, (this.airT - 0.15) * 0.9); this.airT = 0; } // küçük sekmede kamera çökmez
+      this.landK = (this.landK || 0) * Math.exp(-dt * 6); this.landDip = yum(this.landDip, this.landK, 16);
       // kamera oyuncunun biraz üstünde; arkadaki yokuşa gömülmesin
       const ty = Math.max(py + 3.1 - gs * 0.35 + this.boostS * 0.1 - this.landDip, hAt(tx, tz) + 2.2 - gs * 0.7);
       const cp = this.camera.position;
-      if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; }
+      if (!this.camInited2) { cp.set(tx, ty, tz); this.camInited2 = true; this.bakR = null; }
       // hızla geride kalmasın: kamera oyuncuya sıkı bağlı (yön zaten yumuşatılıyor)
       const k = 1 - Math.exp(-dt * 40);
-      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; cp.y += (ty - cp.y) * (1 - Math.exp(-dt * (focus.air ? 8 : 25)));
-      if (this.camShake > 0) {
-        cp.x += (Math.random() - 0.5) * this.camShake;
-        cp.y += (Math.random() - 0.5) * this.camShake;
-        this.camShake = Math.max(0, this.camShake - dt * 2.5);
-      }
+      cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; this.yHiz = yum(this.yHiz ?? 25, focus.air ? 8 : 25, focus.air ? 12 : 4); // inişte takip hızı birden değişmez: kamera bir karede aşağı atlamaz
+      cp.y += (ty - cp.y) * (1 - Math.exp(-dt * this.yHiz));
+      if (this.camShake > 0) this.camShake = Math.max(0, this.camShake - dt * 2.5);
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
       {
         let hx = lx, hy = THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, hz = lz;
+        // bakış yüksekliği kameraya göre yumuşar: rampa ucunda ilerideki zemin birden alçalınca görüntü bir karede eğilmez
+        this.bakR = this.bakR == null ? hy - cp.y : yum(this.bakR, hy - cp.y, 10); hy = cp.y + this.bakR;
         const kk = Math.max(this.takS * 0.8, this.kazaS * 0.6), oy = focus.y != null ? Math.max(focus.y, pg) : pg; // bakış kayakçıya yaklaşır
         if (kk > 0.01) { hx += (focus.x + fx * 2 - hx) * kk; hz += (focus.z + fz * 2 - hz) * kk; hy += (oy + 0.7 - hy) * kk; }
         this.camera.lookAt(hx, hy, hz);
@@ -2825,9 +2847,10 @@ export class World {
       const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10;
       // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
       cp.x -= this.rumX || 0; cp.y -= this.rumY || 0;
-      const j = this.boostS * 0.03, tt = this.time;
-      this.rumX = j * (Math.sin(tt * 21.0) * 0.6 + Math.sin(tt * 33.7) * 0.4);
-      this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4);
+      // çarpma sarsıntısı da aynı yolla: sıfırdan başlayan sönümlü dalga (kare-kare rastgele değil)
+      const j = this.boostS * 0.03, tt = this.time, ts = tt - (this.shakeT0 || 0), sj = this.camShake * 0.4 * Math.min(1, ts * 14);
+      this.rumX = j * (Math.sin(tt * 21.0) * 0.6 + Math.sin(tt * 33.7) * 0.4) + sj * (Math.sin(ts * 44) * 0.65 + Math.sin(ts * 71) * 0.35);
+      this.rumY = j * (Math.sin(tt * 26.3 + 1.3) * 0.6 + Math.sin(tt * 39.1) * 0.4) + sj * (Math.sin(ts * 51) * 0.6 + Math.sin(ts * 83) * 0.4);
       cp.x += this.rumX; cp.y += this.rumY;
       if (this.ranges) this.ranges.position.set(cp.x, cp.y, cp.z);
       if (front) this._introCam(focus.intro);

@@ -73,11 +73,12 @@ export class Sfx {
   }
   _ayar(ad, kazanc, hz, hiz, yon) {
     const d = this.dongu[ad]; if (!d) return;
-    const t = this.ctx.currentTime;
-    d.g.gain.setTargetAtTime(kazanc, t, 0.07);
-    if (hz) d.suz.frequency.setTargetAtTime(hz, t, 0.08);
-    if (hiz) d.src.playbackRate.setTargetAtTime(hiz, t, 0.08);
-    if (yon !== undefined && d.pan) d.pan.pan.setTargetAtTime(yon, t, 0.06);
+    // yalnız duyulur bir değişiklik olunca yazılır: her karede onlarca ses ayarı göndermek telefonu boşuna yorar
+    const t = this.ctx.currentTime, o = d.son ||= {};
+    if (o.k === undefined || Math.abs(kazanc - o.k) > 0.008 || (kazanc === 0 && o.k !== 0)) { o.k = kazanc; d.g.gain.setTargetAtTime(kazanc, t, 0.07); }
+    if (hz && !(Math.abs(hz - o.hz) < o.hz * 0.03)) { o.hz = hz; d.suz.frequency.setTargetAtTime(hz, t, 0.08); }
+    if (hiz && !(Math.abs(hiz - o.hiz) < 0.008)) { o.hiz = hiz; d.src.playbackRate.setTargetAtTime(hiz, t, 0.08); }
+    if (yon !== undefined && d.pan && !(Math.abs(yon - o.yon) < 0.03)) { o.yon = yon; d.pan.pan.setTargetAtTime(yon, t, 0.06); }
   }
 
   // Kayağın kara değme sesi: hız rüzgârı, dönüş kenar sesini, drift kazımayı artırır; havada kar sesi kesilir.
@@ -85,6 +86,7 @@ export class Sfx {
   surus(s) {
     if (!this.dongu.ruzgar) return;
     if (!s) { for (const ad of Object.keys(this.dongu)) this._ayar(ad, 0); return; }
+    const an = this.ctx.currentTime; if (an - (this._sT || 0) < 0.045) return; this._sT = an; // saniyede ~20 kez yeter
     const v = sinir(s.hiz / 55), yer = s.hava ? 0 : 1, kenar = sinir(s.donus);
     this._ayar('ruzgar', 0.06 + v * v * 0.75 + (s.hava ? 0.12 : 0), 500 + v * 6500, 0.8 + v * 0.45);
     this._ayar('kayma', yer * sinir(s.hiz / 8) * (0.28 + v * 0.3), 1400 + v * 4200 + kenar * 2500, 0.75 + v * 0.45);

@@ -758,10 +758,36 @@ const kayakciliMenu = () => gfxQuality() !== 'low' && !crashSafe() && !race && !
 let menude = false;
 function menuSahne() {
   if (kayakciliMenu() && track && (sahneCanli || (pist.track === track && track))) {
-    if (!sahneCanli) canli(true);
     if (!menude) world.prevRot = world.prevVel = 0;
+    if (!sahneCanli) { menuIsit(); return; } // durağan görüntü dururken hazırlanır, bitince canlı sahneye geçilir
     world.setPreview(lookOf(profile), settings.color); menude = true;
   } else if (menude) { menude = false; if (!shop.open) world.setPreview(null); }
+}
+// Menü sahnesinin ilk gösterimi: kayakçının dokuları ve gölgelendiricileri tek karede hazırlanınca ekran 1-2 sn donuyordu.
+// Durağan görüntü ekrandayken parça parça hazırlanır; her parçanın arasında tarayıcı dokunuşlara bakabilir.
+const ara = () => new Promise((r) => setTimeout(r, 24));
+let isinan = null;
+async function menuIsit() {
+  const t = track; if (isinan === t) return; isinan = t;
+  const gecerli = () => track === t && !race && !sahneCanli && !shop.open;
+  let tam = false;
+  try {
+    world.dilim = ara;
+    try { world.setPreview(lookOf(profile), settings.color); } finally { world.dilim = null; }
+    menude = true;
+    const sk = world.skiers.get('__preview'), ayni = () => gecerli() && world.skiers.get('__preview') === sk;
+    if (sk && sk.real) { await Promise.race([sk.real.hazir, new Promise((r) => setTimeout(r, 8000))]); if (ayni()) await world.onDerle(sk.root); }
+    await ara();
+    for (let i = 0; i < 2 && ayni(); i++) { menuCiz(0.016); await ara(); } // ilk çizim görünmeden yapılır: kalan hazırlık burada biter
+    tam = ayni() && menude;
+  } catch (e) { console.warn('menü sahnesi', e); } finally { isinan = null; }
+  if (tam && kayakciliMenu()) canli(true);
+  else if (gecerli() && kayakciliMenu() && pist.track === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
+}
+function menuCiz(dt) {
+  // kayakçı ekranın ortasında, OYNA tuşunun üstünde
+  const u = $('soloBtn').getBoundingClientRect(), y = document.querySelector('.mUst').getBoundingClientRect();
+  world.render(dt, { preview: true, menu: true, free: { x0: 0, x1: innerWidth, y0: innerWidth > innerHeight ? 0 : y.bottom, y1: Math.max(120, u.top + 8) } });
 }
 const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.levels[l.id] && profile.levels[l.id].done)) || LEVELS[0];
 
@@ -1454,10 +1480,13 @@ function standings() {
 }
 
 // boost halkası: 0..1 doluluk (çember pathLength=100)
+// HUD'a yalnız değer değişince yazılır: aynı yazıyı her karede yeniden yazmak tarayıcıya boşuna iş çıkarır
+const yaz = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
+const stil = (el, ad, v) => { const k = '_' + ad; if (el[k] !== v) { el[k] = v; el.style[ad] = v; } };
 function setRing(id, v) {
   const el = $(id);
-  el.style.strokeDasharray = `${(v * 100).toFixed(1)} 200`;
-  el.style.opacity = v > 0.01 ? 1 : 0; // boşken yuvarlak uç noktası görünmesin
+  stil(el, 'strokeDasharray', `${(v * 100).toFixed(0)} 200`);
+  stil(el, 'opacity', v > 0.01 ? '1' : '0'); // boşken yuvarlak uç noktası görünmesin
 }
 let shownItem;
 function setItem(type) {
@@ -1477,7 +1506,7 @@ function updateHud(dt, now) {
   // hız göstergesi ve hız çizgileri
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
-  $('spdNum').textContent = kmh;
+  yaz('spdNum', String(kmh));
   if (race.mission) {
     const pg = missionProgress(race.mission, race, st);
     const txt = missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : ''), durum = race.mission.type === 'clean' && race.crashes ? 'kotu' : pg && race.mission.type !== 'clean' && pg[0] >= pg[1] ? 'iyi' : '';
@@ -1492,7 +1521,7 @@ function updateHud(dt, now) {
   $('speedo').classList.toggle('boost', boosting);
   const sl = $('speedLines');
   const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
-  sl.style.opacity = lines.toFixed(2);
+  stil(sl, 'opacity', lines.toFixed(2));
   // rüzgar çizgileri yavaşça akar (kare-kare rastgele titreme yerine)
   if (lines > 0.01) { const tt = performance.now() / 1000; sl.style.transform = `rotate(${(Math.sin(tt * 1.7) * 2.5).toFixed(2)}deg) scale(${(1.02 + Math.sin(tt * 9) * 0.015).toFixed(3)})`; }
   // geri sayım
@@ -1502,15 +1531,15 @@ function updateHud(dt, now) {
   const cd = $('countdown');
   if (left > 0) {
     const n = Math.ceil(left / 1000);
-    if (n <= 3) { cd.textContent = n; if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); world.startCount(n); if (n === 1) autoCalibrate('reset'); } } else cd.textContent = '';
+    if (n <= 3) { yaz('countdown', String(n)); if (n !== race.lastCount) { race.lastCount = n; sfx.play('beep'); world.startCount(n); if (n === 1) autoCalibrate('reset'); } } else yaz('countdown', '');
     if (n === 1) autoCalibrate('sample');
   } else if (left > -900) {
     if (race.lastCount !== 0) { race.lastCount = 0; sfx.play('go'); autoCalibrate('apply'); }
-    cd.textContent = cev('BAŞLA!');
-  } else cd.textContent = '';
+    yaz('countdown', cev('BAŞLA!'));
+  } else yaz('countdown', '');
 
   const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
-  $('timer').textContent = fmtTime(tms);
+  yaz('timer', fmtTime(tms));
   world.clockMs = tms; // bitişteki süre ekranı
   // boost barı
   const fill = Math.min(1, st.bar);
@@ -1520,7 +1549,7 @@ function updateHud(dt, now) {
   setRing('boostPending', pend);
   $('boostBtn').classList.toggle('ready', st.bar >= 1);
   setItem(st.item);
-  $('steerDot').style.left = `${50 + st.steer * 50}%`;
+  stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
   $('wind').classList.toggle('on', st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
 
@@ -1529,14 +1558,14 @@ function updateHud(dt, now) {
     hudT = 0.2;
     const list = standings();
     const myRank = list.findIndex((x) => x.id === myId) + 1;
-    $('pos').innerHTML = `${myRank}<sup>/${list.length}</sup>`;
-    $('lap').textContent = st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD)));
-    $('progFill').style.width = `${Math.min(100, (st.trackD / track.finishD) * 100)}%`;
+    const ph = `${myRank}<sup>/${list.length}</sup>`; if (race.posH !== ph) { race.posH = ph; $('pos').innerHTML = ph; }
+    yaz('lap', st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD))));
+    stil($('progFill'), 'transform', `scaleX(${Math.min(1, st.trackD / track.finishD).toFixed(3)})`);
     // sıralama yalnız sıra değişince birkaç saniye görünür: oyuncunun önündeki, kendisi ve arkasındaki
-    if (myRank !== race.sira) { if (race.sira && list.length > 1) { race.siraT = now; $('pos').classList.remove('art', 'dus'); void $('pos').offsetWidth; $('pos').classList.add(myRank < race.sira ? 'art' : 'dus'); } race.sira = myRank; }
+    if (myRank !== race.sira) { if (race.sira && list.length > 1) { race.siraT = now; const iyi = myRank < race.sira; $('pos').animate([{ transform: `scale(${iyi ? 1.5 : 1.3})`, color: iyi ? '#6df0a8' : '#ff8b9b' }, { transform: 'scale(1)', color: '#fff' }], { duration: 500, easing: 'ease-out' }); } race.sira = myRank; }
     const gor = list.length > 1 && (left > 0 || now - (race.siraT || 0) < 2600);
     $('standings').classList.toggle('gor', gor);
-    if (gor) { const a = Math.max(0, Math.min(list.length - 3, myRank - 2)); $('standings').innerHTML = list.slice(a, a + 3).map((x, i) => `<div class="${x.id === myId ? 'me' : ''}"><b>${a + i + 1}</b><i style="background:${x.color}"></i>${escapeHtml(x.name)}</div>`).join(''); }
+    if (gor) { const a = Math.max(0, Math.min(list.length - 3, myRank - 2)), sh = list.slice(a, a + 3).map((x, i) => `<div class="${x.id === myId ? 'me' : ''}"><b>${a + i + 1}</b><i style="background:${x.color}"></i>${escapeHtml(x.name)}</div>`).join(''); if (race.sirH !== sh) { race.sirH = sh; $('standings').innerHTML = sh; } }
     if (race.myFinished) {
       const fi = race.finishList.findIndex((f) => f.pid === myId);
       $('finishNote').innerHTML = `${fi >= 0 && list.length > 1 ? cev('{0}. OLDUN', fi + 1) : cev('BİTİRDİN')}<small>${fmtTime(st.finishTime)}${soloMode ? '' : ' · ' + cev('diğerleri bekleniyor')}</small>`;
@@ -1671,10 +1700,9 @@ function frame(now) {
       world.render(dt, { kursu, free: r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: 0, y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight } }); return;
     }
     if (menude) {
-      // kayakçı ekranın ortasında, OYNA tuşunun üstünde; açık bir panel varsa yalnız durağan kalır
+      // açık bir panel varsa sahne durağan kalır
       if (curScreen !== 'menu') return;
-      const u = $('soloBtn').getBoundingClientRect(), y = document.querySelector('.mUst').getBoundingClientRect();
-      world.render(dt, { preview: true, menu: true, free: { x0: 0, x1: innerWidth, y0: innerWidth > innerHeight ? 0 : y.bottom, y1: Math.max(120, u.top + 8) } });
+      menuCiz(dt);
       return;
     }
     if (curScreen !== 'menu') return; // panelin arkasında hareket etmeyen sahne: telefon boşuna ısınmaz

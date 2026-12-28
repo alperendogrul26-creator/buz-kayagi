@@ -367,16 +367,25 @@ export function createTakimSkier(A, color, look, o = {}) {
     }
   };
   // yeni görünüm: sayfalar inince ağ ve doku birlikte değişir (arada yarım görünüm olmaz)
-  const giy = (look, color) => {
+  // ara: verilirse (menü sahnesi poster arkasında hazırlanırken) 2048'lik desen sayfaları ekran kartına tek tek,
+  // aralarında nefes payıyla yüklenir; hepsi tek karede yüklenince ekran bir süre donuyordu
+  const giy = (look, color, ara) => {
     const no = ++sira, G = gorunum(look && look.g, color), P = plan(G, look), s = {};
     for (const q of P) for (const k in q.s) s[q.s[k]] ||= A.sayfa(q.s[k], sayfaTam);
     if (o.tek) s.g_bolge ||= A.sayfa('g_bolge', sayfaTam);
     const uygula = () => { if (no !== sira || silindi) return; if (o.tek) bolgeU.value = s.g_bolge.t; boya(P, s); giydir(G); };
     const eksik = Object.values(s).filter((q) => !q.t);
+    if (ara) return Promise.all(eksik.map((q) => q.p)).then(async () => {
+      const R = A.renderer;
+      for (const q of Object.values(s)) { if (no !== sira || silindi) return; if (q.t && q.t !== A.B.bos && !R.properties.get(q.t).__webglTexture) { R.initTexture(q.t); await ara(); } }
+      if (no !== sira || silindi) return;
+      if (o.tek) bolgeU.value = s.g_bolge.t; boya(P, s); await ara();
+      if (no === sira && !silindi) giydir(G);
+    });
     if (!eksik.length) { uygula(); return Promise.resolve(); }
     return Promise.all(eksik.map((q) => q.p)).then(uygula);
   };
-  const hazir = giy(look, color);
+  const hazir = giy(look, color, o.ara);
 
   const V1 = new THREE.Vector3(), VD = new THREE.Vector3(0, -1, 0);
   function place(P) {
@@ -394,7 +403,7 @@ export function createTakimSkier(A, color, look, o = {}) {
     }
   }
   return {
-    group, mats: [mat], anim, rig, giy, hazir,
+    group, mats: [mat], anim, rig, giy, hazir, kemik: B,
     hayalet(h) { for (const t of tuyler) t.visible = !h; }, // saydamken tüy katmanları üst üste binip opak görünmesin
     update(s, dt, time, gy = 0, airH = 0) {
       const P = anim.step(s, dt, time, gy, airH);

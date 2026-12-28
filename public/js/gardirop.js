@@ -11,8 +11,9 @@ const $ = (id) => document.getElementById(id);
 const SURUM = new URL(import.meta.url).search, RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp${SURUM}`;
 const SEKME = ['takim', ...YUVALAR, 'cikartma'];
 const AD = { takim: 'Takımlar', cikartma: 'Çıkartma', ...Object.fromEntries(YUVALAR.map((y) => [y, ESYA[y].ad])) };
-// önizleme kamerası: [uzaklık, baktığı yükseklik (kayakçı boyuna göre metre), kayakçının dönüşü]
-const KAM = { takim: [1.14, 0.98, 0.1], kask: [0.42, 2.12, 0.1], gozluk: [0.36, 2.12, 0.35], maske: [0.4, 1.98, 0.35], mont: [0.62, 1.6, 0.2], pantolon: [0.66, 0.85, 0], eldiven: [0.5, 1.32, 0.3], bot: [0.44, 0.25, -0.3], kayak: [0.85, 0.35, 0.9], baton: [0.9, 0.95, 0.4], cikartma: [0.44, 2.1, -0.8] };
+// önizleme kamerası: [uzaklık, baktığı yükseklik (kayakçı boyuna göre metre), kayakçının dönüşü, ortalanacak kemikler]
+// Kayakçı öne eğik durur: yakın planda başı ve elleri gövde ekseninde değildir, kamera eksene bakınca kenara kaçarlar.
+const KAM = { takim: [1.14, 0.98, 0.1], kask: [0.42, 2.12, 0.1, ['Head']], gozluk: [0.36, 2.12, 0.35, ['Head']], maske: [0.4, 1.98, 0.35, ['Head']], mont: [0.62, 1.6, 0.2, ['Spine2']], pantolon: [0.66, 0.85, 0], eldiven: [0.5, 1.32, 0.3, ['LeftHand', 'RightHand']], bot: [0.44, 0.25, -0.3], kayak: [0.85, 0.35, 0.9], baton: [0.9, 0.95, 0.4], cikartma: [0.44, 2.1, -0.8, ['Head']] };
 
 export function createGardirop({ profile, world, sfx, getColor, onChange }) {
   let sek = 'takim', acik = false, bolum = 0, kaydet = 0;
@@ -21,13 +22,13 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
   const anahtar = (y) => y + ':' + secili(y).id;
 
   const goster = () => {
-    world.setPreview(look(), getColor());
+    world.setPreview(look(), getColor(), true);
     const A = world.assets;
-    if (!A.ready) A.promise.then(() => { if (acik) { world.setPreview(look(), getColor()); render(); yakin(); } });
+    if (!A.ready) A.promise.then(() => { if (acik) { world.setPreview(look(), getColor(), true); render(); yakin(); } });
   };
   // yakın plan modelleri ilk açılışta iner; gelince kayakçı ayrıntılı hâliyle yenilenir
-  const yakin = () => { const T = world.assets.takim; if (T && !T.yakin) T.yakinYukle().then((ok) => { if (ok && acik) world.setPreview(look(), getColor()); }); };
-  const kamera = (y) => { [world.prevZoomT, world.prevLookT] = KAM[y]; world.prevRotT = KAM[y][2]; };
+  const yakin = () => { const T = world.assets.takim; if (T && !T.yakin) T.yakinYukle().then((ok) => { if (ok && acik) world.setPreview(look(), getColor(), true); }); };
+  const kamera = (y) => { [world.prevZoomT, world.prevLookT] = KAM[y]; world.prevRotT = KAM[y][2]; world.prevOdak = KAM[y][3] || null; };
   // renk kaydırırken her adımda kayıt ve ağ mesajı gitmesin
   const degisti = () => { goster(); clearTimeout(kaydet); kaydet = setTimeout(() => { kaydet = 0; saveProfile(profile); onChange(); }, 250); };
   const simdiKaydet = () => { if (kaydet) { clearTimeout(kaydet); kaydet = 0; saveProfile(profile); onChange(); } };
@@ -85,7 +86,7 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
     for (const b of L.querySelectorAll('[data-n]')) b.onclick = () => {
       const l = ap[b.dataset.n] || (ap[b.dataset.n] = []), i = l.indexOf(b.dataset.s);
       if (i >= 0) l.splice(i, 1); else { if (l.length >= 3) l.shift(); l.push(b.dataset.s); }
-      [world.prevZoomT, world.prevLookT, world.prevRotT] = KAM[b.dataset.n === 'skis' ? 'kayak' : 'cikartma'];
+      kamera(b.dataset.n === 'skis' ? 'kayak' : 'cikartma');
       render(); degisti();
     };
     $('shopColors').innerHTML = `<p class="small">${cev('Kaska ve kayaklara en çok üçer çıkartma yapışır.')}${secili('kask').sekil === 'pelus' ? cev(' Tüylü kasklarda çıkartma tüyün altında kalır.') : ''}</p>`;
