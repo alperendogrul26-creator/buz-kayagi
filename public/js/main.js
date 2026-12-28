@@ -22,6 +22,7 @@ import { titre, titresimAc } from './titresim.js';
 import { watchUpdates } from './update.js';
 import { cev, dil, dilSec } from './dil.js';
 import { Tempo } from './tempo.js';
+import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
 import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -871,6 +872,32 @@ function durumSurdur(now) {
 $('durDevam').onclick = devamEt;
 // deneme sürümünde: duraklatılan anın bu telefonda neye ne kadar süre harcadığını ölçer (teshis.js)
 if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durOlc').classList.remove('hidden');
+// "Ölçerek devam et": yarış sürer, 15 saniye boyunca her karenin süresi bölümlerine ayrılıp kaydedilir, sonra sonuç gösterilir
+if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durKayit').classList.remove('hidden');
+$('durKayit').onclick = () => {
+  const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, P = world.composer, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
+  sm.render = function (a, b, c) { iz('ciz:golge'); ciz0.call(sm, a, b, c); iz('ciz:sahne'); };
+  const pr0 = R.getPixelRatio(), gizli = []; let bloom = null;
+  world._teshis = true; // kayıt boyunca otomatik çözünürlük karışmasın
+  const V = [
+    { ad: 'olağan' },
+    { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
+    { ad: 'çözünürlük x1', ac: () => world._setPR(1), kapat: () => world._setPR(pr0) },
+    { ad: 'gölge durdu', ac: () => { sm.autoUpdate = false; }, kapat: () => { sm.autoUpdate = true; sm.needsUpdate = true; } },
+    { ad: 'parlama yok', ac: () => { if (P && P.bloom) { bloom = P.bloom; P.bloom = null; } }, kapat: () => { if (bloom) { P.bloom = bloom; bloom = null; } } },
+    { ad: 'rakipler gizli', ac: () => { for (const [id, k] of world.skiers) if (id !== myId && k.root && k.root.visible) { k.root.visible = false; gizli.push(k.root); } }, kapat: () => { for (const o of gizli) o.visible = true; gizli.length = 0; } },
+    { ad: 'ekran kartı beklenir', ac: () => { world._gpuBekle = true; }, kapat: () => { world._gpuBekle = false; } },
+  ];
+  devamEt();
+  baslat(V, window.__kayitBlok || 90, 3, async () => {
+    sm.render = ciz0; world._teshis = false;
+    const st = race && race.entries.get(myId) && race.entries.get(myId).st;
+    let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
+    const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
+    if (race && !race.myFinished) duraklat(true);
+    (await import('./teshis.js')).kayitGoster(O);
+  });
+};
 $('durOlc').onclick = async () => {
   const st = race && race.entries.get(myId) && race.entries.get(myId).st;
   (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0 });
@@ -1680,10 +1707,17 @@ const tempo = new Tempo();
 let sonDokunus = -1e9;
 for (const ad of ['pointerdown', 'pointermove']) addEventListener(ad, () => { sonDokunus = performance.now(); }, { passive: true, capture: true });
 const menuTempo = () => !race && !world.sahne && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
+// dik ekranda saat çubuğunun arkasındaki lacivert şeridin yüksekliği (style.css ile aynı ölçü): sahne onun altına sığdırılır
+let gUst = null; addEventListener('resize', () => { gUst = null; });
+function guvenliUst() {
+  if (gUst == null) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;width:0;height:calc(env(safe-area-inset-top) * 1.24);visibility:hidden'; document.body.appendChild(d); gUst = d.offsetHeight; d.remove(); }
+  return gUst;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const menu = menuTempo();
   if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
+  if (K.on) { if (!race || race.myFinished || (race.durdu && K.F.length)) kayitBitir(); else if (!race.durdu) kareBas(now); }
   world.kareMs = tempo.kareMs; world.menude = !race;
   let gecen = Math.max(0, (now - last) / 1000); const onceki = last; // son kareden beri geçen gerçek süre
   let dt = Math.min(0.05, gecen);
@@ -1700,7 +1734,7 @@ function frame(now) {
     }
     if (kursu && curScreen === 'results') {
       const r = document.querySelector('.sonucP').getBoundingClientRect();
-      world.render(dt, { kursu, free: r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: 0, y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight } }); return;
+      world.render(dt, { kursu, free: r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: Math.min(r.top - 120, guvenliUst()), y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight } }); return;
     }
     if (menude) {
       // açık bir panel varsa sahne durağan kalır
@@ -1733,6 +1767,7 @@ function frame(now) {
   const enCok = cikis < 0 ? 0.25 : onceki < race.startAt + 2000 ? Math.max(0.25, Math.min(6, cikis)) : 0.5;
   race.acc += Math.min(gecen, enCok);
   race.hak = race.hak % 1 + Math.min(gecen, 0.1) * YETISME / FIXED;
+  iz('mantik');
   let steps = 0;
   const adimT = performance.now(), plan = Math.min(Math.floor(race.acc / FIXED + 1e-9), Math.floor(race.hak));
   while (race.acc >= FIXED && steps + 1 <= race.hak) {
@@ -1756,11 +1791,13 @@ function frame(now) {
     return { x: p.x + (s.x - p.x) * alpha, z: p.z + (s.z - p.z) * alpha, y: s.y != null && p.y != null ? p.y + (s.y - p.y) * alpha : s.y,
       heading: lerpA(p.heading, s.heading), vdir: lerpA(p.vdir ?? s.vdir, s.vdir) };
   };
+  iz('ag');
   updateRemotes(dt, now);
   sendStates(now);
   const startIn = (race.startAt - now) / 1000;
 
   // görselleri güncelle
+  iz('kayakci');
   for (const e of race.entries.values()) {
     let v;
     if (e.local) {
@@ -1803,7 +1840,10 @@ function frame(now) {
   if (!hazir) return;
   if (me) {
     const s = me.st, ip = me.local ? ipos(me) : s;
+    if (K.on) K.b = (s.draftT > 0 ? 1 : 0) | (s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0 ? 2 : 0) | (s.air ? 4 : 0) | (steps > 1 ? 8 : 0) | (steps === 0 ? 16 : 0);
+    iz('ciz');
     world.render(dt, { ready: startIn > 0, intro, kutla: race.myFinished ? (now - race.bitisT) / 1000 : 0, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, trick: s.trick >= 0 || (!!s.air && !!world.takS && world.takS > 0.3), drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
+    iz('ses');
     sesler(s, dt, now);
     if (race.iz && !s.finished && now > race.startAt) race.iz.adim(now - race.startAt, s);
     if (race.hayalet) hayaletCiz(dt, now - race.startAt);
@@ -1811,8 +1851,11 @@ function frame(now) {
     const aimOn = s.item === 'bullet' && !race.myFinished && s.spinT <= 0 && s.crashT <= 0;
     input.lock = aimOn ? findLock(s, s.heading - input.aim) : null;
     world.updateAim(aimOn, s.x, s.z, s.heading - input.aim, input.aiming, input.lock);
+    iz('yazilar');
     updateHud(dt, now);
+    iz('harita');
     drawMinimap(s);
+    iz('bosta');
   } else world.render(dt, null);
   if (race.bekliyor && race.frame === 2 && (race.pw || !physicsReady())) {
     world.gpuBekle();

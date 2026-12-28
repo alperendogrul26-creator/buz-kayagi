@@ -406,6 +406,8 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
   body::after { bottom: 0; height: calc(env(safe-area-inset-bottom) * 1.5); background: linear-gradient(0deg, var(--lac) 66%, rgba(10,26,58,0)); }
   /* mağaza paneli ekranın altına kadar iner: altında bulanık bir şerit kalmaz */
   #shop { padding: 0; } .gard .shopPanel { height: 54%; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* sonuç paneli de alta kadar iner ve içeriği kadar uzar: tuşlar yarım kalmaz */
+  #results { padding: 0; } .sonucP { height: auto; min-height: 56%; max-height: 76%; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 }
 
 /* ilk seçim */

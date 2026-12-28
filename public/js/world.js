@@ -14,6 +14,7 @@ import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
+import { iz } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
@@ -2900,6 +2901,7 @@ export class World {
     this.kar.adim(dt, this.time, this.camera, this.sunDir, this._karI, this._karG);
     this._stepWind(dt);
     firWind.value = this.time;
+    iz('ciz:guncelle');
     this._stepFirLod();
     this._stepSnow(dt);
     if (this.rays && this.track) this.rays.step(dt, this.camera, this.track.visualH || this.track.heightAt, this.roofed);
@@ -2910,11 +2912,15 @@ export class World {
     this.camera.updateMatrixWorld();
     if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1 + (this.kazaS || 0);
     else firGoz.value.w = 0;
+    iz('ciz:ayikla');
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);
     if (this.coinMesh) this.coins.update(_fr, this.camera.position);
+    iz('ciz:sahne');
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    if (this._gpuBekle) { iz('ciz:gpu'); const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this._px ||= new Uint8Array(4))); }
+    iz('ciz:cizgi');
     // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
     if (focus && (focus.preview || focus.menu || focus.kursu)) this.cizgi.ayar(0, false);
     else { const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, this.time, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }

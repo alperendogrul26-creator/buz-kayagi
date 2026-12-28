@@ -2,6 +2,7 @@
 // 1) optimizeSteps: haritanın ekranda görünmeyen parçaları ekran kartına hiç gönderilmez.
 // 2) warmUp: gölgelendirici, doku ve tamponlar perde kapalıyken hazırlanır; yarışta ilk kez görünen şey takılma yapmaz.
 // 3) Post: son işlem tek ekran geçişinde birleşir (aynı hesap, daha az bellek trafiği).
+import { iz } from './kayit.js';
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -397,9 +398,11 @@ export class Post {
     const R = this.renderer, U = this.mat.uniforms;
     R.setRenderTarget(this.rt);
     R.render(this.scene, this.camera);
+    iz('ciz:parlama');
     if (this.bloom) U.tBloom.value = this.bloom.run(R, this.rt.texture);
     U.toneMappingExposure.value = R.toneMappingExposure;
     if (!this.blur.enabled) U.strength.value = 0;
+    iz('ciz:son');
     R.setRenderTarget(null);
     this.quad.render(R);
   }
