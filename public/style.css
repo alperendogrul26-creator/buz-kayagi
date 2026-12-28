@@ -408,6 +408,7 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 .gard #shopTabs i { display: grid; place-items: center; } .kart, .gard #shopTabs button, .bolum button, .renkAlt button { border-radius: 3px; font-family: inherit; }
 .kart.on { outline-color: #fff; } .kart.on::after { content: ''; background: var(--yes) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7 10 17l-5-5'/%3E%3C/svg%3E") center/13px no-repeat; }
 .spinHint { position: absolute; left: var(--sol); bottom: var(--alt); display: flex; gap: 6px; align-items: center; padding: 6px 12px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 13px; pointer-events: none; }
+@media (orientation: portrait) { #shop { background: linear-gradient(180deg, transparent 40%, rgba(6,16,38,.6)); } .spinHint { top: max(14px, env(safe-area-inset-top)); bottom: auto; } }
 
 /* ilk seçim */
 .askGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
@@ -419,7 +420,7 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 #pos { font: italic 800 62px/.86 var(--bas); transform-origin: 0 50%; } #pos sup { font-size: 27px; } #pos.art { animation: siraArt .5s; } #pos.dus { animation: siraDus .5s; }
 @keyframes siraArt { 0% { transform: scale(1.5); color: #6df0a8; } } @keyframes siraDus { 0% { transform: scale(1.3); color: #ff8b9b; } }
 #lap { margin-top: 5px; font: italic 700 20px/1 var(--bas); }
-#prog { width: 128px; height: 6px; margin-top: 6px; background: rgba(8,20,46,.45); transform: skewX(-12deg); overflow: hidden; } #progFill { height: 100%; width: 0; background: var(--sar); }
+#prog { width: 128px; height: 6px; margin-top: 6px; background: rgba(8,20,46,.45); transform: skewX(-12deg); overflow: hidden; } #progFill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: 0 50%; background: var(--sar); }
 #goldHud { display: flex; align-items: center; gap: 5px; margin-top: 8px; font: italic 800 20px/1 var(--bas); } #goldHud small { font-size: 16px; color: #ffe48a; }
 #timer { position: absolute; top: var(--ust); left: 50%; transform: translateX(-50%); font: italic 800 26px/1 var(--bas); font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px rgba(8,20,46,.7); }
 #missionHud { position: absolute; top: calc(var(--ust) + 32px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 14px; white-space: nowrap; transition: opacity .3s; } #missionHud.kis { opacity: 0; } #missionHud.iyi { background: rgba(0,130,64,.8); } #missionHud.kotu { background: rgba(190,10,40,.75); }
@@ -434,6 +435,7 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 #btnHint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 8px 14px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 15px; line-height: 1.5; text-align: center; white-space: nowrap; }
 .hudBtn .lb { font: italic 800 13px/1 var(--bas); letter-spacing: .02em; margin-right: 0; }
 @media (orientation: landscape) { #finishNote { top: 34%; left: calc(6% + env(safe-area-inset-left)); transform: none; text-align: left; } }
+#standings, #toast, #trickName, #missionHud, #pos { will-change: opacity, transform; }
 #hud.bitti > :not(#finishNote):not(#countdown):not(#speedLines) { opacity: 0 !important; pointer-events: none; transition: opacity .3s; }
 
 /* tuş boyu ve solak düzen */
