@@ -103,7 +103,7 @@ function* tent(g, kit, air, { A, G, ymid, name, hi }) {
   }
   // ön kemer: yokuş aşağı bakan yüzde kupa ve pist adı; kayakçıya bakan yüzde kulvar numaraları (1 soldadır)
   const bf = front.beam(1), bb = front.beam(-1), yb = ymid(zf), cp = 0.36;
-  for (const [u, t] of [[-8.6, name], [0, tabela('BUZ KAYAĞI KUPASI')], [8.6, name]]) { const tw = textWidth(t, cp), a = u - (tw + 0.72) / 2; air.print(bf, flakeFlat(0.25, { u: a + 0.25 }), 0xffffff, 'out', 0.12).print(bf, textFlat(t, cp, { u: a + 0.72, y: -cp / 2, align: 'left' }), 0xffffff, 'out', 0.12); }
+  for (const [u, t] of [[-8.6, name], [0, tabela('SKI CROSS KUPASI')], [8.6, name]]) { const tw = textWidth(t, cp), a = u - (tw + 0.72) / 2; air.print(bf, flakeFlat(0.25, { u: a + 0.25 }), 0xffffff, 'out', 0.12).print(bf, textFlat(t, cp, { u: a + 0.72, y: -cp / 2, align: 'left' }), 0xffffff, 'out', 0.12); }
   for (let i = 0; i < N; i++) {
     const u = (i - N / 2 + 0.5) * L, y = -0.1;
     air.print(bb, polyFlat(slant(u - 0.36, u + 0.36, y - 0.24, y + 0.24)), 0xffffff, 'in', 0.12).print(bb, textFlat(String(i + 1), 0.33, { u: u - 0.01, y: y - 0.165 }), COL.word1, 'in', 0.1, 0.022);
@@ -155,9 +155,9 @@ function startLamps(g, M4, y, z) {
 }
 // öne devrilen kapaklar: üstünde kulvar numarası; yalnız açılırken hareket eder
 function gates(g, p, A, updaters) {
-  const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth(tabela('BUZ KAYAĞI'), 1), L = [];
+  const w = GATE_W / 2, h = GATE_H, c = 0.1, cp = 1.14 / textWidth(tabela('SKI CROSS'), 1), L = [];
   const body = plate([[-w + c, 0.02], [w - c, 0.02], [w, 0.02 + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, 0.02 + c]], -0.035, 0.07, COL.dark, COL.main, 0x14171c);
-  const art = [plate([[-w + 0.04, 0.09], [w - 0.04, 0.09], [w - 0.04, 0.16], [-w + 0.04, 0.16]], 0.035, 0.012, COL.acc), plate(slant(-w + 0.02, -w + 0.5, 0.21, h - 0.05), 0.035, 0.02, ...WHITE), text3D(tabela('BUZ KAYAĞI'), cp, 0.03, 0xe9eef5, 0xffffff, COL.side, { u: -w + 0.72, y: 0.48 - cp / 2, z0: 0.035, align: 'left', bevel: 0.01 })];
+  const art = [plate([[-w + 0.04, 0.09], [w - 0.04, 0.09], [w - 0.04, 0.16], [-w + 0.04, 0.16]], 0.035, 0.012, COL.acc), plate(slant(-w + 0.02, -w + 0.5, 0.21, h - 0.05), 0.035, 0.02, ...WHITE), text3D(tabela('SKI CROSS'), cp, 0.03, 0xe9eef5, 0xffffff, COL.side, { u: -w + 0.72, y: 0.48 - cp / 2, z0: 0.035, align: 'left', bevel: 0.01 })];
   for (let i = 0; i < START.lanes; i++) { // 1 numara soldadır
     const no = text3D(String(i + 1), 0.4, 0.03, COL.word0, COL.word1, COL.wordS, { u: -w + 0.35, y: 0.28, z0: 0.055, bevel: 0.01 }), parts = [body];
     for (const f of [...art, no]) { parts.push(f.clone().rotateY(Math.PI), f); }
@@ -181,7 +181,7 @@ function sideBoards(g, p, A, half, name) {
   if (b - a < 0.5) return;
   const n = Math.max(1, Math.round((b - a) / 3.4)), w = (b - a) / n;
   for (const sd of [-1, 1]) for (let i = 0; i < n; i++) {
-    const x = sd * (a + (i + 0.5) * w), blue = i % 2 === 0, e = w / 2 - 0.05, ya = p.gy(x - e, z), yb = p.gy(x + e, z), y = (ya + yb) / 2, txt = blue ? name : tabela('BUZ KAYAĞI KUPASI'), r = Math.atan2(yb - ya, 2 * e);
+    const x = sd * (a + (i + 0.5) * w), blue = i % 2 === 0, e = w / 2 - 0.05, ya = p.gy(x - e, z), yb = p.gy(x + e, z), y = (ya + yb) / 2, txt = blue ? name : tabela('SKI CROSS KUPASI'), r = Math.atan2(yb - ya, 2 * e);
     kit.add('print', plate([[-e, -0.3], [e, -0.3], [e, H], [-e, H]], -0.04, 0.08, ...(blue ? [COL.dark, COL.main, 0x14171c] : WHITE)), null, x, y + 0.1, z, 0, 0, r);
     const cap = Math.min(0.42, 0.42 * (e * 2 - 0.5) / textWidth(txt, 0.42));
     if (w > 1.6) for (const ry of [Math.PI, 0]) kit.add('print', text3D(txt, cap, 0.03, ...(blue ? [0xe9eef5, 0xffffff, COL.side] : [COL.word0, COL.word1, COL.wordS]), { y: H / 2 - cap / 2, z0: 0.04, bevel: 0.01 }), null, x, y + 0.1, z, 0, ry, r);

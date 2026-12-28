@@ -17,17 +17,53 @@ export class Room {
     this.s = {
       phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0, speed: 'normal', obst: 'normal',
       players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
+      kopuk: new Map(), sonuc: null, // bağlantısı kopan oyuncu bir süre beklenir; sonuç, o sırada biten yarışı kaçıran için saklanır
       yaris: null, bekle: new Set(), bekleT: null, // hazırlık: yarış bilgisi, pisti henüz hazır olmayanlar
     };
   }
 
   publicRoom() {
     const s = this.s;
-    return { phase: s.phase, hostId: s.hostId, mapId: s.mapId, laps: s.laps, bots: s.bots, speed: s.speed, obst: s.obst, players: [...s.players.values()] };
+    return { phase: s.phase, hostId: s.hostId, raceId: s.raceId, mapId: s.mapId, laps: s.laps, bots: s.bots, speed: s.speed, obst: s.obst, players: [...s.players.values()] };
   }
+  // tek oyuncuda duraklatma: bitiş süresi de durur
+  durdur() { const s = this.s; if (!s.finishTimer || s.kalan) return; clearTimeout(s.finishTimer); s.kalan = Math.max(500, s.finishAt - performance.now()); }
+  devam() { const s = this.s; if (!s.kalan) return; this.bitisKur(s.kalan); s.kalan = 0; }
+  bitisKur(ms) { const s = this.s; clearTimeout(s.finishTimer); s.finishAt = performance.now() + ms; s.finishTimer = setTimeout(() => this.endRace(), ms); }
   sendRoom() { this.broadcast('room', this.publicRoom()); }
 
-  connect(id) { this.send(id, 'hello', { id, room: this.publicRoom() }); }
+  // Bağlanan telefona odanın hâli. Yarış sürerken (geri dönen oyuncu, devralınan oda) kaçırdıklarını da alır.
+  connect(id) {
+    const s = this.s;
+    clearTimeout(s.kopuk.get(id)); s.kopuk.delete(id);
+    const d = { id, room: this.publicRoom() };
+    if (s.phase === 'countdown' || s.phase === 'race') {
+      d.yaris = { raceId: s.raceId, ids: s.roster.map((r) => r.id), finish: s.finish, kapali: s.boxes.map((a, i) => (a ? -1 : i)).filter((i) => i >= 0), kalan: s.finishTimer ? Math.max(0, s.finishAt - performance.now()) : 0 };
+      if (s.basAt) { d.yaris.at = s.basAt; d.yaris.startIn = s.basAt - performance.now(); }
+    } else if (s.phase === 'lobby') d.sonuc = s.sonuc;
+    this.send(id, 'hello', d);
+  }
+  // bağlantı koptu ama oyuncu ayrılmadı: yarışta 15, lobide 6 saniye geri dönmesi beklenir
+  koptu(id) {
+    const s = this.s;
+    if (!s.players.has(id) || s.kopuk.has(id)) return;
+    s.kopuk.set(id, setTimeout(() => { s.kopuk.delete(id); this.disconnect(id); }, s.phase === 'lobby' ? 6000 : 15000));
+  }
+  kapat() { const s = this.s; for (const t of s.kopuk.values()) clearTimeout(t); s.kopuk.clear(); clearTimeout(s.finishTimer); clearTimeout(s.bekleT); s.raceId = -1; this.send = this.broadcast = () => {}; }
+  // Kurucu gidince odayı bu telefon sürdürür. d: { room, yaris } bu telefonun bildiği son durum.
+  static devral(id, send, broadcast, d, eski, gitti) {
+    const o = new Room(id, send, broadcast), s = o.s, r = d.room, y = d.yaris;
+    Object.assign(s, { mapId: r.mapId, laps: r.laps, bots: r.bots, speed: r.speed, obst: r.obst, raceId: r.raceId || 0 });
+    for (const p of r.players) s.players.set(p.id, p);
+    if (y) {
+      Object.assign(s, { phase: 'race', raceId: y.raceId, roster: y.roster.map((x) => (x.bot ? { ...x, owner: id } : x)), finish: y.finish.slice(), boxes: y.boxes.slice(), boxTypes: y.boxTypes });
+      s.boxes = s.boxes.map(() => true);
+      s.yaris = { raceId: s.raceId, mapId: s.mapId, laps: s.laps, speed: s.speed, obst: s.obst };
+      if (y.kalan > 0) o.bitisKur(y.kalan);
+    }
+    for (const pid of [...s.players.keys()]) if (pid !== id) { if (gitti && pid === eski) o.disconnect(pid); else o.koptu(pid); }
+    return o;
+  }
 
   // Herkesin telefonu pisti hazırlayınca (ya da süre dolunca) geri sayım bütün telefonlarda aynı anda başlar.
   hazirBak() {
@@ -36,6 +72,7 @@ export class Room {
     if (s.bekle.size) { this.broadcast('hazirDurum', { raceId: s.raceId, bekle: s.roster.filter((r) => s.bekle.has(r.id)).map((r) => r.name) }); return; }
     clearTimeout(s.bekleT);
     s.phase = 'countdown';
+    s.basAt = performance.now() + START_IN;
     this.broadcast('race', { ...s.yaris, roster: s.roster, startIn: START_IN, at: performance.now() + START_IN });
     this.sendRoom();
     const rid = s.raceId;
@@ -51,7 +88,8 @@ export class Room {
     s.finishTimer = null;
     const done = new Set(s.finish.map((f) => f.pid));
     const results = s.finish.concat(s.roster.filter((r) => !done.has(r.id)).map((r) => ({ pid: r.id, name: r.name, color: r.color, time: null })));
-    this.broadcast('results', { raceId: s.raceId, results });
+    s.sonuc = { raceId: s.raceId, results };
+    this.broadcast('results', s.sonuc);
     s.phase = 'lobby';
     s.roster = [];
     s.finish = [];
@@ -62,6 +100,7 @@ export class Room {
     const s = this.s;
     if (!s.players.has(id)) return;
     s.players.delete(id);
+    clearTimeout(s.kopuk.get(id)); s.kopuk.delete(id);
     s.bekle.delete(id);
     if (s.phase !== 'lobby') {
       s.roster = s.roster.filter((r) => r.id !== id);
@@ -99,6 +138,7 @@ export class Room {
       case 'start': {
         if (!isHost || s.phase !== 'lobby') return;
         s.raceId++;
+        s.sonuc = null; s.basAt = 0;
         const humans = [...s.players.values()].map((p) => ({ ...p, bot: false }));
         const bots = [];
         for (let i = 0; i < s.bots; i++) {
@@ -163,10 +203,9 @@ export class Room {
         s.finish.push({ pid: r.id, name: r.name, color: r.color, time: Number(d.time) || 0 });
         this.broadcast('finishList', s.finish);
         if (s.roster.every((x) => s.finish.some((f) => f.pid === x.id))) {
-          clearTimeout(s.finishTimer);
-          s.finishTimer = setTimeout(() => this.endRace(), 2500);
+          this.bitisKur(id === 'solo' ? 600 : 2500);
         } else if (!s.finishTimer) {
-          s.finishTimer = setTimeout(() => this.endRace(), 40000);
+          this.bitisKur(40000);
           this.broadcast('finishCountdown', { ms: 40000 });
         }
         break;

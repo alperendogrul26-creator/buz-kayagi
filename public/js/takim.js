@@ -1,7 +1,7 @@
 // Parçalı kayakçı: dokuz yuvadan seçilen eşyalar tek ağda ve tek doku çiftinde birleşir.
 // Böylece kayakçı başına kaç eşya olursa olsun ekran kartına tek çizim gider.
 //  - loadTakim: iskelet ve hafif eşya paketi (yarış); ayrıntılı paket yalnız mağaza açılınca iner
-//  - createTakimSkier: seçilen görünümü giydirir; skier.js'teki createRealSkier ile aynı arayüz
+//  - createTakimSkier: seçilen görünümü giydirir
 import * as THREE from 'three';
 import { useLod } from './perf.js';
 import { createRig, createSkierAnim, P0 } from './skieranim.js';
@@ -281,7 +281,7 @@ function malzeme(renk, yuzey, magaza, tek) {
       .replace('#include <normal_fragment_maps>', 'vec3 tkN = vec3(tkY.xy * 2.0 - 1.0, 0.0); tkN.z = sqrt(max(0.0, 1.0 - dot(tkN.xy, tkN.xy))); normal = normalize(tbn * tkN);')
       // ışıyan desenler + kumaşın kenarında yumuşak gök ışığı
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += tkR.rgb * tkR.a;
-        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.5 * smoothstep(0.45, 0.7, tkY.b); }`)
+        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.95 * smoothstep(0.45, 0.7, tkY.b); }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${magaza ? 'float tkC = (1.0 - smoothstep(0.17, 0.26, tkY.b)) * (1.0 - tkY.a); material.clearcoat *= tkC; material.roughness = mix(material.roughness, 0.42, tkC);' : ''}`);
   };

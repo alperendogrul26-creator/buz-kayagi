@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { buildFir, buildDeadTree, firMaterials, firWind } from './fir.js';
 import { noiseTex } from './vista.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { prepareSkierAsset } from './skier.js';
 import { loadTakim } from './takim.js';
 import { acik } from './features.js';
 
@@ -90,7 +89,7 @@ export const SKIES = {
   kartal: 'horn-koppe_snow',
   orman: 'snowy_hillside',
   zirve: 'kiara_8_sunset',
-  yilan: 'snow_field_puresky',
+  yilan: 'gece',
   buzul: 'snowy_field',
   park: 'snow_field_puresky',
   kanyon: 'kiara_8_sunset',
@@ -130,34 +129,19 @@ export class Assets {
     const glb = (name) => this._say(new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null))));
     // yapı kitinin dokuları da şimdiden insin (Düşük'te kullanılmaz); kit.js bunları alır
     if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
-    // parçalı kayakçı; inmezse eski tek parça kayakçı kullanılır (karşılaştırma için ?kapali=kayakci)
-    const takim = acik('kayakci') ? this._say(loadTakim(this.renderer, lowMem()).catch(() => null)) : Promise.resolve(null);
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, skier, firBranch, firBark, rockSet, skShade, skNor, cliffDiff, cliffNor, karTozu] = await Promise.all([
+    // parçalı kayakçı; ağ hatasında bir kez daha denenir
+    const takim = this._say(loadTakim(this.renderer, lowMem()).catch(() => new Promise((r) => setTimeout(r, 900)).then(() => loadTakim(this.renderer, lowMem()))).catch(() => null));
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, firBranch, firBark, rockSet, cliffDiff, cliffNor, karTozu] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
-      glb('rock_07.glb'), takim.then((t) => t ? null : glb('skier_ai.glb').then((g) => g || glb('skier.glb'))),
+      glb('rock_07.glb'),
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
-      takim.then((t) => t ? null : this._t('skier_shade.jpg', false, false)), takim.then((t) => t ? null : this._t('skier_nor.jpg', false, false)),
       this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false), this._t('kar_tozu.webp', false, false),
     ]);
     this.takim = await takim;
-    if (skier && lowMem()) {
-      // kayakçı dokuları 2048 -> 1024 (telefon ekranında fark edilmez, bellek 4'te 1)
-      skier.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) shrinkTex(o.material[k], 1024); });
-    }
-    if (skier) {
-      const mh = !!skier.scene.getObjectByName('Skin');
-      const baked = !mh && !!skier.scene.getObjectByName('Body');
-      this.skier = prepareSkierAsset(skier, baked ? { human: true, baked: true, bib: [1.05, 1, 0.06] } : mh ? { human: true, mh: true, headGear: { y: 0.012, z: 0.035 }, curl: 1, bib: [1.15, 1, 0.1], fit: { bind: [0.78, 0.93, 1], puffTop: 1.15, puffBottom: 1.5 } } : { human: true, trimTop: 0.97 });
-    }
-    if (this.skier && skShade && skNor && this.skier.opts.baked) {
-      // AI kayakçı: renkten bağımsız kıvrım gölgesi + kabartma (tools/ai_shade.py)
-      for (const t of [skShade, skNor]) { t.flipY = false; t.needsUpdate = true; }
-      this.skier.shade = skShade; this.skier.nor = skNor;
-    }
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu });
     if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
@@ -363,7 +347,7 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
     sh.uniforms.cliffMap = { value: a.cliffDiff || a.rockDiff };
     sh.uniforms.cliffNor = { value: a.cliffNor || a.rockNor };
     sh.uniforms.sunDirX = { value: sunDir };
-    sh.uniforms.uHalf = { value: half };
+    sh.uniforms.uHalf = { value: half }; sh.uniforms.uKaya = { value: new THREE.Vector3(...(opt.kaya || [1, 1, 1])) };
     if (hi && opt.sun) {
       sh.uniforms.uNoiseB = { value: noiseTex() }; sh.uniforms.uWindB = firWind;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSun; varying float vSun; uniform sampler2D uNoiseB; uniform float uWindB;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -384,7 +368,7 @@ vLat = plat;
   vNz = nz; // yavaş değişen gürültüler harita kurulurken bir kez hesaplanır (world.js)
 #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D cliffMap;\nuniform sampler2D cliffNor;\nuniform vec3 sunDirX;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\n#endif\nuniform float uHalf;\nvarying float vRockX;\nvarying float vLat;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D cliffMap;\nuniform sampler2D cliffNor;\nuniform vec3 sunDirX;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\n#endif\nuniform float uHalf;\nuniform vec3 uKaya;\nvarying float vRockX;\nvarying float vLat;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         #ifdef TERRAIN_HI
           float macroX = 0.93 + (vNz.y - 0.5) * 0.22; // aynı ton farkı, iki doku okuması daha az
@@ -437,7 +421,7 @@ vLat = plat;
         #else
           vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
         #endif
-        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * 1.05, rockF);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rockC * uKaya * 1.05, rockF);
         // ratrak izi: pistte boylamasına ince oluklar (kadife) ve 4 m'lik geçiş bantları
         {
           float onP = 1.0 - smoothstep(uHalf - 0.6, uHalf + 1.5, vLat);

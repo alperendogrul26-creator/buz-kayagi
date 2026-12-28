@@ -1,2 +1,5 @@
 node_modules
+uygulama/ios/App/App/public
+uygulama/ios/App/App/capacitor.config.json
+uygulama/ios/App/App/config.xml
 cert/

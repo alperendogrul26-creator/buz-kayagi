@@ -96,9 +96,9 @@ export class RangeBatch {
     im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
   hide(i) { this.all.fill(0, i * 16, i * 16 + 15); this.dirty = true; }
-  update(fr) {
+  update(fr, goz, gor = 330) { // gor: daha uzaktaki altın görünmeyecek kadar küçük
     let a = -1, b = -1;
-    this.spheres.forEach((s, k) => { if (fr.intersectsSphere(s)) { if (a < 0) a = k; b = k; } });
+    this.spheres.forEach((s, k) => { if ((!goz || s.center.distanceTo(goz) - s.radius < gor) && fr.intersectsSphere(s)) { if (a < 0) a = k; b = k; } });
     const i0 = a < 0 ? 0 : a * this.step, i1 = a < 0 ? 0 : Math.min(this.n, (b + 1) * this.step), im = this.im, M = im.instanceMatrix;
     im.visible = i1 > i0;
     if (!im.visible || (i0 === this.i0 && i1 === this.i1 && !this.dirty)) return;
@@ -367,7 +367,7 @@ export class Post {
           float l = dot(B, Y); return ac(l < en || l > ek ? A : B);
         }
         void main(){
-          vec2 dB = vUv - center; float k = strength * smoothstep(0.12, 0.6, length(dB)); vec3 c = texture2D(tDiffuse, vUv).rgb;
+          vec2 dB = vUv - center; float k = strength * smoothstep(0.24, 0.68, length(dB)); vec3 c = texture2D(tDiffuse, vUv).rgb;
           if (k < 0.004) c = yumusat(vUv, c);
           if (k > 0.0) { // hız bulanıklığı; parlama zaten yumuşak olduğundan 8 yerine 2 okuma aynı sonucu verir
             for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - dB * k * float(i) / 8.0).rgb;

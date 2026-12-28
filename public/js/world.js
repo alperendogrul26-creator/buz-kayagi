@@ -3,18 +3,18 @@ import * as THREE from 'three';
 import { buildSnowCollar, firWind, firGoz } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
-import { createRealSkier } from './skier.js';
 import { createTakimSkier } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
-import { yeni } from './features.js';
-import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory } from './gear.js';
+import { acik, yeni } from './features.js';
+import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
 import { bitir, parcali, nefes } from './adim.js';
+import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -174,7 +174,7 @@ function* snowNormalTex() {
 
 // Yüksek seviyede 3D ağaçların pist kenarından uzaklığı (m); daha ötesi görsel kart
 const FIR_FAR = 30;
-const LODD = 110; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
+const LODD = 85; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
 const RELIEF = 9; // Yüksek: kaya yüzündeki girinti çıkıntının büyüklüğü (m)
 
 // Haritanın havası: uzaktaki pusun rengi (ne kadarı gökyüzü fotoğrafının ufkundan ayrılır) ve pozlama.
@@ -183,10 +183,10 @@ const HAVA = {
   kartal: { pus: 0x8fc4f4, k: 0.65, isik: 1.24, kar: [0.278, 0.402, 0.588, 0.582, 0.698, 0.845] },
   orman: { pus: 0x9cc4e8, k: 0.75, isik: 1.24, kar: [0.369, 0.444, 0.565, 0.642, 0.705, 0.79] },
   zirve: { pus: 0xffb795, k: 0.6, isik: 1.08, kar: [0.234, 0.317, 0.452, 0.492, 0.431, 0.498] },
-  yilan: { pus: 0x9fc6ea, k: 0.65, isik: 1.14, kar: [0.482, 0.576, 0.681, 0.6, 0.709, 0.833] },
+  yilan: { pus: 0x1c2b4c, k: 0.7, isik: 1.3, kar: [0.24, 0.29, 0.4, 0.6, 0.66, 0.78] }, // gece
   buzul: { pus: 0x8fd0ee, k: 0.65, isik: 1.14, kar: [0.283, 0.422, 0.613, 0.601, 0.732, 0.884] },
   park: { pus: 0x94c8f6, k: 0.65, isik: 1.24, kar: [0.478, 0.576, 0.683, 0.61, 0.729, 0.861] },
-  kanyon: { pus: 0xf2a88c, k: 0.6, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
+  kanyon: { pus: 0xe88a6a, k: 0.7, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
   firtina: { pus: 0xa2bcd8, k: 0.75, isik: 1.16, kar: [0.363, 0.436, 0.556, 0.575, 0.644, 0.74] },
 };
 
@@ -458,15 +458,16 @@ export class World {
     const r = rand(track.map.id.length * 53 + 11);
     const P = [], U = [];
     const I = [];
-    const count = Math.round(N / 30);
+    const count = Math.round(N / 45), ALT = 2; // ALT: metrede bir ara nokta; iz kırık değil kavisli görünür
     for (let k = 0; k < count; k++) {
       const i0 = Math.floor(r() * (N - 80)), len = 30 + Math.floor(r() * 90);
-      const amp = 2.5 + r() * 5, lam = 16 + r() * 16, ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
+      const lam = 26 + r() * 22, amp = lam * (0.06 + r() * 0.06), ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
       let d = 0;
       const base = P.length / 3;
-      for (let j = 0; j <= len; j++) {
-        const sm = samples[Math.min(N - 1, i0 + j)];
-        const t = j * 2;
+      for (let j = 0; j <= len * ALT; j++) {
+        const ji = Math.min(N - 2, i0 + Math.floor(j / ALT)), jf = (j % ALT) / ALT, A0 = samples[ji], B0 = samples[ji + 1], mx = (p) => A0[p] + (B0[p] - A0[p]) * jf;
+        const sm = { x: mx('x'), z: mx('z'), tx: mx('tx'), tz: mx('tz'), nx: mx('nx'), nz: mx('nz') };
+        const t = j * 2 / ALT;
         const lat = Math.max(-half + 1.5, Math.min(half - 1.5, c + amp * Math.sin(t * 6.2832 / lam + ph)));
         const dl = amp * 6.2832 / lam * Math.cos(t * 6.2832 / lam + ph);
         // izin yönü: rota yönü + yana kayma
@@ -474,13 +475,13 @@ export class World {
         const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
         const cx = dz, cz = -dx;
         const x = sm.x + sm.nx * lat, z = sm.z + sm.nz * lat;
-        if (j > 0) d += 2;
+        if (j > 0) d += 2 / ALT;
         for (const sd of [1, -1]) {
           const ox = x + cx * 0.17 * sd, oz = z + cz * 0.17 * sd;
           P.push(ox + cx * 0.07, hAt(ox, oz) + 0.035, oz + cz * 0.07, ox - cx * 0.07, hAt(ox, oz) + 0.035, oz - cz * 0.07);
           U.push(0, d, 1, d);
         }
-        if (j < len) { const b = base + j * 4; I.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
+        if (j < len * ALT) { const b = base + j * 4; I.push(b, b + 1, b + 4, b + 1, b + 5, b + 4, b + 2, b + 3, b + 6, b + 3, b + 7, b + 6); }
       }
       const L0 = len * 2;
       for (let q = base * 2 + 1; q < U.length; q += 2) U[q] /= L0; // 0..1 boyunca
@@ -496,7 +497,7 @@ export class World {
       vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vD;
         void main(){ vec4 c = texture2D(uMap, vec2(vUv.x, fract(vUv.y * 40.0) * 0.5));
-          c.a *= 0.8 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
+          c.a *= 0.6 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
           if (c.a < 0.01) discard; gl_FragColor = c;
           #include <colorspace_fragment>
         }`,
@@ -795,6 +796,7 @@ export class World {
   // 3D ağaç hücresi kameraya LODD'den uzaksa görsel karta geçer; sınırda gidip gelmesin diye 15 m pay var
   _stepFirLod() {
     const c = this.camera.position;
+    for (const [m, gor] of (this.mapGroup && this.mapGroup.userData.yakin) || []) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - c.x, s.center.z - c.z) - s.radius < gor; }
     for (const l of this.firLod || []) {
       const d = Math.hypot(l.x - c.x, l.z - c.z) - l.r, far = d > LODD - (l.far ? 15 : 0);
       if (far === l.far) continue;
@@ -810,7 +812,8 @@ export class World {
   openGates() { if (this.gate) this.gate.open(); } // yarış başlayınca kapaklar devrilir
 
   // Çok kopyalı ağı bölge bölge ayırır: görüş dışındaki bölge hiç çizilmez (görüntü aynı kalır)
-  _addCells(g, im, size = 250) {
+  // gor: bu uzaklıktan sonra bir pikselden küçük kalan ince ayrıntı hiç çizilmez
+  _addCells(g, im, size = 250, gor = 0) {
     const cells = new Map(), M = im.instanceMatrix.array;
     for (let i = 0; i < im.count; i++) {
       const key = Math.floor(M[i * 16 + 12] / size) + ',' + Math.floor(M[i * 16 + 14] / size);
@@ -823,7 +826,7 @@ export class World {
       ids.forEach((i, k) => { im.getMatrixAt(i, m); part.setMatrixAt(k, m); if (im.instanceColor) { im.getColorAt(i, c); part.setColorAt(k, c); } });
       part.name = im.name; part.castShadow = im.castShadow; part.receiveShadow = im.receiveShadow;
       part.computeBoundingSphere();
-      g.add(part);
+      g.add(part); if (gor) (g.userData.yakin ||= []).push([part, gor]);
     }
     im.dispose();
   }
@@ -847,7 +850,7 @@ export class World {
         im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z), z), settle(x, z, rot), sc.set(s, h, s)));
         im.setColorAt(k, c.setRGB(tone, tone + (1 - tone) * 0.5, 1)); // pistteki sıkışmış karın hafif mavisi
       });
-      im.receiveShadow = true; im.name = 'karHalkasi'; this._addCells(g, im);
+      im.receiveShadow = true; im.name = 'karHalkasi'; this._addCells(g, im, 125, 150);
     }
     if (!A.rockMat) return;
     const { samples, N, half } = this.track, r = rand(N * 3 + 17);
@@ -868,7 +871,7 @@ export class World {
     }
     const im = new THREE.InstancedMesh(this.stoneGeo, this.stoneMat, st.length);
     st.forEach(([x, z, s, rot], k) => im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z) + s * 0.1, z), settle(x, z, rot), sc.set(s, s, s))));
-    im.receiveShadow = true; im.name = 'tasUcu'; this._addCells(g, im);
+    im.receiveShadow = true; im.name = 'tasUcu'; this._addCells(g, im, 250, 190);
   }
 
   _trackDir(x, z) {
@@ -1069,14 +1072,17 @@ export class World {
       const M = {
         sunset: { sun: 0xffa566, hz: 0xffc8a0, sky: 0x9fb4ff, gnd: 0x8a7aa0, el: 0.2, env: 0.55 },
         morning: { sun: 0xffecd0, hz: null, sky: 0xb4d2ff, gnd: 0x8aa0c8, el: null, env: 0.75 },
+        gece: { sun: 0xf1f3ff, hz: null, sky: 0x8898bd, gnd: 0x2a3346, el: 0.75, env: 1.1 }, // projektör ışığı tepeden gelir
         day: { sun: 0xffffff, hz: null, sky: 0xdff0ff, gnd: 0x8fa6c0, el: null, env: 0.9 },
       }[strong ? mood : 'day'];
+      const gece = this.gece = strong && mood === 'gece'; if (gece) { this.sun.intensity = 2.1; this.hemi.intensity = 0.3; }
+      if (this.rangeUni && this.rangeUni.uAmb) this.rangeUni.uAmb.value = gece ? 0.2 : 1;
       this.sun.color.set(M.sun); this.scene.environmentIntensity = M.env;
       // ağaçlar aynı ışıkta aynı tonda dursun: uzaktaki kartlar ışık almaz (rengi burada verilir), 3D dallar gün batımında pas rengine dönmesin
-      if (this.quality !== 'low') {
+      {
         const dusk = strong && mood === 'sunset', A = this.assets;
-        if (A.treeMat) A.treeMat.color.setRGB(...(dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
-        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.34, 0.76, 0.95] : [0.9, 0.95, 0.9]));
+        if (A.treeMat) A.treeMat.color.setRGB(...(gece ? [0.5, 0.56, 0.7] : dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
+        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.62, 0.8, 0.82] : gece ? [0.62, 0.62, 0.5] : [0.9, 0.95, 0.9]));
       }
       this.hemi.color.set(M.sky); this.hemi.groundColor.set(M.gnd);
       if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
@@ -1089,12 +1095,13 @@ export class World {
       }
       if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);
       if (this.rangeUni && this.rangeUni.uSun) { this.scene.fog.color.copy(this.rangeUni.uHz.value); if (!strong) this.rangeUni.uSunC.value.multiplyScalar(0.55); }
+      if (gece && this.rangeUni) this.rangeUni.uSunC.value.multiplyScalar(0.16);
       if (this._yavas) await nefes();
       if (this.mapGroup !== g) return;
       this._bakeSun(track, g, strong);
       if (this._yavas) await nefes();
       if (this.mapGroup !== g) return;
-      if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
+      if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && !gece && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
       else if (this.rays) { this.rays.strength = 0; this.rays.mesh.visible = false; }
       if (this._yavas) await nefes();
       if (this.mapGroup === g) await this._mapReady(g);
@@ -1159,7 +1166,7 @@ export class World {
   _bakeSun(track, g, strong) {
     const B = this._sunBake; if (!B || B.g !== g) return;
     const a = B.tg.attributes.aSun, G = track.grid;
-    if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
+    if (this.gece) geceIsigi(track, a.array); else if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
     a.needsUpdate = true;
     g.traverse((m) => { // rampalar pistle aynı güneş/gölge tonunu alır
       const b = m.name === 'rampa' && m.geometry.attributes.aSun, P = b && m.geometry.attributes.position; if (!b) return;
@@ -1293,8 +1300,8 @@ export class World {
     const { samples, N, half } = track;
     fogValley.x = yeni('vadisis') ? 0.45 : 0;
     if (track.map.id === 'firtina' && yeni('karyagisi')) this.scene.fog.density *= 1.5; // tipide görüş kısalır
-    const vista = yeni('manzara');
-    if (vista) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, { firtina: [0.45, 1.2], orman: [0.34, 0.9] }[track.map.id]); // ormanın gökyüzü fotoğrafında ağaçlı yamaç var: pus daha yüksek
+    const vista = yeni('manzara'), kim = kimlik(track);
+    if (acik('manzara')) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, kim.pus, kim, Math.atan2(samples[N - 1].x - samples[0].x, samples[N - 1].z - samples[0].z)); // ormanın gökyüzü fotoğrafında ağaçlı yamaç var: pus daha yüksek
       g.add(this.ranges); }
     else this._buildRanges(g, th);
     if (!this.snow || this.snow.userData.key !== this._snowKey()) this._initSnowfall();
@@ -1389,7 +1396,10 @@ export class World {
     }
     yield;
     const sunOn = yeni('golge'), cloudOn = this.quality === 'high' && yeni('bulut');
-    if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else this._sunBake = null;
+    if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else {
+      this._sunBake = null;
+      if (kim.gece) { const v = geceIsigi(track, new Uint8Array(G.nx * G.nz)); for (let k = 0; k < v.length; k++) for (let c = 0; c < 3; c++) col[k * 3 + c] *= v[k] / 255; } // Düşük: ışık havuzları köşe renginde
+    }
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = yield* snowNormalTex();
@@ -1398,7 +1408,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn, far: vista });
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya });
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true; terrain.name = 'arazi';
@@ -1490,10 +1500,9 @@ export class World {
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)
     this._mapT = performance.now() + 4000; // ölçüm yarışın içinde başlasın: önden çekim (~5 sn) daha hafif, yanıltır
-    // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
     this._ar = null;
     this._perf = null;
-    if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
+    this._prBasla();
     yield;
     this._buildContactAO(g, track, forest, hAt); yield;
     this._buildSnowBanks(g, samples, half, hAt, N); yield;
@@ -1509,7 +1518,7 @@ export class World {
       c.fillStyle = 'rgba(255,110,20,0.95)'; c.fillRect(0, 0, w, 7); // üst bant
     });
     const fenceMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
-    const hiFence = yeni('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
+    const hiFence = acik('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
     if (hiFence) buildFences(g, track, hAt, (gg, im, sz) => this._addCells(gg, im, sz), this.quality === 'high');
     const postGeo2 = new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5); postGeo2.translate(0, 0.8, 0);
     const postMat2 = new THREE.MeshLambertMaterial({ color: 0x334055 });
@@ -1674,6 +1683,12 @@ export class World {
     }
 
     yield;
+    // ----- haritaya özel parçalar -----
+    { const hucre = (gg, im, sz) => this._addCells(gg, im, sz);
+      if (kim.gece) buildProjektor(g, track, hAt, hucre, this.dotTex);
+      if (kim.buz) buildBuz(g, track, hAt, hucre, track.golY);
+      buildKapilar(g, track, hAt, kim.gece); }
+    yield;
     // ----- başlangıç ve bitiş kapıları -----
     const makeGate = (d, text, c1, c2, checker) => {
       const s = samples[Math.min(N - 1, Math.round(d / 2))];
@@ -1726,8 +1741,8 @@ export class World {
     this.gate = null;
     const gateUp = [];
     if (yeni('kapi')) { const hi = this.quality === 'high'; const son = buildFinish(g, track, hAt, this.assets, gateUp, hi); yield; const bas = yield* buildStart(g, track, hAt, this.assets, gateUp, hi); this.gate = { ...son, ...bas }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
-    else { makeGate(track.startD, `❄ ${resortName} · ${tabela('BAŞLANGIÇ')} ❄`, '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, `🏁 ${resortName} · ${tabela('BİTİŞ')} 🏁`, '#e63946', '#f4a100', true); }
+    else { makeGate(track.startD, `${resortName} · ${tabela('BAŞLANGIÇ')}`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `${resortName} · ${tabela('BİTİŞ')}`, '#e63946', '#f4a100', true); }
 
     yield;
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
@@ -1738,13 +1753,13 @@ export class World {
     if (vista) {
       const storm = track.map.id === 'firtina', hi = this.quality === 'high', put = () => {
         if (this.mapGroup !== g) return;
-        const peaks = buildPeaks(g, track, A, this.rangeUni);
-        if (yeni('bulut')) buildClouds(g, track, peaks, this.rangeUni, hi);
+        const peaks = buildPeaks(g, track, A, this.rangeUni, kim);
+        if (yeni('bulut') && peaks.length) buildClouds(g, track, peaks, this.rangeUni, hi);
         if (yeni('savrulan')) { if (hi) buildSpindrift(g, track, hAt, this.rangeUni, storm); if (storm) buildGroundDrift(g, track, hAt); }
       };
       if (A.ready) put(); else A.promise.then(put);
     }
-    const mProtos = vista ? [] : [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
+    const mProtos = this.rangeUni.uAmb ? [] : [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
     const mMat = A.ready && A.rockDiff ? mountainMaterial(A) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     const mSpots = [];
     const mCount = 48;
@@ -1777,21 +1792,13 @@ export class World {
     const ITEM = { speed: ['⚡', '#ffc531'], ghost: ['👻', '#9fe8ff'], bullet: ['🎯', '#ff4d4d'] };
     const iconTex = {};
     const makeBox = yeni('guc') ? boxFactory(ITEM, this.dotTex) : null;
-    if (!makeBox) for (const [k, [icon, color]] of Object.entries(ITEM)) {
-      iconTex[k] = canvasTex(128, 128, (c, w, h) => {
-        const gr = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2);
-        gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, color); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        c.fillStyle = gr; c.beginPath(); c.arc(w / 2, h / 2, w / 2, 0, 7); c.fill();
-        c.font = '64px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(icon, w / 2, h / 2 + 4);
-      }, false);
-    }
+    if (!makeBox) for (const [k, [, color]] of Object.entries(ITEM)) iconTex[k] = iconTexture(k, color);
     const ringGeo = new THREE.TorusGeometry(1.35, 0.13, 8, 28);
     const beamGeo = new THREE.CylinderGeometry(0.35, 0.6, 14, 10, 1, true);
     this.boxMeshes = track.boxes.map((b) => {
       if (makeBox) {
-        const { grp, ring, disc } = makeBox(b.type);
-        grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, shadow: disc };
+        const { grp, ring, disc, icon, glow } = makeBox(b.type);
+        grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, icon, glow, shadow: disc };
         grp.position.set(b.x, grp.userData.baseY, b.z); disc.position.set(b.x, hAt(b.x, b.z) + 0.16, b.z);
         g.add(disc, grp);
         return grp;
@@ -1807,7 +1814,7 @@ export class World {
       const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
       beam.position.y = 6;
       grp.add(beam, glow, ring, icon);
-      grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring };
+      grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, icon, glow };
       grp.position.set(b.x, grp.userData.baseY, b.z);
       const sh = new THREE.Mesh(new THREE.CircleGeometry(1.1, 16), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, depthWrite: false }));
       sh.rotation.x = -Math.PI / 2;
@@ -1950,8 +1957,8 @@ export class World {
     this.scene.add(root);
     // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
     let real = null;
-    if (this.assets.takim || this.assets.skier) {
-      real = this.assets.takim ? createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' }) : createRealSkier(this.assets.skier, color, look);
+    if (this.assets.takim) {
+      real = createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' });
       real.group.scale.setScalar(1.4); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
@@ -1985,7 +1992,6 @@ export class World {
     sk.trail.geometry.dispose();
     // kayakçıya özel çizilen dokular (kask, isim etiketi) ve parçalar yarıştan yarışa birikmesin; ortak gövde modeli kalır
     const asset = new Set();
-    if (this.assets.skier) this.assets.skier.src.traverse((o) => { if (o.geometry) asset.add(o.geometry); });
     sk.root.traverse((o) => {
       if (o.geometry && !o.isSprite && !asset.has(o.geometry)) o.geometry.dispose();
       if (o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose();
@@ -2033,15 +2039,15 @@ export class World {
     const hAt = this.track ? this.track.heightAt : () => 0;
     const yg = hAt(st.x, st.z);
     const y = st.y != null ? Math.max(yg - 0.2, st.y) : yg;
-    const airH = y - yg;
+    const airH = st.duz ? 0 : y - yg; // duz: kürsünün üstünde
     sk.root.position.set(st.x, y, st.z);
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
-    const pitchG = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
+    const pitchG = st.duz ? 0 : Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
     // havada gövde yere paralel kalmaya çalışır (iniş için)
     sk.pitch = (sk.pitch ?? pitchG) + (pitchG - (sk.pitch ?? pitchG)) * Math.min(1, dt * (airH > 0.5 ? 3 : 14));
     // yan eğim: kayaklar yamaçta yere paralel dursun (bir kenarı karın içine girmesin)
     const lx = Math.cos(st.heading), lz = -Math.sin(st.heading);
-    const rollG = airH > 0.5 ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
+    const rollG = airH > 0.5 || st.duz ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
     sk.roll = (sk.roll ?? rollG) + (rollG - (sk.roll ?? rollG)) * Math.min(1, dt * 12);
     sk.root.position.y += 0.05;
     // kazada gövde yerde kayarken yalnız biraz döner (tam tur dönüş mermi isabetine özel)
@@ -2125,11 +2131,36 @@ export class World {
       for (const m of sk.mats) {
         const b = m.userData.asil ||= { t: m.transparent, o: m.opacity }; // baştan saydam olan parça (vizör, kask çıkartması) güç bitince kendi hâline döner
         m.transparent = sk.ghost || b.t; m.opacity = sk.ghost ? 0.3 : b.o; m.needsUpdate = true;
+        // buz mavisi parıltı: beyaz karın üstünde de siluet hep seçilir
+        if (m.emissive) { b.e ||= { c: m.emissive.clone(), i: m.emissiveIntensity }; if (sk.ghost) { m.emissive.setHex(0x1668ff); m.emissiveIntensity = 0.75; } else { m.emissive.copy(b.e.c); m.emissiveIntensity = b.e.i; } }
       }
+      sk.yakin = false;
     }
     if (sk.ghost) {
-      const o = 0.22 + 0.12 * Math.sin(this.time * 10);
+      const o = st.iz ? 0.42 * THREE.MathUtils.smoothstep(camD2, 16, 70) : 0.6 + 0.1 * Math.sin(this.time * 5); // iz: kendi en iyi koşun
       for (const m of sk.mats) m.opacity = o;
+      if (st.iz) sk.root.visible = o > 0.02; else if (camD2 < 2500 && airH < 0.3 && st.speed > 5) this.emit(st.x - fx * 0.9, 0.12, st.z - fz * 0.9, this.quality === 'low' ? 1 : 2, { color: 0x8cc8ff, speed: 0.4, up: 0.3, life: 0.5, vx: fx * st.speed * 0.55, vz: fz * st.speed * 0.55, spread: 0.6, size: 0.14 });
+    } else if (!sk.isMe) this._yakinSolma(sk, y);
+  }
+
+  // Kameraya çok yaklaşan rakip yumuşakça saydamlaşır, dibine girince hiç çizilmez (kaskının içi görünmesin)
+  _yakinSolma(sk, y) {
+    const c = this.camera.position, d = Math.hypot(sk.root.position.x - c.x, y + 1.3 - c.y, sk.root.position.z - c.z);
+    const o = this.camInited2 ? THREE.MathUtils.smoothstep(d, 1.9, 3.7) : 1, yakin = o < 0.99;
+    sk.root.visible = o > 0.03;
+    if (!yakin && !sk.yakin) return;
+    if (yakin !== !!sk.yakin) {
+      sk.yakin = yakin;
+      for (const m of sk.mats) { const b = m.userData.asil ||= { t: m.transparent, o: m.opacity }; m.transparent = yakin || b.t; m.needsUpdate = true; }
+    }
+    for (const m of sk.mats) m.opacity = m.userData.asil.o * o;
+  }
+
+  // Ağaca çarpınca dallardan dökülen kar
+  agacKari(x, z) {
+    for (let k = this.quality === 'low' ? 24 : 70; k > 0; k--) {
+      const a = Math.random() * 6.283, r = 0.3 + Math.random() * 1.8;
+      this.emitCrystal(x + Math.sin(a) * r, 1.6 + Math.random() * 4, z + Math.cos(a) * r, { vx: Math.sin(a) * 0.6, vz: Math.cos(a) * 0.6, vy: -0.5 - Math.random() * 1.5, life: 0.7 + Math.random() * 0.6, size: Math.random() < 0.5 ? 0.35 + Math.random() * 0.4 : 0.14, drag: 0.8, op: 0.95 });
     }
   }
 
@@ -2345,7 +2376,7 @@ export class World {
       const delay = n * 0.1;
       this._fxAdd(ring, 0.5 + delay, (o, k, dt) => {
         const kk = Math.max(0, (k * (0.5 + delay) - delay) / 0.5);
-        const sc = 1 + kk * (4 + P * 1.5); o.scale.set(sc, sc * 0.8, 1); o.material.opacity = kk > 0 ? (1 - kk) * (0.22 + P * 0.06) : 0;
+        const sc = 1 + kk * (4 + P * 1.5); o.scale.set(sc, sc * 0.8, 1); o.material.opacity = kk > 0 ? (1 - kk) * (0.1 + P * 0.02) : 0;
         o.position.x += fx * dt * speed * 0.75; o.position.z += fz * dt * speed * 0.75;
       });
     }
@@ -2636,6 +2667,37 @@ export class World {
 
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
+  // sert çarpmada kısa bir görüntü sıçraması: kamera bir an kayakçıya doğru atılır
+  darbe(a) { this.darbeS = a; }
+  // Telefonun son yarışta oturduğu çözünürlük; bir sonraki yarış oradan başlar ki ilk saniyelerde takılıp düşmesin
+  prKaydet() {
+    const pr = this.renderer.getPixelRatio();
+    try { const k = JSON.parse(localStorage.getItem('buzkayagi_pr') || '{}'); if (pr >= this.maxPR - 0.01) delete k[this.quality]; else k[this.quality] = +pr.toFixed(2); localStorage.setItem('buzkayagi_pr', JSON.stringify(k)); } catch (e) { /* kayıt kapalı */ }
+  }
+  _prBasla() {
+    let pr = this.maxPR;
+    try { const k = JSON.parse(localStorage.getItem('buzkayagi_pr') || '{}')[this.quality]; if (k) pr = Math.max(this.minPR, Math.min(this.maxPR, k)); } catch (e) { /* kayıt kapalı */ }
+    if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) this._setPR(pr);
+    // düşük başlayan telefon üst kademeyi ancak yarış oturunca, sakin bir anda dener
+    if (pr < this.maxPR - 0.01) { const now = performance.now(); this._ar = { last: now, ema: 16.7 * ((this.kareMs || 16.7) / 16.7), t0: now, good: 0, ban: now + 20000, cap: this.maxPR, k: (this.kareMs || 16.7) / 16.7 }; }
+  }
+
+  // Ana menü: kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür
+  _menuKayakci(p, dt, fr) {
+    const T = this.track, s = T.samples[Math.min(T.N - 1, Math.round((T.startD + 26) / 2))], c = this.camera, cw = innerWidth, ch = innerHeight;
+    const as = Math.atan2(s.tx, s.tz), bas = as + Math.PI, y = this._h(s.x, s.z), fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
+    this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt; this.prevVel = (this.prevVel || 0) * Math.exp(-dt * 5);
+    const tan = 2 * Math.tan(20 * Math.PI / 180), R = Math.max(4, Math.min(18, Math.max(3.35 * ch / (tan * 0.98 * fh), 3.2 * ch / (tan * fw)))), a = bas + 0.12 + Math.sin(this.time * 0.18) * 0.05, cy = y + 1.45;
+    const x = s.x + Math.sin(a) * R, z = s.z + Math.cos(a) * R;
+    c.position.set(x, Math.max(y + 1.9, this._h(x, z) + 0.7), z); c.lookAt(s.x, cy, s.z); c.fov = 40;
+    c.setViewOffset(cw, ch, cw / 2 - (fr.x0 + fr.x1) / 2, ch / 2 - (fr.y0 + fr.y1) / 2, cw, ch); c.updateProjectionMatrix(); this._viewOff = true;
+    this.sun.target.position.set(s.x, y, s.z); this.sun.position.set(s.x + this.sunDir.x * 150, y + this.sunDir.y * 150, s.z + this.sunDir.z * 150);
+    this.sky.position.copy(c.position); if (this.ranges) this.ranges.position.copy(c.position);
+    if (this.blur) this.blur.enabled = false;
+    const h = bas - 0.35 + (this.prevRot || 0);
+    if (this.skiers.has('__preview')) this.updateSkier('__preview', { x: s.x, z: s.z, heading: h, vdir: h, speed: 0, steer: 0, drift: 0 }, dt);
+  }
+
   shake(a) { this.camShake = Math.max(this.camShake, a); }
 
   render(dt, focus) {
@@ -2643,15 +2705,25 @@ export class World {
     if (this._yeniPR) { if (this._yeniPR !== this.renderer.getPixelRatio()) this._setPR(this._yeniPR); this._yeniPR = 0; }
     if (this._sizeDirty) this.resize();
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
-    this._adaptRes();
+    if (!(focus && focus.kursu)) this._adaptRes();
     this.time += dt;
     if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
     this._snowGuns(dt);
-    if (focus && focus.preview) {
+    if (focus && focus.kursu) {
+      const o = focus.kursu.ciz(dt, focus.free);
+      this.camera.updateProjectionMatrix(); this._viewOff = true;
+      this.sun.target.position.set(o.x, o.y, o.z);
+      this.sun.position.set(o.x + this.sunDir.x * 150, o.y + this.sunDir.y * 150, o.z + this.sunDir.z * 150);
+      this.sky.position.copy(this.camera.position);
+      if (this.ranges) this.ranges.position.copy(this.camera.position);
+      if (this.blur) this.blur.enabled = false;
+      focus = null;
+    } else if (focus && focus.preview) {
       // mağaza önizlemesi: kayakçının etrafında yavaşça dönen yakın kamera
       const p = this.previewAt;
-      if (p) {
+      if (p && focus.menu) this._menuKayakci(p, dt, focus.free);
+      else if (p) {
         const y = this._h(p.x, p.z);
         // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
         this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt;
@@ -2707,7 +2779,12 @@ export class World {
       this.introOn = front;
       this.roofed = front ? 0 : gs;
       if (this.snow.userData.uni) this.snow.userData.uni.uIn.value = this.roofed; // çatının altına kar yağmaz
-      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7; // yakın takip: kayakçı ekranda büyük
+      // taklada kamera geri ve yana açılır, kayakçı ekranın ortasında kalır; çarpınca ağacın yanından bakar
+      const yum = (v, hedef, hiz) => (v || 0) + (hedef - (v || 0)) * (1 - Math.exp(-dt * hiz));
+      this.takS = yum(this.takS, focus.trick && !front ? 1 : 0, focus.trick ? 5 : 3);
+      this.kazaS = yum(this.kazaS, focus.crash && !front ? 1 : 0, focus.crash ? 6 : 2.5);
+      this.darbeS = (this.darbeS || 0) * Math.exp(-dt * 5);
+      const dist = 3.3 - this.darbeS * 0.9 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -2715,7 +2792,7 @@ export class World {
       const airY = airY0 < 2.5 ? airY0 * 0.45 : airY0 - 1.375;
       this.camAir = (this.camAir || 0) + (airY - (this.camAir || 0)) * Math.min(1, dt * 10);
       const py = pg + this.camAir;
-      const tx = focus.x - fx * dist, tz = focus.z - fz * dist;
+      const tx = focus.x - fx * dist + fz * yana, tz = focus.z - fz * dist - fx * yana;
       // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
       if (focus.air) this.airT += dt;
       else { if (this.airT > 0.15) this.landDip = Math.min(0.7, this.airT * 0.9); this.airT = 0; }
@@ -2733,12 +2810,17 @@ export class World {
         this.camShake = Math.max(0, this.camShake - dt * 2.5);
       }
       const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
-      this.camera.lookAt(lx, THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, lz);
+      {
+        let hx = lx, hy = THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, hz = lz;
+        const kk = Math.max(this.takS * 0.8, this.kazaS * 0.6), oy = focus.y != null ? Math.max(focus.y, pg) : pg; // bakış kayakçıya yaklaşır
+        if (kk > 0.01) { hx += (focus.x + fx * 2 - hx) * kk; hz += (focus.z + fz * 2 - hz) * kk; hy += (oy + 0.7 - hy) * kk; }
+        this.camera.lookAt(hx, hy, hz);
+      }
       // keskin dönüşte ve driftte hafif yatış (virajın içine)
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
       const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
       this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
-      this.camera.rotateZ(this.camRoll);
+      this.camera.rotateZ(this.camRoll + this.darbeS * 0.06);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
       const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10;
       // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
@@ -2749,9 +2831,14 @@ export class World {
       cp.x += this.rumX; cp.y += this.rumY;
       if (this.ranges) this.ranges.position.set(cp.x, cp.y, cp.z);
       if (front) this._introCam(focus.intro);
+      if (focus.kutla > 0) { // bitişte kamera kayakçının çevresinden dolanıp önüne geçer
+        const t = focus.kutla, k = THREE.MathUtils.smoothstep(t, 0, 1.7), a = this.camYaw + Math.PI + k * 2.55 + Math.max(0, t - 1.7) * 0.16, R = 4.6 - k * 0.7, gy = Math.max(pg, focus.y ?? pg);
+        const kx = focus.x + Math.sin(a) * R, kz = focus.z + Math.cos(a) * R;
+        cp.set(kx, Math.max(gy + 3.1 - k * 1.5, hAt(kx, kz) + 0.9), kz); this.camera.lookAt(focus.x + fx * 9 * (1 - k), gy + 1.15, focus.z + fz * 9 * (1 - k));
+      }
       if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
-        const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
+        const want = this.boostS * 0.055 + Math.max(0, (focus.speed - 60) / 30) * 0.02 * (1 - this.boostS);
         this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
         this.blur.uniforms.strength.value = this.blurS;
         this.blur.enabled = this.blurS > 0.004;
@@ -2778,6 +2865,7 @@ export class World {
     for (const m of this.boxMeshes) {
       if (!m.visible) continue;
       m.userData.ring.rotation.y += dt * 2.2;
+      { const c = this.camera.position, s = THREE.MathUtils.smoothstep(Math.hypot(m.position.x - c.x, m.position.y - c.y, m.position.z - c.z), 2.5, 9), u = m.userData; u.icon.scale.set(3 * s + 0.001, 3 * s + 0.001, 1); u.glow.scale.set(6 * s + 0.001, 6 * s + 0.001, 1); } // yanından geçerken simge ekranı kaplamaz
       m.position.y = m.userData.baseY + Math.sin(this.time * 2.5 + m.userData.phase) * 0.3;
       if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 4));
     }
@@ -2794,11 +2882,11 @@ export class World {
     this.scene.updateMatrixWorld();
     if (this.gear) this.gear.update();
     this.camera.updateMatrixWorld();
-    if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1;
+    if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1 + (this.kazaS || 0);
     else firGoz.value.w = 0;
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);
-    if (this.coinMesh) this.coins.update(_fr);
+    if (this.coinMesh) this.coins.update(_fr, this.camera.position);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

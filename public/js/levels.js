@@ -49,7 +49,7 @@ const SPEED = [0.8, 1.15], OBST = [0.16, 1.1];
 export function levelDifficulty(lv) {
   const t = LEVELS.indexOf(lv) / (LEVELS.length - 1);
   const mix = ([a, b]) => a + (b - a) * t;
-  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.8, 1.1]), bot: mix([0.78, 0.96]) };
+  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.92, 1.14]), bot: mix([0.86, 0.97]) };
 }
 // Oyuncuya gösterilen tek zorluk değeri (1..10): hız ile engel sıklığının ortalaması
 export function levelScore(lv) {
@@ -57,6 +57,10 @@ export function levelScore(lv) {
   const part = (v, [a, b]) => (v - a) / (b - a);
   return 1 + Math.round(9 * (part(df.speed, SPEED) + part(df.obst, OBST)) / 2);
 }
+
+// Üçüncü yıldızın süresi (sn): iyi süren bir oyuncunun o bölümdeki derecesinden biraz geniş tutuldu; pistler değişirse yeniden ölçülür
+const SURE = { k1: 61, k2: 61, k3: 61, k4: 57, p1: 64, p2: 62, p3: 63, p4: 61, s1: 54, s2: 55, s3: 55, z1: 53, z2: 52, z3: 52, c1: 46, c2: 45, c3: 55, u1: 56, u2: 45, u3: 49, t1: 53, t2: 53, e1: 87, e2: 80, e3: 77 };
+export const hedefSure = (lv) => SURE[lv.id] || 70;
 
 export function levelMapId(lv) {
   const base = MAPS.find((m) => m.id === lv.base), df = levelDifficulty(lv);

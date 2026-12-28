@@ -1,0 +1,7 @@
+{
+  "appId": "com.skicross.oyun",
+  "appName": "Ski Cross",
+  "webDir": "../public",
+  "backgroundColor": "#0a1a3a",
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false }
+}
