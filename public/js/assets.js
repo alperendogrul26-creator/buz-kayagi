@@ -48,9 +48,17 @@ export function autoReport(s) {
 
 // Çökme koruması: sayfa gizlenmeden/kapanmadan biterse (iOS belleği dolan sekmeyi böyle öldürür)
 // bu cihaz bir sonraki açılıştan itibaren kendiliğinden bellek tasarrufuna geçer.
-const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem';
+// Uygulamayı elle kapatmak çökme sayılmaz (kapatılırken sayfaya haber gelmeyebilir): çökmede sayfa kendiliğinden
+// yeniden yüklenir, yani ya yükleme türü "reload" olur ya da son nabızdan hemen sonra açılır.
+const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem', NABIZ = 'buzkayagi_nabiz', OLCUT = 'buzkayagi_lowmem_olcut';
 try {
-  if (localStorage.getItem(BOOT) === '1') {
+  // eski ölçüt elle kapatmayı da çökme sayıyordu: o ölçütle açılmış tasarruf bir kez kaldırılır
+  if (localStorage.getItem(OLCUT) !== '2') { localStorage.setItem(OLCUT, '2'); localStorage.removeItem(SAFE); if (localStorage.getItem(AUTO) === '{"lv":0}') localStorage.removeItem(AUTO); }
+  const gezinme = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  const cokme = (gezinme && gezinme.type === 'reload') || Date.now() - (+localStorage.getItem(NABIZ) || 0) < 3000;
+  const nabiz = () => { if (document.visibilityState === 'visible') localStorage.setItem(NABIZ, Date.now()); };
+  setInterval(nabiz, 1000);
+  if (localStorage.getItem(BOOT) === '1' && cokme) {
     // tasarruf açıkken yine çöktüyse otomatik ayar en düşüğe iner
     if (localStorage.getItem(SAFE) === '1') localStorage.setItem(AUTO, JSON.stringify({ lv: 0 }));
     localStorage.setItem(SAFE, '1');

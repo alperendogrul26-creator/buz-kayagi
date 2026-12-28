@@ -831,7 +831,7 @@ function freePhys() { if (race && race.pw) { race.pw.free(); race.pw = null; } }
 function yarisKapat() {
   freePhys(); race = null; world.updateAim(false); world.clearSkiers();
   for (const b of [...world.bullets.keys()]) world.removeBullet(b);
-  $('wind').classList.remove('on'); $('hud').classList.remove('bitti');
+  world.cizgi.ayar(0, false); $('hud').classList.remove('bitti');
   sfx.sustur(false); sfx.surus(null);
 }
 function kursuKaldir() { if (kursu) { kursu.kaldir(); kursu = null; } }
@@ -1519,11 +1519,8 @@ function updateHud(dt, now) {
   $('hud').classList.toggle('takla', st.trick >= 0);
   if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = cev(inAir ? 'TAKLA' : 'ZIPLA'); }
   $('speedo').classList.toggle('boost', boosting);
-  const sl = $('speedLines');
-  const lines = Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0);
-  stil(sl, 'opacity', lines.toFixed(2));
-  // rüzgar çizgileri yavaşça akar (kare-kare rastgele titreme yerine)
-  if (lines > 0.01) { const tt = performance.now() / 1000; sl.style.transform = `rotate(${(Math.sin(tt * 1.7) * 2.5).toFixed(2)}deg) scale(${(1.02 + Math.sin(tt * 9) * 0.015).toFixed(3)})`; }
+  // hız çizgileri ve rüzgâr koridoru çizgileri sahneyle birlikte çizilir (world.cizgi): ekranı kaplayan ayrı katman yok
+  world.cizgi.ayar(Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0), st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
   // geri sayım
   const left = race.startAt - now;
   if (left <= 0 && !race.gatesOpen) { race.gatesOpen = true; world.openGates(); sfx.play('gates'); titre(50); }
@@ -1550,7 +1547,6 @@ function updateHud(dt, now) {
   $('boostBtn').classList.toggle('ready', st.bar >= 1);
   setItem(st.item);
   stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
-  $('wind').classList.toggle('on', st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
 
   hudT -= dt;
@@ -1692,7 +1688,8 @@ function frame(now) {
     if (shop.open) {
       // panelin kapatmadığı alan: yatayda solda, dikeyde üstte
       const r = document.querySelector('.shopPanel').getBoundingClientRect();
-      const free = r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: 0, y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight };
+      // dik ekranda üstte saat çubuğu ve ipucu yazısı var: kayakçı onların altında kalan alana sığar
+      const free = r.top > innerHeight * 0.25 ? { x0: 0, x1: innerWidth, y0: Math.min(r.top - 120, document.querySelector('.spinHint').getBoundingClientRect().bottom), y1: r.top } : { x0: 0, x1: Math.max(80, r.left), y0: 0, y1: innerHeight };
       world.render(dt, { preview: true, free }); return;
     }
     if (kursu && curScreen === 'results') {
@@ -1706,7 +1703,8 @@ function frame(now) {
       return;
     }
     if (curScreen !== 'menu') return; // panelin arkasında hareket etmeyen sahne: telefon boşuna ısınmaz
-    const s = track.samples[Math.floor((now / 120) % track.N)];
+    // kamera pistin üstünde yavaşça süzülür (eskiden yarış hızında uçuyordu: zayıf telefonda menü takılıyordu)
+    const s = track.samples[Math.floor((now / 700) % track.N)];
     world.render(dt, { x: s.x, z: s.z, heading: Math.atan2(s.tx, s.tz), vdir: Math.atan2(s.tx, s.tz), speed: 20, boost: 0 });
     return;
   }
