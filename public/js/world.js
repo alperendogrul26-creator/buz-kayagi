@@ -13,6 +13,7 @@ import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
+import { Cizgiler } from './cizgi.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
@@ -2286,6 +2287,7 @@ export class World {
     pts.frustumCulled = false;
     this.scene.add(pts);
     this.kar = new KarPuskurtme(null); this.scene.add(this.kar.mesh);
+    this.cizgi = new Cizgiler(); this.renderer.compile(this.cizgi.scene, this.cizgi.cam); // gölgelendirici yarışın ortasında değil, şimdi derlenir
     this._karI = new THREE.Color(); this._karG = new THREE.Color(0.35, 0.45, 0.6);
     this.assets.promise.then(() => { this.kar.uni.uMap.value = this.assets.karTozu; });
   }
@@ -2912,6 +2914,9 @@ export class World {
     if (this.coinMesh) this.coins.update(_fr, this.camera.position);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
+    if (focus && (focus.preview || focus.menu || focus.kursu)) this.cizgi.ayar(0, false);
+    else { const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, this.time, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }
   }
 
   // Otomatik çözünürlük: kare süresi uzarsa görüntü çözünürlüğü kademeli düşer (akıcılık önce),
