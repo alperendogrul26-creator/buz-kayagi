@@ -17,8 +17,8 @@ export const PHYS = {
   radius: 1.1,
   driftCharge: 0.65,   // sn başına bar doluluğu (drift sırasında)
   driftLevels: [0.7, 1.6, 2.8],   // drift turbosu kademeleri: mavi, turuncu, mor (sn)
-  turboTime: [0, 0.7, 1.2, 1.8],   // bırakınca kademeye göre turbo süresi
-  turboMul: 1.2,
+  turboTime: [0, 0.9, 1.5, 2.1],   // bırakınca kademeye göre turbo süresi
+  turboMul: 1.25,
   crashSpeed: 15,      // engele bu hızdan sert çarpan düşer
   deepSnow: 0.5,       // rota dışındaki derin karda hız çarpanı
   outerLimit: 24,      // rota kenarından en fazla bu kadar uzaklaşılabilir
@@ -419,6 +419,9 @@ export function botInput(p, track, dt, bot) {
   if (bot.lane === undefined) { const s = track.samples[p.hint]; bot.lane = (p.x - s.x) * s.nx + (p.z - s.z) * s.nz; bot.laneT = 1.2 + Math.random() * 1.5; bot.spread = 2; }
   bot.laneT -= dt;
   if (bot.laneT <= 0) { bot.lane = bot.spread-- > 0 ? bot.lane * 0.75 + (Math.random() - 0.5) * 5 : (Math.random() - 0.5) * track.half * 1.1; bot.laneT = 2 + Math.random() * 3; }
+  // rakip karakterleri: taklacı rampayı arar, saldırgan yakınındaki oyuncunun kulvarına girer
+  if (bot.tip === 'taklaci') { const rp = track.ramps.find((q) => q.d > p.trackD + 5 && q.d < p.trackD + 110); if (rp) { bot.lane = rp.lat; bot.laneT = 1; } }
+  else if (bot.tip === 'saldirgan' && bot.av && Math.abs(bot.av.d - p.trackD) < 14) { bot.lane = bot.av.lat; bot.laneT = 0.6; }
   let tx = ahead.x + ahead.nx * (bot.lane || 0), tz = ahead.z + ahead.nz * (bot.lane || 0);
   // önündeki engelden kaç
   const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
@@ -458,7 +461,7 @@ export function botInput(p, track, dt, bot) {
   near /= Math.floor(nk / 2) + 1;
   const turnSign = -Math.sign(near); // +: sağa dönüş (direksiyon +)
   const out = { steer, brake: false, tap: false, boost: false, item: false, jump };
-  const wantDrift = Math.abs(near) > 0.016 && p.speed > 22 && !avoid;
+  const wantDrift = Math.abs(near) > (bot.tip === 'driftci' ? 0.011 : 0.016) && p.speed > 22 && !avoid;
   if (p.drifting) {
     // driftte direksiyonu virajın istediği açıya getir (yardım gerisini halleder)
     // driftte virajı takip et: ileriye bakıp gereken yöne direksiyon
@@ -474,10 +477,10 @@ export function botInput(p, track, dt, bot) {
     else if (p.speed > need) out.brake = true;
   }
   bot.skipDrift = (bot.skipDrift || 0) - dt;
-  if (out.tap && !p.drifting && Math.random() < 0.15) { out.tap = false; bot.skipDrift = 0.6; } // bazen kaçırır
+  if (out.tap && !p.drifting && bot.tip !== 'driftci' && Math.random() < 0.15) { out.tap = false; bot.skipDrift = 0.6; } // bazen kaçırır
   if (p.bar >= 1 && curv < 0.015 && !avoid) out.boost = true;
   if (p.item) {
-    bot.itemT = (bot.itemT ?? (1 + Math.random() * 3)) - dt;
+    bot.itemT = (bot.itemT ?? (1 + Math.random() * 3) * (bot.tip === 'saldirgan' ? 0.4 : 1)) - dt;
     if (bot.itemT <= 0) { out.item = true; bot.itemT = undefined; }
   }
   return out;

@@ -49,7 +49,7 @@ const SPEED = [0.8, 1.15], OBST = [0.16, 1.1];
 export function levelDifficulty(lv) {
   const t = LEVELS.indexOf(lv) / (LEVELS.length - 1);
   const mix = ([a, b]) => a + (b - a) * t;
-  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.8, 1.1]), bot: mix([0.78, 0.96]) };
+  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.92, 1.14]), bot: mix([0.86, 0.97]) };
 }
 // Oyuncuya gösterilen tek zorluk değeri (1..10): hız ile engel sıklığının ortalaması
 export function levelScore(lv) {

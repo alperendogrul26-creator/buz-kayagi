@@ -4,7 +4,7 @@
 import { Room } from './room.js';
 import { cev } from './dil.js';
 
-const PREFIX = 'buzkayagi-v1-';
+const PREFIX = 'buzkayagi-v2-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
 
 function peerOptions() {

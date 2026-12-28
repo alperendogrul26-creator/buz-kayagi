@@ -49,7 +49,7 @@ export const MAPS = [
     name: 'Kartalkaya · Gezi',
     resort: 'Kartalkaya', difficulty: 'blue', pisteNo: 'G', liftSide: 1, liftColor: 0x2f6fd6,
     desc: 'Bolu Kartalkaya Gezi Pisti\'nin gerçek şekli: uzun kıvrımlar, sonda keskin bir kanca.',
-    half: 22, slope: 0.24, obstacles: 0.35,
+    kivrim: { a: 11, l: 230 }, half: 22, slope: 0.24, obstacles: 0.35,
     pts: chaikin(REAL_ROUTES.kartal, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
   },
@@ -58,7 +58,7 @@ export const MAPS = [
     name: 'Sarıkamış · 7 No',
     resort: 'Sarıkamış', difficulty: 'red', pisteNo: 7, liftSide: -1, liftColor: 0xd23b2b,
     desc: 'Sarıkamış 7 Numaralı Pist\'in gerçek şekli, sarıçam ormanında.',
-    half: 19, slope: 0.25, obstacles: 0.65,
+    kivrim: { a: 13, l: 210 }, half: 19, slope: 0.25, obstacles: 0.65,
     pts: chaikin(REAL_ROUTES.orman, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.7 },
   },
@@ -67,7 +67,7 @@ export const MAPS = [
     name: 'Palandöken · Kapıkaya',
     resort: 'Palandöken', difficulty: 'black', pisteNo: 'K', liftSide: 1, liftColor: 0xf2a81d,
     desc: 'Erzurum Palandöken Kapıkaya pistinin gerçek şekli: dik ve keskin dönüşlü.',
-    half: 19, slope: 0.32, obstacles: 0.45,
+    kivrim: { a: 13, l: 210 }, half: 19, slope: 0.32, obstacles: 0.45,
     pts: chaikin(REAL_ROUTES.zirve, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
   },
@@ -85,7 +85,7 @@ export const MAPS = [
     name: 'Erciyes · 1 No',
     resort: 'Erciyes', difficulty: 'black', pisteNo: 1, liftSide: 1, liftColor: 0x7b3fe4,
     desc: 'Kayseri Erciyes 1 Numaralı Pist\'in gerçek şekli: uzun, dar ve engelli.',
-    half: 16, slope: 0.3, obstacles: 0.8,
+    kivrim: { a: 11, l: 190 }, half: 16, slope: 0.3, obstacles: 0.8,
     pts: chaikin(REAL_ROUTES.buzul, 3), // gerçek pistin şekli (OpenStreetMap)
     theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
   },
@@ -111,7 +111,7 @@ MAPS.push(
     name: 'Kar Parkı · Freestyle',
     resort: 'Kar Parkı', difficulty: 'blue', pisteNo: 'FP', liftSide: 1, liftColor: 0xff3d6e,
     desc: 'Geniş ve rampalarla dolu serbest stil parkı: takla ve altın cenneti.',
-    half: 26, slope: 0.22, obstacles: 0.2, ramps: 5, bigRamps: 0.6, coinGap: 40, rampCurv: 0.03,
+    kivrim: { a: 11, l: 250 }, half: 26, slope: 0.22, obstacles: 0.2, ramps: 5, bigRamps: 0.6, coinGap: 40, rampCurv: 0.03,
     pts: chaikin(pathFrom([[260, 0], [300, 25], [280, -40], [320, 30], [300, -20], [340, 35], [300, -30], [280, 10]]), 3),
     theme: { skyTop: 0x2a86ff, sky: 0xbfe2ff, fog: 0xe2f1ff, mountains: 0x8aa8c6, forest: 0.6 },
   },
@@ -129,7 +129,7 @@ MAPS.push(
     name: 'Tipi Vadisi',
     resort: 'Tipi Vadisi', difficulty: 'red', pisteNo: 'TV', liftSide: 1, liftColor: 0x00b8c4,
     desc: 'Uzun kavisli vadi: buz blokları, rampalar ve bol altın.',
-    half: 20, slope: 0.27, obstacles: 0.55, ramps: 2.5, coinGap: 45,
+    kivrim: { a: 9, l: 200 }, half: 20, slope: 0.27, obstacles: 0.55, ramps: 2.5, coinGap: 45,
     pts: chaikin(pathFrom([[250, 0], [140, -60], [200, 0], [140, 65], [220, 0], [150, -70], [180, 0], [150, 60], [240, 0], [130, -75], [200, 0], [140, 70], [260, 0]], 20), 3),
     theme: { skyTop: 0x1d4f7a, sky: 0x9fc4dc, fog: 0xd0e2ee, mountains: 0x5a7590, forest: 1.4 },
   },
@@ -181,6 +181,27 @@ function rand(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
+// Düz giden yerlere geniş S virajları ekler; zaten kıvrılan yerlere, çıkışa ve bitişe dokunmaz. kv: { a: genlik m, l: dalga boyu m }
+function kivir(S, kv, STEP) {
+  const n = S.length, yon = [], top = [0];
+  for (let i = 0; i < n; i++) { const a = S[Math.max(0, i - 1)], b = S[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; yon.push([(b.x - a.x) / l, (b.z - a.z) / l]); }
+  for (let i = 0; i < n; i++) { const a = yon[Math.max(0, i - 4)], b = yon[Math.min(n - 1, i + 4)]; top.push(top[i] + Math.min(0.03, Math.abs(Math.asin(Math.max(-1, Math.min(1, a[0] * b[1] - a[1] * b[0]))) / 16))); }
+  const yum = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, W = 45;
+  const P = S.map((s, i) => {
+    const a = Math.max(0, i - W), b = Math.min(n, i + W), c = (top[b] - top[a]) / (b - a), d = i * STEP;
+    const k = yum((d - 110) / 120) * yum(((n - 1) * STEP - 150 - d) / 120) * (1 - yum((c - 0.003) / 0.007));
+    const o = kv.a * k * Math.sin((d - 110) / kv.l * 6.2832);
+    return { x: s.x + yon[i][1] * o, z: s.z - yon[i][0] * o };
+  });
+  const out = [P[0]]; let acc = 0;
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], seg = Math.hypot(b.x - a.x, b.z - a.z); let st = 0;
+    while (acc + seg - st >= STEP) { st += STEP - acc; const t = st / seg; out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }); acc = 0; }
+    acc += seg - st;
+  }
+  return out;
+}
+
 // Başlangıç dizilimi: herkes aynı çizgide, kendi kapağının arkasında (kayak kros düzeni). Ortadaki kulvarlar önce dolar.
 export const START = { back: 8, lane: 3.2, lanes: 8 };
 export const startLat = (grid) => ((grid % 2 ? 1 : -1) * (Math.floor((grid % START.lanes) / 2) + 0.5)) * START.lane;
@@ -205,7 +226,7 @@ export function* trackSteps(map) {
   }
   dense.push(P[n - 1]);
   const STEP = 2;
-  const samples = [{ x: dense[0][0], z: dense[0][1] }];
+  let samples = [{ x: dense[0][0], z: dense[0][1] }];
   let acc = 0;
   for (let i = 1; i < dense.length; i++) {
     const a = dense[i - 1], b = dense[i];
@@ -219,8 +240,10 @@ export function* trackSteps(map) {
     }
     acc += seg - start;
   }
+  if (map.kivrim) samples = kivir(samples, map.kivrim, STEP);
   const N = samples.length;
   let d = 0;
+  // (kıvrım eklenmişse örnekler aşağıda aynı adımla yeniden dizilmiştir)
   for (let i = 0; i < N; i++) {
     const a = samples[Math.max(0, i - 1)], b = samples[Math.min(N - 1, i + 1)], s = samples[i];
     let tx = b.x - a.x, tz = b.z - a.z;
@@ -349,6 +372,38 @@ export function* trackSteps(map) {
       for (const t of ROCKS) { if (q < t.p) { T = t; break; } q -= t.p; }
       obstacles.push({ x, z, r: T.r[0] + r() * (T.r[1] - T.r[0]), rock: true, kind: T.kind, h: T.h, jumpable: true, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
     } else obstacles.push({ x, z, r: 1.1, rock: false, kind: 'tree', h: 7, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
+  }
+  // ----- boş düzlükler: oyuncu birkaç saniyede bir karar versin -----
+  // 60 metreden uzun boş yola sırayla dar geçit, iki yola ayıran ağaç adası ya da slalom konur
+  track.kararlar = [];
+  if (map.kararlar !== false) {
+    const rk = rand(seedC(map, 2) * 271 + N * 5), kolay = map.obstacles < 0.35;
+    const ev = [], dolu = (x, z, m) => obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < m * m) || boxes.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (m + 1) ** 2) || !!track.rampNear(x, z, 6);
+    for (const s of samples) if (Math.abs(s.curv) > 0.012) ev.push(s.d);
+    for (const o of obstacles) ev.push(o.d ?? (o.d = samples[locate(track, o.x, o.z, 0).i].d));
+    for (const rp of ramps) ev.push(rp.d - rp.len, rp.d + 95); // iniş alanı boş kalır
+    ev.push(120, track.finishD - 60); ev.sort((a, b) => a - b);
+    const koy = (dd, lat, kaya) => {
+      const s = samples[Math.min(N - 1, Math.round(dd / STEP))], x = s.x + s.nx * lat, z = s.z + s.nz * lat;
+      if (dolu(x, z, 4.5) || nearRampZone(dd, lat)) return;
+      obstacles.push(kaya ? { x, z, r: 1.7, rock: true, kind: 'slab', h: 0.6, jumpable: true, s: 0.9 + rk() * 0.3, rot: rk() * 6.28 } : { x, z, r: 1.1, rock: false, kind: 'tree', h: 7, s: 0.75 + rk() * 0.4, rot: rk() * 6.28 });
+    };
+    let tur = Math.floor(rk() * 3), son = 0;
+    for (let i = 1; i < ev.length; i++) {
+      for (let a = Math.max(ev[i - 1], son); ev[i] - a > 60; a = son) {
+        const m = a + Math.min(ev[i] - a, kolay ? 190 : 130) / 2, h = map.half; son = m + 28;
+        track.kararlar.push({ d: m, tur: tur % 3 });
+        if (tur % 3 === 0) { // dar geçit: iki yandan daralan ağaçlar, ortası açık
+          const ac = kolay ? 8 : 6, kay = (rk() - 0.5) * h * 0.5;
+          for (const sd of [1, -1]) for (let q = 0; q < (kolay ? 2 : 3); q++) { const l = kay + sd * (ac + q * 4.5); if (Math.abs(l) < h - 2) koy(m + (2 - q) * -4, l, q === 0 && kolay); }
+        } else if (tur % 3 === 1) { // ağaç adası: bir yan altın, öbür yan hız
+          const kay = (rk() - 0.5) * h * 0.3; for (let q = 0; q < (kolay ? 3 : 5); q++) koy(m - 16 + q * 8, kay + (q % 2 ? 0.7 : -0.7), false);
+        } else { // slalom: sağ, sol, sağ
+          const g = Math.min(7, h * 0.4), k0 = rk() < 0.5 ? 1 : -1; for (let q = 0; q < 3; q++) koy(m - 18 + q * 18, (q % 2 ? -k0 : k0) * g * (0.5 + rk() * 0.5), kolay || rk() < 0.5);
+        }
+        tur++;
+      }
+    }
   }
   track.obstacles = obstacles;
   // hızlı arama için ızgara

@@ -741,7 +741,8 @@ function startRace(r) {
     const local = ro.id === myId || (ro.bot && ro.owner === myId);
     const st = createPlayer(ro.id, track, ro.grid);
     if (ro.bot) st.skill = (soloMode ? levelDifficulty(soloMode).bot : 0.9) + Math.random() * (soloMode ? 0.04 : 0.08);
-    const e = { ro, local, bot: ro.bot ? {} : null, st, view: null, net: null };
+    if (ro.bot) { const k = Number(ro.id.slice(3)) || 0; st.temel = st.skill; ro.tip = BOT_TIP[k % BOT_TIP.length]; st.yer = BOT_YER[k % BOT_YER.length]; }
+    const e = { ro, local, bot: ro.bot ? { tip: ro.tip } : null, st, view: null, net: null };
     race.entries.set(ro.id, e);
     world.addSkier(ro.id, ro.color, ro.bot ? cev(ro.name) : ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
@@ -1093,8 +1094,28 @@ function localInput(e) {
 
 // oran: bu karedeki adımların kaçta kaçı bitti. Rakibin gövdesi kare başına değil adım adım taşınır; yoksa düşük kare
 // hızında tek adımda metrelerce sıçrayıp çarptığı kayakçıyı savurur.
+const BOT_TIP = ['driftci', 'saldirgan', 'taklaci', 'temkinli'];
+const BOT_YER = [9, -7, 20, -16, 3, -28, 30]; // m: rakibin oyuncuya göre tutmaya çalıştığı yer
+// Yarış çekişmeli kalsın: rakip, oyuncudan koparsa biraz hızlanır, çok öne geçerse biraz yavaşlar. Pay dardır;
+// son düzlükte azalır, iyi süren yine kazanır.
+function rakipDengesi(dt) {
+  let ref = null;
+  for (const e of race.entries.values()) if (!e.ro.bot) { const s = e.local ? e.st : e.view, d = e.local ? s.trackD : s.prog; if (!ref || d > ref.d) ref = { d, x: s.x, z: s.z }; }
+  if (!ref) return;
+  const s = track.samples[Math.max(0, Math.min(track.N - 1, Math.round(ref.d / 2)))];
+  ref.lat = (ref.x - s.x) * s.nx + (ref.z - s.z) * s.nz;
+  const son = Math.max(0, Math.min(1, (track.finishD - ref.d) / 350));
+  for (const e of race.entries.values()) {
+    if (!e.local || !e.ro.bot || e.st.finished) continue;
+    const st = e.st, hedef = st.yer > 0 ? st.yer * son - 6 * (1 - son) : st.yer, fark = hedef - (st.trackD - ref.d);
+    const k = Math.max(-0.12, Math.min(0.2, fark / 110)) * (0.45 + 0.55 * son);
+    st.skill += (Math.min(1.12, st.temel * (1 + k)) - st.skill) * Math.min(1, dt * 1.5);
+    e.bot.av = ref;
+  }
+}
 function simStep(dt, now, oran = 1) {
   const active = now >= race.startAt;
+  if (active) rakipDengesi(dt);
   // gerçek fizik: motor geri sayımda hazırsa bu yarış fizikle oynanır
   if (!race.pw && !race.noPhys && physicsReady()) {
     if (active) race.noPhys = true;
