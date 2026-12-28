@@ -54,6 +54,7 @@ class CullBatch {
     if (color) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.receiveShadow = p0.receiveShadow; m.name = p0.name; m.frustumCulled = false; m.count = 0; m.visible = false;
+    m.userData.batch = this;
     // gölge atanlar: tamponun başında gölge kutusuna girenler durur, gölge geçişi yalnız onları çizer
     this.n = this.nS = 0;
     if (m.castShadow = p0.castShadow) {
@@ -259,6 +260,60 @@ export function classifyMaterials(root, split = true) {
     }
     o.material = v[k];
   });
+}
+
+// ---------------- yaprakta ön geçiş ----------------
+// Ladin dalları yüzlerce delikli karttır; yakındaki ağaçta aynı piksele 10-20 kart düşer ve her biri için bütün ışık
+// hesabı yapılırdı (iPhone 18 Pro ölçümü: ekran kartının 8,5 ms'lik işinin 2,1 ms'si, yalnız 33 bin üçgen için).
+// Burada dallar önce yalnız derinliğe yazılır (tek doku okuması), sonra renk geçişi yalnız derinliği eşit olan
+// pikselde, yani en öndeki kartta çalışır. Görüntü aynıdır.
+const onCift = new Map();
+let onSinandi = null; // bu cihazda iki geçişin derinliği birebir tutuyor mu (tutmazsa ağaçlar delik deşik olurdu)
+function onMalzeme(m) {
+  const k = m.uuid + JSON.stringify(m.defines || {}) + m.version;
+  let c = onCift.get(k);
+  if (!c) {
+    const kop = (ek, f) => { const x = m.clone(); x.onBeforeCompile = m.onBeforeCompile; x.customProgramCacheKey = m.customProgramCacheKey; x.defines = { ...m.defines, ...ek }; x.color = m.color; x.userData.onGecis = false; f(x); return x; };
+    onCift.set(k, c = { renk: kop({ ON_RENK: '' }, (x) => { x.depthFunc = THREE.EqualDepth; x.depthWrite = false; }) /* alphaTest kalır: gölge geçişi onu okur; renk programı ON_RENK ile kesmeyi atlar */, on: kop({ ON_GECIS: '' }, (x) => { x.colorWrite = false; }) });
+  }
+  return c;
+}
+function onEkle(mesh, c) {
+  const on = new THREE.InstancedMesh(mesh.geometry, c.on, 1);
+  on.instanceMatrix = mesh.instanceMatrix; on.instanceColor = mesh.instanceColor; on.count = mesh.count;
+  on.boundingSphere = mesh.boundingSphere; on.frustumCulled = mesh.frustumCulled; on.castShadow = on.receiveShadow = false; on.matrixAutoUpdate = false;
+  on.renderOrder = -1; on.userData.onGecisi = true;
+  const b = mesh.userData.batch; // toplu ağda kopya sayısı her karede değişir
+  on.onBeforeRender = () => { on.count = b ? b.n : mesh.count; };
+  mesh.material = c.renk; mesh.add(on);
+  return on;
+}
+// küçük bir hedefte tek ağaç iki yolla çizilir; kaplanan piksel sayısı aynı çıkmalı
+function onSina(R, mesh, m, c) {
+  const rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.UnsignedByteType }), sc = new THREE.Scene(), g = mesh.geometry;
+  g.computeBoundingBox(); const bb = g.boundingBox, orta = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2 || 1;
+  const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.1, r * 4); cam.position.set(orta.x + r * 1.2, orta.y + r * 0.6, orta.z + r * 1.4); cam.lookAt(orta); cam.updateMatrixWorld();
+  const tek = (mat) => { const im = new THREE.InstancedMesh(g, mat, 1); im.setMatrixAt(0, new THREE.Matrix4()); if (mesh.instanceColor) im.setColorAt(0, new THREE.Color(1, 1, 1)); im.frustumCulled = false; return im; };
+  const eski = R.getRenderTarget(), renk = R.getClearColor(new THREE.Color()), alfa = R.getClearAlpha(), px = new Uint8Array(64 * 64 * 4);
+  const say = (kur) => { sc.clear(); kur(); R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam); R.readRenderTargetPixels(rt, 0, 0, 64, 64, px); let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 127) n++; return n; };
+  let n1 = 0, n2 = 0;
+  try {
+    n1 = say(() => sc.add(tek(m)));
+    n2 = say(() => { const im = tek(c.renk), on = tek(c.on); on.renderOrder = -1; sc.add(im, on); });
+  } finally { R.setRenderTarget(eski); R.setClearColor(renk, alfa); rt.dispose(); }
+  return { n1, n2, tamam: n1 > 30 && Math.abs(n1 - n2) <= 2 + n1 * 0.01 };
+}
+export function onGecis(root, R) {
+  if (location.search.includes('ongecisyok')) return null;
+  const L = [];
+  root.traverse((o) => { if (o.isInstancedMesh && !Array.isArray(o.material) && o.material.userData.onGecis && !o.children.some((x) => x.userData.onGecisi)) L.push(o); });
+  for (const mesh of L) {
+    const m = mesh.material, c = onMalzeme(m);
+    if (!onSinandi) { try { onSinandi = onSina(R, mesh, m, c); } catch (e) { onSinandi = { tamam: false, hata: String(e) }; } }
+    if (!onSinandi.tamam) break;
+    onEkle(mesh, c);
+  }
+  return onSinandi;
 }
 
 // ---------------- önden hazırlık ----------------

@@ -18,7 +18,7 @@ import { iz } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp } from './perf.js';
+import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tabela } from './dil.js';
 
@@ -1135,6 +1135,7 @@ export class World {
     if (this._warmed !== g) {
       this._warmed = g;
       classifyMaterials(g);
+      try { this.onGecisDurum = onGecis(g, this.renderer); } catch (e) { console.warn('ön geçiş', e); }
       this._dropGear(); this.gear = new GearBatch(this.scene, this.skiers);
       try { warmUp(this); } catch (e) { console.warn('hazırlık', e); }
       this._mapT = Math.max(this._mapT, performance.now() + 2000);

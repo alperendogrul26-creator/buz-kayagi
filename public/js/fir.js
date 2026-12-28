@@ -138,16 +138,20 @@ const gozAc = (sh, govde) => {
     .replace('#include <project_vertex>', '#include <project_vertex>\nvGoz = goz(mvPosition.xyz);');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${govde ? 'uniform vec4 uGoz;\n' + GOZ : 'varying float vGoz;'}`)
     .replace('#include <map_fragment>', `${govde ? 'float vGoz = goz(-vViewPosition);' : ''}
+      #ifndef ON_RENK
       if (vGoz > 0.01 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vGoz * 1.3) discard;
+      #endif
       #include <map_fragment>`);
 };
 export function firMaterials(branchTex, barkTex, sway = false) {
   const foliage = new THREE.MeshStandardMaterial({ map: branchTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, color: new THREE.Color(0.9, 0.95, 0.9) });
   if (sway) foliage.defines = { ...foliage.defines, FIR_SWAY: '' };
+  foliage.userData.onGecis = true; // perf.js onGecis: yaprak önce yalnız derinliğe, sonra tek kat renkle çizilir
   foliage.onBeforeCompile = (sh) => {
     gozAc(sh);
     sh.uniforms.uWind = firWind;
-    sh.vertexShader = sh.vertexShader
+    // iki geçişin köşe konumları bit bit aynı çıksın (derinlik eşitliği sınaması buna dayanır)
+    sh.vertexShader = ('invariant gl_Position;\n' + sh.vertexShader)
       .replace('#include <common>', '#include <common>\nattribute float aSnow; varying float vSnow; uniform float uWind;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vSnow = aSnow;
@@ -158,6 +162,7 @@ vSnow = aSnow;
     transformed.y += sin(uWind * 2.2 + ph + position.x * 1.7 + position.z * 1.3) * 0.035 * rr; }
 #endif`);
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <alphatest_fragment>', '#ifndef ON_RENK\n#include <alphatest_fragment>\n#endif\n#ifdef ON_GECIS\n  gl_FragColor = vec4(0.0); return;\n#endif')
       .replace('#include <common>', '#include <common>\nvarying float vSnow;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         { vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0); // uzakta dal incelip delik deşik olmasın
