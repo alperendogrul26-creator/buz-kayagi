@@ -12,7 +12,8 @@ export function iz(ad) {
 export function kareBas(now) {
   if (!K.on) return;
   const t = performance.now();
-  if (K.rafSon) { K.S[K.ad] = (K.S[K.ad] || 0) + (t - K.son); K.F.push({ g: now - K.rafSon, b: K.b, v: K.v, k: K.k++, S: K.S }); }
+  // yarışa dönüşün ilk saniyeleri sayılmaz: ilk deneme hep olağan oyun olduğu için ona haksızlık olurdu
+  if (K.rafSon) { if (K.atla > 0) K.atla--; else { K.S[K.ad] = (K.S[K.ad] || 0) + (t - K.son); K.F.push({ g: now - K.rafSon, b: K.b, v: K.v, k: K.k++, S: K.S }); } }
   K.S = {}; K.b = 0; K.rafSon = now; K.ad = 'kare'; K.son = t;
   if (K.F.length >= K.n) return bitir();
   // sıradaki deneme: aynı yarışta, aynı dakikada bir özellik kısa süre kapatılır; fark gerçek koşulda görülür
@@ -25,7 +26,7 @@ export function bitir() {
   const f = K.bitti; K.bitti = null; f && f();
 }
 // V: [{ ad, ac, kapat }] denemeler (ilki olağan oyun); her biri blok kare sürer, tur kez dönülür
-export function baslat(V, blok, tur, bitti) { Object.assign(K, { on: true, F: [], S: {}, b: 0, V, blok, n: V.length * blok * tur, v: 0, k: 0, bitti, ad: 'kare', son: performance.now(), rafSon: 0 }); }
+export function baslat(V, blok, tur, bitti) { Object.assign(K, { on: true, F: [], S: {}, b: 0, V, blok, n: V.length * blok * tur, v: 0, k: 0, atla: Math.min(150, blok * 2), bitti, ad: 'kare', son: performance.now(), rafSon: 0 }); }
 
 const ISIN = 14; // deneme değişince ilk kareler sayılmaz (çözünürlük değişimi, gölgenin yeniden çizilmesi)
 // b: 1 rüzgâr koridoru, 2 boost, 4 havada, 8 karede birden çok fizik adımı, 16 fizik adımı yok

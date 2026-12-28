@@ -319,7 +319,6 @@ export class World {
     this._initComposer();
     this._initSnowfall();
     this._setPR(this.maxPR);
-    this._bekleEma = 0; this._bekleYok = false; // her yarış yeniden dener
     this._ar = null; this._perf = null; this._mapT = performance.now(); // gölgelendiriciler yeniden derlenirken takılma sayılmaz
     const A = this.assets;
     if (A.firGeos) A.buildFirs();
@@ -2924,23 +2923,18 @@ export class World {
     // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
     if (focus && (focus.preview || focus.menu || focus.kursu)) this.cizgi.ayar(0, false);
     else { const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, this.time, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }
-    this._gonder(!this.menude && !!focus && !focus.preview && !focus.menu && !focus.kursu);
+    this._gonder();
   }
 
-  // Kare biter bitmez çizim ekran kartına verilir. Tarayıcı bunu kendisi ancak yazılar ve göstergeler de işlendikten
-  // sonra yapar; çizim o zaman karenin sonuna kalır ve ekranın bir sonraki yenilenişini kaçırır (iPhone 18 Pro ölçümü:
-  // beklemeden karelerin %11'i, bekleyince %2'si gecikti; ekran kartının işi ~8 ms). Yarışta çizimin bitmesi beklenir;
-  // ekran kartı yavaşsa (bekleme 10 ms'yi aşıyorsa) beklenmez, yalnız gönderilir: yavaş telefonda kare hızı düşmesin.
-  // _kip (kare kaydı denemeleri): 'bekle', 'gonder', 'yok'.
-  _gonder(yaris) {
-    const gl = this.renderer.getContext(), kip = this._kip || (yaris && this.quality !== 'low' && !this._bekleYok ? 'bekle' : 'gonder');
-    if (kip === 'bekle') {
-      iz('ciz:gpu');
-      const a = performance.now();
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this._px ||= new Uint8Array(4)));
-      this._bekleEma = (this._bekleEma || 0) + (performance.now() - a - (this._bekleEma || 0)) * 0.05;
-      if (this._bekleEma > 10 && !this._kip) this._bekleYok = true;
-    } else if (kip === 'gonder') gl.flush();
+  // Kare biter bitmez çizim ekran kartına gönderilir. Tarayıcı bunu kendisi ancak yazılar ve göstergeler de işlendikten
+  // sonra yapar; çizim o zaman karenin sonuna kalır ve ekranın bir sonraki yenilenişini kaçırabilir.
+  // iPhone 18 Pro kaydı (28 Ara 2026, geciken kare): hemen gönderince %1, eski düzende %5, çizimin bitmesi beklenince %8
+  // (bekleme kareyi 11 ms tutuyor, ekran kartı 11-13 ms sürdüğünde kare 25 ms'ye uzuyor). Bu yüzden beklenmez.
+  // _kip yalnız kare kaydı denemeleri için: 'bekle' (ekran kartının süresi ölçülür), 'yok' (eski düzen).
+  _gonder() {
+    const gl = this.renderer.getContext(), kip = this._kip || 'gonder';
+    if (kip === 'bekle') { iz('ciz:gpu'); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this._px ||= new Uint8Array(4))); }
+    else if (kip === 'gonder') gl.flush();
   }
 
   // Otomatik çözünürlük: kare süresi uzarsa görüntü çözünürlüğü kademeli düşer (akıcılık önce),
@@ -2950,18 +2944,14 @@ export class World {
     const A = this._ar ||= { last: now, ema: 16.7, t0: now, good: 0, ban: 0, cap: this.maxPR };
     // beklenen kare aralığı (tempo.js): 45 ya da 30 kare/sn'lik bilinçli tempo takılma sanılmasın
     const k = (this.kareMs || 16.7) / 16.7;
-    if (Math.abs(k - (A.k || 1)) > 0.1) { A.ema = 16.7 * k; A.t0 = now; A.good = A.bad = 0; A.n = A.gec = 0; } // tempo değişti: ölçüm baştan
+    if (Math.abs(k - (A.k || 1)) > 0.1) { A.ema = 16.7 * k; A.t0 = now; A.good = A.bad = 0; } // tempo değişti: ölçüm baştan
     A.k = k;
     const ms = Math.min(40 * k, now - A.last); A.last = now; // tek seferlik takılmalar (yükleme) sayılmasın
     A.ema += (ms - A.ema) * 0.05;
-    // ekranın bir yenilenişini kaçıran kareler: ortalama iyi görünse de takılma olarak hissedilen bunlar
-    A.n = (A.n || 0) + 1; if (ms > 1.5 * Math.max(16.7 * k, this.ekranMs || 0)) A.gec = (A.gec || 0) + 1;
     if (now - A.t0 < 1500) return;
     A.t0 = now;
-    const gecOran = (A.gec || 0) / A.n; A.n = A.gec = 0;
     const pr = this.renderer.getPixelRatio();
-    // ortalama iyiyken yalnız kaçan kareler için en çok yarım kademe inilir: çözünürlük buna çare olmuyorsa görüntü boşuna bulanmasın
-    if (A.ema > 19.5 * k || (gecOran > 0.06 && pr > this.maxPR - 0.5 + 0.01)) A.bad = (A.bad || 0) + (A.ema > 23 * k || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
+    if (A.ema > 19.5 * k) A.bad = (A.bad || 0) + (A.ema > 23 * k || (A.up && now - A.up < 3500) ? 2 : 1); else A.bad = 0; // belirgin düşüşte ya da yeni çıkılan kademede bekleme
     if (this._mapT && now - this._mapT < 6000) { A.bad = 0; return; } // harita/gölgelendirici yüklenirken takılma sayılmaz
     // otomatik grafik için yarış ölçümü; 30 kare/sn sabit ise telefon düşük güç modundadır, grafikle ilgisi yok
     if (!this.menude && (A.ema < 32.3 || A.ema > 34.5)) {
@@ -2977,7 +2967,7 @@ export class World {
       A.wait = A.up && now - A.up < 6000 ? Math.min(64000, (A.wait || 8000) * 3) : A.wait || 8000; // çıkar çıkmaz takıldıysa daha seyrek dene: her değişim küçük bir takılmadır
       this._setPR(Math.max(this.minPR, pr - 0.25));
       A.ban = now + 4000; A.good = 0;
-    } else if (A.ema < 17.5 * k && gecOran < 0.025 && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
+    } else if (A.ema < 17.5 * k && pr + 0.25 <= A.cap + 0.001 && now > A.ban) {
       if (++A.good >= 2) { this._setPR(pr + 0.25); A.good = 0; A.up = now; }
     } else A.good = 0;
   }
