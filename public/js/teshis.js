@@ -79,3 +79,23 @@ export async function teshisAc(world, ek) {
   d.querySelector('#tsKapat').onclick = () => d.remove();
   d.querySelector('#tsKopya').onclick = async (e) => { try { await navigator.clipboard.writeText(JSON.stringify(O)); e.target.textContent = cev('Kopyalandı'); } catch (x) { e.target.textContent = cev('Kopyalanamadı'); } };
 }
+
+// "Ölçerek devam et" sonucu: oynarken kaydedilen karelerin dökümü
+export function kayitGoster(O) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:60;background:#0a1a3a;color:#fff;font:600 11px/1.32 ui-monospace,Menlo,monospace;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:auto;-webkit-user-select:text;user-select:text;touch-action:pan-y';
+  document.body.appendChild(d);
+  if (!O) { d.textContent = cev('Kayıt alınamadı.'); d.onclick = () => d.remove(); return; }
+  try { const k = 'buzkayagi_olcum', v = JSON.parse(localStorage.getItem(k)) || {}; (v.kayit ||= []).unshift(O); v.kayit.length = Math.min(v.kayit.length, 2); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* dolu */ }
+  const f = (v) => (v == null ? '-' : v.toFixed(1)), bol = (o) => Object.entries(o).filter(([k]) => k !== 'kare' && k !== 'ara').sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, v]) => `  ${f(v).padStart(5)}  ${k}`);
+  const sol = [`${cev('KARE KAYDI')}  ${O.kare} ${cev('kare')}  ${O.kalite} x${O.pr}  ${O.boyut}  ${O.hz} Hz`, `${O.gpu || ''}  ${O.harita || ''} ${O.metre || ''} m`,
+    `${cev('kare arası')}: ${cev('ort')} ${f(O.ara.ort)}  p95 ${f(O.ara.p95)}  ${cev('en çok')} ${f(O.ara.enCok)} ms`, `${cev('geciken kare')}: ${O.ara.gec20} / ${O.ara.sayi}  (30 ms+: ${O.ara.gec30})`,
+    '', cev('ZAMANINDA GELEN KARE (ms)'), ...bol(O.zamaninda), '', cev('GECİKEN KARE (ms)') + ` (${O.gec.kare})`, ...bol(O.gec)];
+  const sag = [cev('DENEMELER (geciken %, tur tur)'), ...O.deneme.map((v) => `  %${String(v.gecYuzde).padStart(2)}  [${v.tur.join(' ')}]  ${f(v.ara)} ms  ${cev(v.ad)}${v.gpu ? `  ${cev('ekran kartı')} ${f(v.gpu.ort)} / p95 ${f(v.gpu.p95)} / ${f(v.gpu.enCok)}` : ''}`),
+    '', `${cev('koridorda')}: ${f(O.koridor.ara)} ms (${O.koridor.kare})   boost: ${f(O.boost.ara)} ms (${O.boost.kare})   ${cev('düz')}: ${f(O.duz.ara)} ms (${O.duz.kare})`,
+    '', cev('EN UZUN KARELER'), ...O.uzun.slice(0, 6).map((u) => '  ' + Object.entries(u).map(([k, v]) => `${k} ${typeof v === 'number' && k !== 'b' ? f(v) : v}`).join('  '))];
+  d.innerHTML = `<div style="margin-bottom:8px;display:flex;gap:10px"><button id="tsKopya" style="font:700 13px system-ui;padding:8px 14px">${cev('Kopyala')}</button><button id="tsKapat" style="font:700 13px system-ui;padding:8px 14px">${cev('Kapat')}</button><span style="align-self:center;opacity:.7">${cev('Kopyala deyip sohbete yapıştır.')}</span></div>
+    <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><pre style="margin:0;font:inherit">${sol.join('\n')}</pre><pre style="margin:0;font:inherit">${sag.join('\n')}</pre></div>`;
+  d.querySelector('#tsKapat').onclick = () => d.remove();
+  d.querySelector('#tsKopya').onclick = async (e) => { try { await navigator.clipboard.writeText(JSON.stringify(O)); e.target.textContent = cev('Kopyalandı'); } catch (x) { e.target.textContent = cev('Kopyalanamadı'); } };
+}
