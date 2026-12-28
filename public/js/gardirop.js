@@ -5,6 +5,7 @@ import { STICKERS, lookOf, saveProfile } from './profile.js';
 import { createKutu } from './kutu.js';
 import { cev } from './dil.js';
 import { ik } from './simge.js';
+import { FIYAT, sahip, satinAl } from './ekonomi.js';
 
 const $ = (id) => document.getElementById(id);
 const SURUM = new URL(import.meta.url).search, RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp${SURUM}`;
@@ -31,7 +32,7 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
   const degisti = () => { goster(); clearTimeout(kaydet); kaydet = setTimeout(() => { kaydet = 0; saveProfile(profile); onChange(); }, 250); };
   const simdiKaydet = () => { if (kaydet) { clearTimeout(kaydet); kaydet = 0; saveProfile(profile); onChange(); } };
 
-  const kart = (kod, resim, ad, sev, on) => `<button class="kart${on ? ' on' : ''}" data-k="${kod}" style="--sev:${SEVIYE[sev][1]}"><img src="${resim}" alt="" loading="lazy" draggable="false"><span>${ad}</span></button>`;
+  const kart = (kod, resim, ad, sev, on, fiyat) => `<button class="kart${on ? ' on' : ''}" data-k="${kod}" style="--sev:${SEVIYE[sev][1]}"><img src="${resim}" alt="" loading="lazy" draggable="false"><span>${ad}</span>${fiyat ? `<em>${fiyat}</em>` : ''}</button>`;
 
   function render() {
     $('shopGold').textContent = profile.gold;
@@ -43,8 +44,8 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
     L.className = 'raf'; C.innerHTML = '';
     if (sek === 'takim') return takimlar(L);
     if (sek === 'cikartma') return cikartmalar(L);
-    L.innerHTML = ESYA[sek].items.map((e) => kart(e.id, RESIM(sek, e.id), cev(e.ad), e.sev, e.id === secili(sek).id)).join('');
-    for (const b of L.children) b.onclick = () => { if (G.equip[sek] === b.dataset.k) return; G.equip[sek] = b.dataset.k; bolum = 0; render(); degisti(); };
+    L.innerHTML = ESYA[sek].items.map((e) => kart(e.id, RESIM(sek, e.id), cev(e.ad), e.sev, e.id === secili(sek).id, sahip(profile, sek, e) ? 0 : FIYAT[e.sev])).join('');
+    for (const b of L.children) b.onclick = () => { if (G.equip[sek] === b.dataset.k) return; const e = bul(sek, b.dataset.k); if (!sahip(profile, sek, e) && !satinAl(profile, sek, e)) return b.classList.add('yetmez'); G.equip[sek] = b.dataset.k; bolum = 0; render(); degisti(); };
     renkler(C);
   }
 

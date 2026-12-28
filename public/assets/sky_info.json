@@ -43,5 +43,15 @@
   ],
   "sunPeak": 210405.05263157896,
   "horizon": "#c5c6ca"
+ },
+ "gece": {
+  "sun": [
+   0.62,
+   0.52,
+   0.59
+  ],
+  "sunPeak": 4000,
+  "horizon": "#1a2a4c",
+  "mood": "gece"
  }
 }

@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { buildSnowCollar, firWind, firGoz } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
-import { createRealSkier } from './skier.js';
 import { createTakimSkier } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
-import { yeni } from './features.js';
+import { acik, yeni } from './features.js';
 import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
@@ -15,6 +14,7 @@ import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
 import { bitir, parcali, nefes } from './adim.js';
+import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -174,7 +174,7 @@ function* snowNormalTex() {
 
 // Yüksek seviyede 3D ağaçların pist kenarından uzaklığı (m); daha ötesi görsel kart
 const FIR_FAR = 30;
-const LODD = 110; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
+const LODD = 85; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel karta geçer (m)
 const RELIEF = 9; // Yüksek: kaya yüzündeki girinti çıkıntının büyüklüğü (m)
 
 // Haritanın havası: uzaktaki pusun rengi (ne kadarı gökyüzü fotoğrafının ufkundan ayrılır) ve pozlama.
@@ -183,10 +183,10 @@ const HAVA = {
   kartal: { pus: 0x8fc4f4, k: 0.65, isik: 1.24, kar: [0.278, 0.402, 0.588, 0.582, 0.698, 0.845] },
   orman: { pus: 0x9cc4e8, k: 0.75, isik: 1.24, kar: [0.369, 0.444, 0.565, 0.642, 0.705, 0.79] },
   zirve: { pus: 0xffb795, k: 0.6, isik: 1.08, kar: [0.234, 0.317, 0.452, 0.492, 0.431, 0.498] },
-  yilan: { pus: 0x9fc6ea, k: 0.65, isik: 1.14, kar: [0.482, 0.576, 0.681, 0.6, 0.709, 0.833] },
+  yilan: { pus: 0x1c2b4c, k: 0.7, isik: 1.3, kar: [0.24, 0.29, 0.4, 0.6, 0.66, 0.78] }, // gece
   buzul: { pus: 0x8fd0ee, k: 0.65, isik: 1.14, kar: [0.283, 0.422, 0.613, 0.601, 0.732, 0.884] },
   park: { pus: 0x94c8f6, k: 0.65, isik: 1.24, kar: [0.478, 0.576, 0.683, 0.61, 0.729, 0.861] },
-  kanyon: { pus: 0xf2a88c, k: 0.6, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
+  kanyon: { pus: 0xe88a6a, k: 0.7, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
   firtina: { pus: 0xa2bcd8, k: 0.75, isik: 1.16, kar: [0.363, 0.436, 0.556, 0.575, 0.644, 0.74] },
 };
 
@@ -458,7 +458,7 @@ export class World {
     const r = rand(track.map.id.length * 53 + 11);
     const P = [], U = [];
     const I = [];
-    const count = Math.round(N / 45), ALT = 4; // ALT: 2 metrede ara nokta; iz kırık değil kavisli görünür
+    const count = Math.round(N / 45), ALT = 2; // ALT: metrede bir ara nokta; iz kırık değil kavisli görünür
     for (let k = 0; k < count; k++) {
       const i0 = Math.floor(r() * (N - 80)), len = 30 + Math.floor(r() * 90);
       const lam = 26 + r() * 22, amp = lam * (0.06 + r() * 0.06), ph = r() * 6.28, c = (r() - 0.5) * (half - amp - 2) * 1.6;
@@ -796,6 +796,7 @@ export class World {
   // 3D ağaç hücresi kameraya LODD'den uzaksa görsel karta geçer; sınırda gidip gelmesin diye 15 m pay var
   _stepFirLod() {
     const c = this.camera.position;
+    for (const [m, gor] of (this.mapGroup && this.mapGroup.userData.yakin) || []) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - c.x, s.center.z - c.z) - s.radius < gor; }
     for (const l of this.firLod || []) {
       const d = Math.hypot(l.x - c.x, l.z - c.z) - l.r, far = d > LODD - (l.far ? 15 : 0);
       if (far === l.far) continue;
@@ -811,7 +812,8 @@ export class World {
   openGates() { if (this.gate) this.gate.open(); } // yarış başlayınca kapaklar devrilir
 
   // Çok kopyalı ağı bölge bölge ayırır: görüş dışındaki bölge hiç çizilmez (görüntü aynı kalır)
-  _addCells(g, im, size = 250) {
+  // gor: bu uzaklıktan sonra bir pikselden küçük kalan ince ayrıntı hiç çizilmez
+  _addCells(g, im, size = 250, gor = 0) {
     const cells = new Map(), M = im.instanceMatrix.array;
     for (let i = 0; i < im.count; i++) {
       const key = Math.floor(M[i * 16 + 12] / size) + ',' + Math.floor(M[i * 16 + 14] / size);
@@ -824,7 +826,7 @@ export class World {
       ids.forEach((i, k) => { im.getMatrixAt(i, m); part.setMatrixAt(k, m); if (im.instanceColor) { im.getColorAt(i, c); part.setColorAt(k, c); } });
       part.name = im.name; part.castShadow = im.castShadow; part.receiveShadow = im.receiveShadow;
       part.computeBoundingSphere();
-      g.add(part);
+      g.add(part); if (gor) (g.userData.yakin ||= []).push([part, gor]);
     }
     im.dispose();
   }
@@ -848,7 +850,7 @@ export class World {
         im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z), z), settle(x, z, rot), sc.set(s, h, s)));
         im.setColorAt(k, c.setRGB(tone, tone + (1 - tone) * 0.5, 1)); // pistteki sıkışmış karın hafif mavisi
       });
-      im.receiveShadow = true; im.name = 'karHalkasi'; this._addCells(g, im);
+      im.receiveShadow = true; im.name = 'karHalkasi'; this._addCells(g, im, 125, 150);
     }
     if (!A.rockMat) return;
     const { samples, N, half } = this.track, r = rand(N * 3 + 17);
@@ -869,7 +871,7 @@ export class World {
     }
     const im = new THREE.InstancedMesh(this.stoneGeo, this.stoneMat, st.length);
     st.forEach(([x, z, s, rot], k) => im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z) + s * 0.1, z), settle(x, z, rot), sc.set(s, s, s))));
-    im.receiveShadow = true; im.name = 'tasUcu'; this._addCells(g, im);
+    im.receiveShadow = true; im.name = 'tasUcu'; this._addCells(g, im, 250, 190);
   }
 
   _trackDir(x, z) {
@@ -1070,14 +1072,17 @@ export class World {
       const M = {
         sunset: { sun: 0xffa566, hz: 0xffc8a0, sky: 0x9fb4ff, gnd: 0x8a7aa0, el: 0.2, env: 0.55 },
         morning: { sun: 0xffecd0, hz: null, sky: 0xb4d2ff, gnd: 0x8aa0c8, el: null, env: 0.75 },
+        gece: { sun: 0xf1f3ff, hz: null, sky: 0x8898bd, gnd: 0x2a3346, el: 0.75, env: 1.1 }, // projektör ışığı tepeden gelir
         day: { sun: 0xffffff, hz: null, sky: 0xdff0ff, gnd: 0x8fa6c0, el: null, env: 0.9 },
       }[strong ? mood : 'day'];
+      const gece = this.gece = strong && mood === 'gece'; if (gece) { this.sun.intensity = 2.1; this.hemi.intensity = 0.3; }
+      if (this.rangeUni && this.rangeUni.uAmb) this.rangeUni.uAmb.value = gece ? 0.2 : 1;
       this.sun.color.set(M.sun); this.scene.environmentIntensity = M.env;
       // ağaçlar aynı ışıkta aynı tonda dursun: uzaktaki kartlar ışık almaz (rengi burada verilir), 3D dallar gün batımında pas rengine dönmesin
-      if (this.quality !== 'low') {
+      {
         const dusk = strong && mood === 'sunset', A = this.assets;
-        if (A.treeMat) A.treeMat.color.setRGB(...(dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
-        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.34, 0.76, 0.95] : [0.9, 0.95, 0.9]));
+        if (A.treeMat) A.treeMat.color.setRGB(...(gece ? [0.5, 0.56, 0.7] : dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
+        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.62, 0.8, 0.82] : gece ? [0.62, 0.62, 0.5] : [0.9, 0.95, 0.9]));
       }
       this.hemi.color.set(M.sky); this.hemi.groundColor.set(M.gnd);
       if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
@@ -1090,12 +1095,13 @@ export class World {
       }
       if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);
       if (this.rangeUni && this.rangeUni.uSun) { this.scene.fog.color.copy(this.rangeUni.uHz.value); if (!strong) this.rangeUni.uSunC.value.multiplyScalar(0.55); }
+      if (gece && this.rangeUni) this.rangeUni.uSunC.value.multiplyScalar(0.16);
       if (this._yavas) await nefes();
       if (this.mapGroup !== g) return;
       this._bakeSun(track, g, strong);
       if (this._yavas) await nefes();
       if (this.mapGroup !== g) return;
-      if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
+      if (yeni('huzme') && this.quality === 'high') { if (!this.rays) { this.rays = buildSunRays(this.sunDir); this.scene.add(this.rays.mesh); } this.rays.strength = strong && !gece && track.map.id !== 'firtina' ? (mood === 'sunset' ? 0.75 : 0.6) : 0; this.rays.color.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.25); }
       else if (this.rays) { this.rays.strength = 0; this.rays.mesh.visible = false; }
       if (this._yavas) await nefes();
       if (this.mapGroup === g) await this._mapReady(g);
@@ -1160,7 +1166,7 @@ export class World {
   _bakeSun(track, g, strong) {
     const B = this._sunBake; if (!B || B.g !== g) return;
     const a = B.tg.attributes.aSun, G = track.grid;
-    if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
+    if (this.gece) geceIsigi(track, a.array); else if (strong) bakeSun(track, B.pos, this.sunDir, a.array); else a.array.fill(255);
     a.needsUpdate = true;
     g.traverse((m) => { // rampalar pistle aynı güneş/gölge tonunu alır
       const b = m.name === 'rampa' && m.geometry.attributes.aSun, P = b && m.geometry.attributes.position; if (!b) return;
@@ -1294,8 +1300,8 @@ export class World {
     const { samples, N, half } = track;
     fogValley.x = yeni('vadisis') ? 0.45 : 0;
     if (track.map.id === 'firtina' && yeni('karyagisi')) this.scene.fog.density *= 1.5; // tipide görüş kısalır
-    const vista = yeni('manzara');
-    if (vista) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, { firtina: [0.45, 1.2], orman: [0.34, 0.9] }[track.map.id]); // ormanın gökyüzü fotoğrafında ağaçlı yamaç var: pus daha yüksek
+    const vista = yeni('manzara'), kim = kimlik(track);
+    if (acik('manzara')) { this.rangeUni = { uHz: { value: new THREE.Color(th.fog) }, uSunC: { value: new THREE.Color(1, 1, 1) }, uSun: { value: this.sunDir } }; this.ranges = buildRanges(this.rangeUni, track.map.id.length, kim.pus, kim, Math.atan2(samples[N - 1].x - samples[0].x, samples[N - 1].z - samples[0].z)); // ormanın gökyüzü fotoğrafında ağaçlı yamaç var: pus daha yüksek
       g.add(this.ranges); }
     else this._buildRanges(g, th);
     if (!this.snow || this.snow.userData.key !== this._snowKey()) this._initSnowfall();
@@ -1390,7 +1396,10 @@ export class World {
     }
     yield;
     const sunOn = yeni('golge'), cloudOn = this.quality === 'high' && yeni('bulut');
-    if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else this._sunBake = null;
+    if (sunOn) { tg.setAttribute('aSun', new THREE.BufferAttribute(new Uint8Array(G.nx * G.nz).fill(255), 1, true)); this._sunBake = { tg, pos, g }; } else {
+      this._sunBake = null;
+      if (kim.gece) { const v = geceIsigi(track, new Uint8Array(G.nx * G.nz)); for (let k = 0; k < v.length; k++) for (let c = 0; c < 3; c++) col[k * 3 + c] *= v[k] / 255; } // Düşük: ışık havuzları köşe renginde
+    }
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = yield* snowNormalTex();
@@ -1399,7 +1408,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn, far: vista });
+      terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, { sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya });
     };
     if (A.ready) useReal(); else A.promise.then(useReal);
     terrain.receiveShadow = true; terrain.name = 'arazi';
@@ -1509,7 +1518,7 @@ export class World {
       c.fillStyle = 'rgba(255,110,20,0.95)'; c.fillRect(0, 0, w, 7); // üst bant
     });
     const fenceMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
-    const hiFence = yeni('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
+    const hiFence = acik('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
     if (hiFence) buildFences(g, track, hAt, (gg, im, sz) => this._addCells(gg, im, sz), this.quality === 'high');
     const postGeo2 = new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5); postGeo2.translate(0, 0.8, 0);
     const postMat2 = new THREE.MeshLambertMaterial({ color: 0x334055 });
@@ -1674,6 +1683,12 @@ export class World {
     }
 
     yield;
+    // ----- haritaya özel parçalar -----
+    { const hucre = (gg, im, sz) => this._addCells(gg, im, sz);
+      if (kim.gece) buildProjektor(g, track, hAt, hucre, this.dotTex);
+      if (kim.buz) buildBuz(g, track, hAt, hucre, track.golY);
+      buildKapilar(g, track, hAt, kim.gece); }
+    yield;
     // ----- başlangıç ve bitiş kapıları -----
     const makeGate = (d, text, c1, c2, checker) => {
       const s = samples[Math.min(N - 1, Math.round(d / 2))];
@@ -1726,8 +1741,8 @@ export class World {
     this.gate = null;
     const gateUp = [];
     if (yeni('kapi')) { const hi = this.quality === 'high'; const son = buildFinish(g, track, hAt, this.assets, gateUp, hi); yield; const bas = yield* buildStart(g, track, hAt, this.assets, gateUp, hi); this.gate = { ...son, ...bas }; this.gate.update = (dt) => { this.gate.clock.ms = this.clockMs || 0; for (const u of gateUp) u(dt, this.time, this.camera.position); }; }
-    else { makeGate(track.startD, `❄ ${resortName} · ${tabela('BAŞLANGIÇ')} ❄`, '#1d7bf2', '#7b2ff7', false);
-    makeGate(track.finishD, `🏁 ${resortName} · ${tabela('BİTİŞ')} 🏁`, '#e63946', '#f4a100', true); }
+    else { makeGate(track.startD, `${resortName} · ${tabela('BAŞLANGIÇ')}`, '#1d7bf2', '#7b2ff7', false);
+    makeGate(track.finishD, `${resortName} · ${tabela('BİTİŞ')}`, '#e63946', '#f4a100', true); }
 
     yield;
     // ----- kayak merkezi: telesiyej, dağ evleri, kar makineleri, tribün, panolar -----
@@ -1738,13 +1753,13 @@ export class World {
     if (vista) {
       const storm = track.map.id === 'firtina', hi = this.quality === 'high', put = () => {
         if (this.mapGroup !== g) return;
-        const peaks = buildPeaks(g, track, A, this.rangeUni);
-        if (yeni('bulut')) buildClouds(g, track, peaks, this.rangeUni, hi);
+        const peaks = buildPeaks(g, track, A, this.rangeUni, kim);
+        if (yeni('bulut') && peaks.length) buildClouds(g, track, peaks, this.rangeUni, hi);
         if (yeni('savrulan')) { if (hi) buildSpindrift(g, track, hAt, this.rangeUni, storm); if (storm) buildGroundDrift(g, track, hAt); }
       };
       if (A.ready) put(); else A.promise.then(put);
     }
-    const mProtos = vista ? [] : [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
+    const mProtos = this.rangeUni.uAmb ? [] : [buildMountain(1, th.mountains), buildMountain(2, th.mountains), buildMountain(3, th.mountains)];
     const mMat = A.ready && A.rockDiff ? mountainMaterial(A) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
     const mSpots = [];
     const mCount = 48;
@@ -1942,8 +1957,8 @@ export class World {
     this.scene.add(root);
     // gerçek insan modeli yüklüyse onu kullan (kodla çizilen model yedek olarak kalır)
     let real = null;
-    if (this.assets.takim || this.assets.skier) {
-      real = this.assets.takim ? createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' }) : createRealSkier(this.assets.skier, color, look);
+    if (this.assets.takim) {
+      real = createTakimSkier(this.assets.takim, color, look, { ben: isMe, magaza: id === '__preview', dusuk: gfxQuality() === 'low', orta: gfxQuality() !== 'high' });
       real.group.scale.setScalar(1.4); // oyunda net görünsün
       inner.add(real.group);
       body.visible = false; skis.visible = false;
@@ -1977,7 +1992,6 @@ export class World {
     sk.trail.geometry.dispose();
     // kayakçıya özel çizilen dokular (kask, isim etiketi) ve parçalar yarıştan yarışa birikmesin; ortak gövde modeli kalır
     const asset = new Set();
-    if (this.assets.skier) this.assets.skier.src.traverse((o) => { if (o.geometry) asset.add(o.geometry); });
     sk.root.traverse((o) => {
       if (o.geometry && !o.isSprite && !asset.has(o.geometry)) o.geometry.dispose();
       if (o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose();
@@ -2824,7 +2838,7 @@ export class World {
       }
       if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
-        const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);
+        const want = this.boostS * 0.055 + Math.max(0, (focus.speed - 60) / 30) * 0.02 * (1 - this.boostS);
         this.blurS = (this.blurS || 0) + (want - (this.blurS || 0)) * Math.min(1, dt * 5);
         this.blur.uniforms.strength.value = this.blurS;
         this.blur.enabled = this.blurS > 0.004;
@@ -2872,7 +2886,7 @@ export class World {
     else firGoz.value.w = 0;
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);
-    if (this.coinMesh) this.coins.update(_fr);
+    if (this.coinMesh) this.coins.update(_fr, this.camera.position);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

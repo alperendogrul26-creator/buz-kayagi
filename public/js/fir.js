@@ -101,7 +101,7 @@ export function buildDeadTree(seed, H = 10) {
 
 // ağaç ve kaya dibindeki kar halkası: içte çukur, çevrede kabarık kenar, dışta yerle bir (yarıçap 1 birim)
 export function buildSnowCollar(pit = 0.12) {
-  const PR = [[0.6, -pit], [0.86, 0.08], [1.02, 0.13], [1.2, 0.085], [1.42, 0.025], [1.7, -0.05]], K = 20, P = [], U = [], I = [];
+  const PR = [[0.6, -pit], [0.86, 0.08], [1.02, 0.13], [1.2, 0.085], [1.42, 0.025], [1.7, -0.05]], K = 14, P = [], U = [], I = [];
   for (let k = 0; k <= K; k++) {
     const t = (k % K) / K * 6.2832, w = 1 + 0.12 * Math.sin(t * 3 + 1) + 0.07 * Math.sin(t * 5), hh = 1 + 0.35 * Math.sin(t * 2 + 0.6);
     for (const [q, y] of PR) { P.push(Math.cos(t) * q * w, y > 0 ? y * hh : y, Math.sin(t) * q * w); U.push(Math.cos(t) * q * 0.4, Math.sin(t) * q * 0.4); }
@@ -160,10 +160,12 @@ vSnow = aSnow;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnow;')
       .replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0); // uzakta dal incelip delik deşik olmasın
+          diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.3; }
         { vec2 q = vMapUv * vec2(9.0, 5.0);
           // kar kümeleri: dal boyunca yumuşak lekeler (iğne iğne serpinti değil), uca doğru azalır
           float n = sin(q.x * 1.7 + sin(q.y * 2.3) * 1.5) * sin(q.y * 3.1 + q.x * 0.6) * 0.5 + 0.5;
-          float s = vSnow * smoothstep(0.3, 0.6, n) * (1.0 - smoothstep(0.75, 1.0, vMapUv.x)) * 1.25;
+          float s = vSnow * smoothstep(0.25, 1.0, n) * (1.0 - smoothstep(0.75, 1.0, vMapUv.x)) * 0.5;
           if (!gl_FrontFacing) s *= 0.3;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(s, 0.0, 1.0)); }`);
   };

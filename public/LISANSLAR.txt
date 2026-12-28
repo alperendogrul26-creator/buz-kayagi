@@ -1,0 +1,8 @@
+Ski Cross: kullanılan hazır parçalar
+
+Kod: three.js (MIT), Rapier (Apache 2.0), PeerJS (MIT).
+Simgeler: Lucide (ISC), vendor/LUCIDE-LICENSE.txt
+Yazı tipleri: Barlow ve Barlow Condensed (SIL Open Font License 1.1), assets/font/OFL.txt
+Sesler: Kenney ve freesound tabanlı CC0 (kamu malı) kayıtlardan tools/ses.py ile işlendi; müzikler oyunun kendi bestesidir.
+Doku, kaya, ağaç ve gökyüzü fotoğrafları: Poly Haven ve ambientCG (CC0). Gece göğü ve ladin dalları oyunun kendi üretimidir.
+Pist rotaları: OpenStreetMap katkıcıları (ODbL).

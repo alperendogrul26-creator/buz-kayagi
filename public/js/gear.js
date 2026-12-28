@@ -325,7 +325,7 @@ function netMaterial(alpha, color, sway, dens = 2.1) {
         // uzakta ip tek tek seçilmez, renkli tül gibi görünür: sınır her mesafede okunur
         float na = texture2D(alphaMap, vAlphaMapUv).g;
         float band = smoothstep(0.935, 0.945, fract(vH * 0.9999)) ;
-        diffuseColor.a *= clamp(na * ${dens.toFixed(2)}, 0.0, 1.0) * 0.97;
+        diffuseColor.a *= clamp(na * ${dens.toFixed(2)}, 0.0, 1.0) * 0.8;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.85), band * step(0.5, fract(vAlphaMapUv.x * 2.0)) * 0.85);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); // arkadan gelen ışık fileyi aydınlatır
   };
@@ -350,7 +350,7 @@ function netStrip(pts, hAt, H, step, low = 0) {
 }
 
 export function buildFences(g, track, hAt, addCells, sway) {
-  const { samples, N, half } = track, alpha = netAlpha(), mat = netMaterial(alpha, 0xff4800, sway);
+  const { samples, N, half } = track, alpha = netAlpha(), mat = netMaterial(alpha, 0xff6426, sway);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: alpha, alphaTest: 0.35, side: THREE.DoubleSide });
   const posts = [];
   const line = (side, off, from = 0, to = N) => {

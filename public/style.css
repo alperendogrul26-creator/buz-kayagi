@@ -126,7 +126,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 560px) { #langSeg { order: 1; flex: 1 1 100%; } } /* dik ekranda kendi satırında */
 .setGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
 @media (max-width: 640px) { .setGrid { grid-template-columns: 1fr; } }
-.setGrid h3 { margin-top: 12px; }
+.setGrid h3 { margin-top: 16px; } @media (max-width: 640px) { .setGrid { row-gap: 20px; } .setGrid > div:first-child { margin-top: 16px; } }
 .setGrid .big { margin-top: 4px; }
 
 /* yönlendirme: eğme ya da tuş */
@@ -219,6 +219,8 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
 .kart { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 6px 4px 8px; border: 0; border-radius: 12px; color: #fff; font-weight: 700; font-size: 11.5px; line-height: 1.15; text-align: center; background: linear-gradient(180deg, rgba(255,255,255,.05), color-mix(in srgb, var(--sev, #8aa) 26%, transparent)); box-shadow: inset 0 -3px 0 var(--sev, transparent); }
 .kart img { width: 78px; height: 78px; object-fit: contain; pointer-events: none; }
 .kart.on { outline: 2px solid #6fd0ff; outline-offset: -1px; }
+.kart em { font-style: normal; font-size: 11px; font-weight: 700; color: #ffd166; }
+.kart.yetmez em { color: #ff7a6b; }
 .kart.on::after { content: '✓'; position: absolute; top: 5px; right: 5px; width: 19px; height: 19px; border-radius: 50%; background: #1d9bf2; font-size: 12px; line-height: 19px; }
 .raf.cik { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
 .kart.cik b { font-size: 30px; line-height: 1.2; }
@@ -301,7 +303,7 @@ button.big::before { content: ''; position: absolute; z-index: -1; inset: 0 5px;
 button.big:active { transform: translateY(1px); filter: brightness(1.12); }
 button.big:disabled { opacity: .45; }
 button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: var(--kir); } button.oynaB { --b: var(--sar); --y: #151000; }
-.oynaB .ic { fill: currentColor; } .oynaB .ic use[href="#i-ileri"], .oynaB .ic use[href="#i-kilit"] { fill: none; }
+.oynaB .ic { fill: currentColor; } .oynaB .ic use[href="#i-ileri"], .oynaB .ic use[href="#i-kilit"], .oynaB .ic use[href="#i-tekrar"] { fill: none; }
 .ghostBtn { min-height: 40px; padding: 6px 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; font: 700 15px Barlow, sans-serif; }
 .ghostBtn:active, .yuv:active { background: rgba(255,255,255,.26); }
 .row2 { display: flex; gap: 8px; } .row2 > button { flex: 1; }
@@ -426,11 +428,12 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 #toast { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); font: italic 800 36px/1 var(--bas); text-shadow: 0 2px 8px rgba(8,20,46,.75); opacity: 0; transition: opacity .25s; white-space: nowrap; }
 #toast.show { opacity: 1; }
 #countdown { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font: italic 800 150px/1 var(--bas); text-shadow: 0 5px 18px rgba(8,20,46,.55); }
-#finishNote { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); font: italic 800 58px/1 var(--bas); text-align: center; text-shadow: 0 3px 12px rgba(8,20,46,.7); white-space: nowrap; } #finishNote:empty { display: none; } #finishNote small { display: block; margin-top: 6px; font: 700 18px/1.2 Barlow, sans-serif; }
+#finishNote { position: absolute; top: calc(9% + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font: italic 800 58px/1 var(--bas); text-align: center; text-shadow: 0 3px 12px rgba(8,20,46,.7); white-space: nowrap; } #finishNote:empty { display: none; } #finishNote small { display: block; margin-top: 6px; font: 700 18px/1.2 Barlow, sans-serif; }
 #speedo { position: absolute; top: calc(var(--ust) + 122px); right: max(10px, env(safe-area-inset-right)); width: 120px; text-align: center; font: italic 800 14px/1 var(--bas); text-shadow: 0 1px 6px rgba(8,20,46,.75); pointer-events: none; } #speedo #spdNum { display: block; font-size: 42px; line-height: .95; } #speedo.boost #spdNum { color: var(--sar); }
 #trickName { font: italic 800 28px/1 var(--bas) !important; } #trickName .altin { font-size: 26px; margin-left: 8px; color: var(--sar); }
 #btnHint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 8px 14px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 15px; line-height: 1.5; text-align: center; white-space: nowrap; }
 .hudBtn .lb { font: italic 800 13px/1 var(--bas); letter-spacing: .02em; margin-right: 0; }
+@media (orientation: landscape) { #finishNote { top: 34%; left: calc(6% + env(safe-area-inset-left)); transform: none; text-align: left; } }
 #hud.bitti > :not(#finishNote):not(#countdown):not(#speedLines) { opacity: 0 !important; pointer-events: none; transition: opacity .3s; }
 
 /* tuş boyu ve solak düzen */

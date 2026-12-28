@@ -51,25 +51,28 @@ export const MAPS = [
     desc: 'Bolu Kartalkaya Gezi Pisti\'nin gerçek şekli: uzun kıvrımlar, sonda keskin bir kanca.',
     kivrim: { a: 11, l: 230 }, half: 22, slope: 0.24, obstacles: 0.35,
     pts: chaikin(REAL_ROUTES.kartal, 3), // gerçek pistin şekli (OpenStreetMap)
-    theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 1 },
+    vadi: { a: 0.2, b: 0.0016, c: 0, d: 0, sirt: 34 },
+    theme: { skyTop: 0x2f7fe0, sky: 0xa9d6ff, fog: 0xd7ecff, mountains: 0x7f9dbd, forest: 2.1 },
   },
   {
     id: 'orman',
     name: 'Sarıkamış · 7 No',
     resort: 'Sarıkamış', difficulty: 'red', pisteNo: 7, liftSide: -1, liftColor: 0xd23b2b,
     desc: 'Sarıkamış 7 Numaralı Pist\'in gerçek şekli, sarıçam ormanında.',
-    kivrim: { a: 13, l: 210 }, half: 19, slope: 0.25, obstacles: 0.65,
+    kivrim: { a: 13, l: 210 }, half: 17, slope: 0.25, obstacles: 0.65,
     pts: chaikin(REAL_ROUTES.orman, 3), // gerçek pistin şekli (OpenStreetMap)
-    theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 1.7 },
+    vadi: { a: 0.12, b: 0.0009, c: 0, d: 0, sirt: 16 },
+    theme: { skyTop: 0x3a78c2, sky: 0x9cc6e8, fog: 0xcfe2f2, mountains: 0x6f8fae, forest: 2.9 },
   },
   {
     id: 'zirve',
     name: 'Palandöken · Kapıkaya',
     resort: 'Palandöken', difficulty: 'black', pisteNo: 'K', liftSide: 1, liftColor: 0xf2a81d,
     desc: 'Erzurum Palandöken Kapıkaya pistinin gerçek şekli: dik ve keskin dönüşlü.',
-    kivrim: { a: 13, l: 210 }, half: 19, slope: 0.32, obstacles: 0.45,
+    kivrim: { a: 13, l: 210 }, half: 22, slope: 0.32, obstacles: 0.45,
     pts: chaikin(REAL_ROUTES.zirve, 3), // gerçek pistin şekli (OpenStreetMap)
-    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.8 },
+    vadi: { a: 0.1, b: 0.001, c: 0.24, d: 0.0024, sirt: 60 },
+    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d6f8a, forest: 0.35 },
   },
   {
     id: 'yilan',
@@ -78,16 +81,18 @@ export const MAPS = [
     desc: 'Bursa Uludağ Kuşaklıkaya pistinin gerçek şekli: dik ve hızlı uzun kavisler.',
     half: 17, slope: 0.27, obstacles: 0.5,
     pts: chaikin(REAL_ROUTES.yilan, 3), // gerçek pistin şekli (OpenStreetMap)
-    theme: { skyTop: 0x1d2f6b, sky: 0x6c87b8, fog: 0xa9b8d6, mountains: 0x4d5f86, forest: 1.3 },
+    theme: { skyTop: 0x050b20, sky: 0x101c3c, fog: 0x15233f, mountains: 0x1c2a48, forest: 1.1 },
   },
   {
     id: 'buzul',
     name: 'Erciyes · 1 No',
     resort: 'Erciyes', difficulty: 'black', pisteNo: 1, liftSide: 1, liftColor: 0x7b3fe4,
     desc: 'Kayseri Erciyes 1 Numaralı Pist\'in gerçek şekli: uzun, dar ve engelli.',
-    kivrim: { a: 11, l: 190 }, half: 16, slope: 0.3, obstacles: 0.8,
+    kivrim: { a: 11, l: 190 }, half: 18, slope: 0.3, obstacles: 0.8,
     pts: chaikin(REAL_ROUTES.buzul, 3), // gerçek pistin şekli (OpenStreetMap)
-    theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 1.1 },
+    vadi: { a: 0.08, b: 0.0007, c: 0, d: 0, sirt: 12 },
+    gol: true, // bitişin altında donmuş göl
+    theme: { skyTop: 0x0f4a6e, sky: 0x8fd3e8, fog: 0xc4e9f2, mountains: 0x557f99, forest: 0.06 },
   },
 ];
 
@@ -111,9 +116,10 @@ MAPS.push(
     name: 'Kar Parkı · Freestyle',
     resort: 'Kar Parkı', difficulty: 'blue', pisteNo: 'FP', liftSide: 1, liftColor: 0xff3d6e,
     desc: 'Geniş ve rampalarla dolu serbest stil parkı: takla ve altın cenneti.',
-    kivrim: { a: 11, l: 250 }, half: 26, slope: 0.22, obstacles: 0.2, ramps: 5, bigRamps: 0.6, coinGap: 40, rampCurv: 0.03,
+    kivrim: { a: 11, l: 250 }, half: 28, slope: 0.22, obstacles: 0.2, ramps: 5, bigRamps: 0.6, coinGap: 40, rampCurv: 0.03,
     pts: chaikin(pathFrom([[260, 0], [300, 25], [280, -40], [320, 30], [300, -20], [340, 35], [300, -30], [280, 10]]), 3),
-    theme: { skyTop: 0x2a86ff, sky: 0xbfe2ff, fog: 0xe2f1ff, mountains: 0x8aa8c6, forest: 0.6 },
+    vadi: { a: 0.16, b: 0.0016, c: 0, d: 0, sirt: 40 },
+    theme: { skyTop: 0x2a86ff, sky: 0xbfe2ff, fog: 0xe2f1ff, mountains: 0x8aa8c6, forest: 0.45 },
   },
   {
     id: 'kanyon',
@@ -122,7 +128,8 @@ MAPS.push(
     desc: 'Dar ve dik kanyon: zikzak virajlar, sivri kayalar, gün batımı.',
     half: 15, slope: 0.31, obstacles: 0.7, ramps: 1.5, rockShare: 0.7,
     pts: chaikin(pathFrom([[180, 0], [70, 95], [120, 0], [70, -100], [110, 0], [65, 105], [120, 0], [70, -95], [150, 0], [60, 80], [100, 0], [70, -90], [160, 0], [65, 85], [130, 0], [70, -90], [140, 0], [60, 70], [220, 0]], 15), 3),
-    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d5f6a, forest: 0.5 },
+    vadi: { a: 0.75, b: 0.006, c: 0, d: 0, sirt: 95 },
+    theme: { skyTop: 0xd2557a, sky: 0xffc9a8, fog: 0xf6dccb, mountains: 0x7d5f6a, forest: 0.22 },
   },
   {
     id: 'firtina',
@@ -469,12 +476,15 @@ export function* trackSteps(map) {
 
 // ----- arazi yüksekliği -----
 // eğim dışındaki kısım: vadi duvarları, tümsekler ve uzakta sarp dağ sırtları
+// map.vadi: a, b yamacın eğimi ve kavisi; c, d sol yamacı yükseltip sağ yamacı aşağı indirir; sirt uzak sırtların boyu
+const VADI = { a: 0.28, b: 0.0035, c: 0, d: 0, sirt: 70 };
 function sideHeight(track, lat, x, z) {
+  const v = track.map.vadi || VADI;
   const ex = Math.max(0, Math.abs(lat) - track.half);
   const bumps = 1.2 * Math.sin(x * 0.045) * Math.sin(z * 0.038) + 0.5 * Math.sin(x * 0.12 + z * 0.09);
   const far = Math.min(1, Math.max(0, (ex - 25) / 90));
-  const ridges = far > 0 ? ridged(x * 0.006, z * 0.006) * 70 * far + fbm(x * 0.02, z * 0.02) * 10 * far : 0;
-  return ex * 0.28 + ex * ex * 0.0035 + bumps * (0.5 + Math.min(1, ex / 20) * 2.5) + ridges;
+  const ridges = far > 0 ? ridged(x * 0.006, z * 0.006) * v.sirt * far + fbm(x * 0.02, z * 0.02) * v.sirt / 7 * far : 0;
+  return ex * v.a + ex * ex * v.b + bumps * (0.5 + Math.min(1, ex / 20) * 2.5) + ridges;
 }
 
 function hash2(i, j) {
@@ -531,6 +541,7 @@ function* buildHeights(track) {
   const LAT = new Float32Array(nx * nz);
   const D = new Float32Array(nx * nz);
   const SIDE = new Float32Array(nx * nz);
+  const yan = track.map.vadi && track.map.vadi.c ? new Float32Array(nx * nz) : null; // hangi yamaç: +1 sol, -1 sağ (viraj içlerinde yumuşatılır)
   let hint = 0;
   for (let j = 0; j < nz; j++) {
     if (j % 16 === 0) yield;
@@ -542,13 +553,21 @@ function* buildHeights(track) {
       D[j * nx + i] = dd;
       SIDE[j * nx + i] = sideHeight(track, loc.lat, x, z);
       LAT[j * nx + i] = Math.abs(loc.lat);
+      if (yan) yan[j * nx + i] = loc.lat < 0 ? 1 : -1;
     }
   }
   // Keskin virajların iç tarafında en yakın rota noktası bir koldan diğerine
   // atlar ve arazide uçurum oluşur. Rota mesafesi alanını yumuşatınca iniş
   // her yerde pürüzsüz olur (düz bölgelerde eğim değişmez).
   for (let p = 0; p < 120; p += 10) { yield; smoothField(D, nx, nz, 10); }
+  if (yan) {
+    for (let p = 0; p < 30; p += 10) { yield; smoothField(yan, nx, nz, 10); }
+    const v = track.map.vadi;
+    for (let k = 0; k < H.length; k++) { const ex = Math.max(0, LAT[k] - track.half - 3); SIDE[k] += yan[k] * (ex * v.c + ex * ex * v.d); }
+  }
   for (let k = 0; k < H.length; k++) H[k] = -D[k] * track.slope + SIDE[k];
+  // donmuş göl: bitişten sonra inen arazi gölün düzlüğünde biter
+  if (track.map.gol) { const y = track.golY = -(track.length + 34) * track.slope; for (let k = 0; k < H.length; k++) if (H[k] < y) H[k] = y; }
   track.grid = { minX, minZ, C, nx, nz, H, LAT };
   track.heightAt = (x, z) => {
     let fx = (x - minX) / C, fz = (z - minZ) / C;

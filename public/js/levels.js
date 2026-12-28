@@ -59,7 +59,7 @@ export function levelScore(lv) {
 }
 
 // Üçüncü yıldızın süresi (sn): iyi süren bir oyuncunun o bölümdeki derecesinden biraz geniş tutuldu; pistler değişirse yeniden ölçülür
-const SURE = { k1: 61, k2: 60, k3: 61, k4: 59, p1: 64, p2: 63, p3: 62, p4: 61, s1: 57, s2: 56, s3: 52, z1: 54, z2: 54, z3: 53, c1: 46, c2: 45, c3: 55, u1: 56, u2: 45, u3: 49, t1: 53, t2: 53, e1: 81, e2: 85, e3: 82 };
+const SURE = { k1: 61, k2: 61, k3: 61, k4: 57, p1: 64, p2: 62, p3: 63, p4: 61, s1: 54, s2: 55, s3: 55, z1: 53, z2: 52, z3: 52, c1: 46, c2: 45, c3: 55, u1: 56, u2: 45, u3: 49, t1: 53, t2: 53, e1: 87, e2: 80, e3: 77 };
 export const hedefSure = (lv) => SURE[lv.id] || 70;
 
 export function levelMapId(lv) {

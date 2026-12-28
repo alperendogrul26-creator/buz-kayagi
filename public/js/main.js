@@ -9,7 +9,6 @@ import { Net } from './net.js';
 import { TRICKS } from './tricks.js';
 import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './profile.js';
 import { BOT_NAMES, START_IN } from './room.js';
-import { createShop } from './shop.js';
 import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
 import { LEVELS, levelMapId, levelDifficulty, missionText, missionProgress, evalMission } from './levels.js';
@@ -40,7 +39,7 @@ const profile = loadProfile();
 const world = new World($('game'));
 const fizik = world.assets._say(loadPhysics()); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
-const shop = (acik('kayakci') ? createGardirop : createShop)({
+const shop = createGardirop({
   profile, world, sfx, getColor: () => settings.color,
   onChange: () => { updateWallet(); if (joined && socket.id) join(); },
   toast: (m) => { const el = $('connInfo'); flashMsg(m); },

@@ -63,24 +63,39 @@ function rangeGeos() {
     return { g, hz: l.hz };
   }));
 }
-export function buildRanges(uni, seed, pus = [0.13, 0.4]) { // pus: ufuk pusunun başlayıp bittiği yükseklik (tipide göğü de kaplar)
+// tek başına yükselen sönmüş yanardağ (Erciyes): pistin baktığı yönde, sıradağların önünde
+let _koni = null;
+function koniGeo() {
+  if (_koni) return _koni;
+  const NA = 72, NR = 26, P = [], F = [], I = [];
+  for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+    const a = (i % NA) / NA * TAU, t = j / NR, c = Math.cos(a), s = Math.sin(a), wa = a + (vnoise(c * 3 + 5, s * 3 + t * 2) - 0.5) * 0.35 * t;
+    const sirt = ridged(Math.cos(wa) * 3.4 + 9, Math.sin(wa) * 3.4 + 9, 4) - 0.45, r = 690 * t * (1 + sirt * 0.3), y = -120 + 390 * Math.pow(1 - t, 1.5) + sirt * 210 * Math.min(1, t * 3) * (1.1 - t);
+    P.push(c * r + 45 * (1 - t), y, s * r + 1130); F.push((y + 70) / 330, a / TAU);
+  }
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aH', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); g.computeVertexNormals();
+  return (_koni = { g, hz: 0.04, koni: true });
+}
+export function buildRanges(uni, seed, pus = [0.13, 0.4], kim = {}, yon = 0) { // pus: ufuk pusunun başlayıp bittiği yükseklik (tipide göğü de kaplar)
   const grp = new THREE.Group(), tail = '\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n';
   const turn = new THREE.Group(); turn.rotation.y = seed * 1.7; grp.add(turn);
-  rangeGeos().forEach((r, li) => {
+  uni.uAmb ||= { value: 1 }; uni.uKaya ||= { value: new THREE.Vector3(...(kim.kaya || [1, 1, 1])) };
+  [...rangeGeos(), ...(kim.koni ? [koniGeo()] : [])].forEach((r, li) => {
     const m = new THREE.Mesh(r.g, new THREE.ShaderMaterial({
       uniforms: { ...uni, uN: { value: noiseTex() }, uHaze: { value: r.hz } }, side: THREE.DoubleSide,
       vertexShader: 'attribute vec2 aH; varying vec3 vN; varying vec2 vH; void main(){ vN = mat3(modelMatrix) * normal; vH = aH; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 uHz, uSunC, uSun; uniform sampler2D uN; uniform float uHaze; varying vec3 vN; varying vec2 vH;
+      fragmentShader: `uniform vec3 uHz, uSunC, uSun, uKaya; uniform sampler2D uN; uniform float uHaze, uAmb; varying vec3 vN; varying vec2 vH;
         void main(){ vec3 n = normalize(vN); vec3 t = texture2D(uN, vec2(vH.y * 52.0, vH.x * 1.9)).rgb, t2 = texture2D(uN, vec2(vH.y * 15.0 + 0.3, vH.x * 1.1)).rgb, t3 = texture2D(uN, vec2(vH.y * 118.0 + vH.x * 2.3, vH.x * 8.5 - vH.y * 21.0)).rgb;
           n = normalize(n + vec3(t.g - 0.5, (t2.r - 0.5) * 0.4, t.r - 0.5) * 0.34 + (t3 - 0.5) * vec3(0.42, 0.2, 0.42));
           float snow = smoothstep(0.36, 0.52, n.y * 0.95 + vH.x * 0.2 + (t.g - 0.5) * 0.34 + (t2.g - 0.5) * 0.3 + (t3.r - 0.5) * 0.5);
-          vec3 alb = mix(mix(vec3(0.2, 0.205, 0.22), vec3(0.36, 0.355, 0.36), t3.g), vec3(0.9, 0.93, 0.98), snow);
+          vec3 alb = mix(mix(vec3(0.2, 0.205, 0.22), vec3(0.36, 0.355, 0.36), t3.g) * uKaya, vec3(0.9, 0.93, 0.98), snow);
           float dl = max(dot(n, normalize(uSun)), 0.0);
-          vec3 c = alb * (uSunC * dl * 1.05 + vec3(0.45, 0.51, 0.62) * (0.62 + 0.38 * n.y));
+          vec3 c = alb * (uSunC * dl * 1.05 + vec3(0.45, 0.51, 0.62) * uAmb * (0.62 + 0.38 * n.y));
           float h = uHaze + (1.0 - uHaze) * (1.0 - smoothstep(-0.12, 0.5, vH.x)) * 0.92;       // etekler sise gömülür
           gl_FragColor = vec4(mix(c, uHz, clamp(h, 0.0, 1.0)), 1.0);${tail} }`,
     }));
-    m.renderOrder = 5 - li; m.frustumCulled = false; m.name = 'siradag'; turn.add(m);
+    m.renderOrder = 5 - li; m.frustumCulled = false; m.name = 'siradag'; if (r.koni) { m.rotation.y = yon; m.renderOrder = 5; grp.add(m); } else { m.scale.y = kim.sira || 1; turn.add(m); }
   });
   // fotoğraf gökyüzünün yer kısmı sıradağların arkasında pusa karışır
   const hz = new THREE.Mesh(new THREE.CylinderGeometry(1330, 1330, 1330 * pus[1] + 230, 48, 1, true).translate(0, (1330 * pus[1] - 170) / 2, 0), new THREE.ShaderMaterial({ uniforms: uni, side: THREE.BackSide, transparent: true, depthWrite: false,
@@ -129,16 +144,16 @@ function peakGeos() {
 function peakMaterial(A, uni) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.cliffMap = { value: A.cliffDiff }; sh.uniforms.uN = { value: noiseTex() }; sh.uniforms.uHz = uni.uHz;
+    sh.uniforms.cliffMap = { value: A.cliffDiff }; sh.uniforms.uN = { value: noiseTex() }; sh.uniforms.uHz = uni.uHz; sh.uniforms.uKaya = uni.uKaya; sh.uniforms.uAmb = uni.uAmb;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw; varying vec3 vPn;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n vec4 pw = instanceMatrix * vec4(transformed, 1.0); vPw = (modelMatrix * pw).xyz; { mat3 im = mat3(instanceMatrix); vec3 tn = normal / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])); vPn = normalize(im * tn); }');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw; varying vec3 vPn; uniform sampler2D cliffMap; uniform sampler2D uN; uniform vec3 uHz;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw; varying vec3 vPn; uniform sampler2D cliffMap; uniform sampler2D uN; uniform vec3 uHz, uKaya; uniform float uAmb;')
       .replace('#include <map_fragment>', `
         vec3 nP = normalize(vPn); vec3 nz1 = texture2D(uN, vPw.xz * 0.0016).rgb, nz2 = texture2D(uN, (vPw.xz + vPw.y * vec2(0.7, 0.4)) * 0.0075).rgb;
         vec2 cu = (abs(nP.x) > abs(nP.z) ? vPw.zy : vPw.xy) + (nz1.rg - 0.5) * 46.0;       // eğri büğrü katman: doku tekrarı görünmez
         vec3 rk = texture2D(cliffMap, cu * 0.0062).rgb * (0.55 + 0.9 * texture2D(cliffMap, cu * 0.023 + 0.37).g) * (0.8 + 0.5 * nz1.r);
         float sn = smoothstep(0.0, 0.18, nP.y - 0.5 + (nz2.g - 0.5) * 0.4 + (nz1.r - 0.5) * 0.22 - (rk.g - 0.35) * 0.3);
-        diffuseColor.rgb = mix(rk * 1.15, vec3(0.9, 0.935, 0.985), sn);`)
+        diffuseColor.rgb = mix(rk * uKaya * 1.15, vec3(0.9, 0.935, 0.985), sn) * uAmb;`)
       .replace('#include <fog_fragment>', `
         { float fd = vFogDepth * fogDensity * 0.55; gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-fd * fd)); }
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHz, 0.96 * (1.0 - smoothstep(-120.0, 25.0, vPw.y - cameraPosition.y)));  // etekler vadi sisinde kaybolur`);
@@ -147,16 +162,18 @@ function peakMaterial(A, uni) {
   return mat;
 }
 // spots: [{x, z, top, w}] ; top: zirve kotu
-export function buildPeaks(g, track, A, uni) {
+export function buildPeaks(g, track, A, uni, kim = {}) {
   const S = track.samples, N = track.N, rnd = (() => { let s = track.map.id.length * 733 + N; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; })(), L = [];
   const clear = (x, z, r) => { for (let t = 0; t < N; t += 6) if ((S[t].x - x) ** 2 + (S[t].z - z) ** 2 < r * r) return false; return true; };
   for (let k = 0; k < 22; k++) { // pistin iki yanında, vadi duvarlarının arkasında
     const s = S[Math.floor((k + 0.5) / 22 * N)], sd = k % 2 ? 1 : -1, lat = sd * (560 + rnd() * 330), x = s.x + s.nx * lat, z = s.z + s.nz * lat;
-    if (clear(x, z, 480)) L.push({ x, z, top: -s.d * track.slope + 210 + rnd() * 190, w: 230 + rnd() * 120 });
+    if (kim.bosYan && sd === kim.bosYan) continue; // açık yan: vadi ve sis denizi görünür
+    if (kim.dag < 1 && vnoise(k * 5.3, 2.7) > kim.dag) continue;
+    if (clear(x, z, 480)) L.push({ x, z, top: -s.d * track.slope + (210 + rnd() * 190) * (kim.dagBoy || 1), w: 230 + rnd() * 120 });
   }
-  for (const [e, dir] of [[S[N - 1], 1], [S[0], -1]]) { // vadinin iki ucu: ortası açık, yanlara doğru yükselen zirveler
+  for (const [e, dir] of [[S[N - 1], 1], [S[0], -1]]) if (!kim.koni) { // vadinin iki ucu: ortası açık, yanlara doğru yükselen zirveler
     const a0 = Math.atan2(e.tx * dir, e.tz * dir), y = -e.d * track.slope;
-    for (const [da, d, h] of [[-0.98, 620, 230], [-0.62, 800, 200], [-0.3, 940, 205], [0.04, 1010, 140], [0.34, 900, 225], [0.66, 760, 215], [1.0, 640, 260]]) { const a = a0 + da + (rnd() - 0.5) * 0.12, x = e.x + Math.sin(a) * d, z = e.z + Math.cos(a) * d; if (clear(x, z, 430)) L.push({ x, z, top: y + h * (0.8 + rnd() * 0.45) - (dir < 0 ? -40 : 0), w: 260 + rnd() * 130 }); }
+    for (const [da, d, h] of [[-0.98, 620, 230], [-0.62, 800, 200], [-0.3, 940, 205], [0.04, 1010, 140], [0.34, 900, 225], [0.66, 760, 215], [1.0, 640, 260]]) { const a = a0 + da + (rnd() - 0.5) * 0.12, x = e.x + Math.sin(a) * d, z = e.z + Math.cos(a) * d; if (clear(x, z, 430)) L.push({ x, z, top: y + h * (kim.dagBoy || 1) * (0.8 + rnd() * 0.45) - (dir < 0 ? -40 : 0), w: 260 + rnd() * 130 }); }
   }
   const mat = peakMaterial(A, uni);
   peakGeos().forEach((geo, gi) => {
