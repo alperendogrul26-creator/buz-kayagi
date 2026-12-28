@@ -3,7 +3,15 @@
 // Öbek görseli (assets/kar_tozu.webp, tools/kar_tozu.py): R sağdan, G üstten, B soldan gelen ışık, A yoğunluk.
 import * as THREE from 'three';
 
-const TOZ = 280, TANE = 1000, MAX = TOZ + TANE;
+const TOZ = 420, TANE = 700, MAX = TOZ + TANE;
+
+// taneciğin şu anki yeri: t yaş, k ömür payı, e hava direnci, h zeminden yükseklik, p dünya konumu (gölge de aynı hesabı kullanır)
+const YOL = `attribute vec4 aP, aV, aB, aG; uniform float uT; uniform vec3 uKam, uGun;`;
+const HAREKET = `bool toz = aB.z > 0.0;
+          float g = aB.z > 1.0 ? 9.0 : toz ? 5.5 : 12.0, e = exp(-aB.w * t), s = (1.0 - e) / aB.w; // hava direnci
+          vec2 yol = aV.xz * s; float h = aG.z + aV.y * t - 0.5 * g * t * t;    // h: zeminden yükseklik
+          vec3 p = vec3(aP.x + yol.x, aP.y + dot(aG.xy, yol) + h, aP.z + yol.y);
+`;
 
 export class KarPuskurtme {
   constructor(tex) {
@@ -11,57 +19,49 @@ export class KarPuskurtme {
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     geo.instanceCount = MAX;
-    // aP: doğuş yeri + anı, aV: hız (dikeyi zemine göre) + ömür, aB: boy, tohum, yoğunluk (tanede -1), hava direnci, aG: zeminin eğimi, doğuş yüksekliği, güneş
+    // aP: doğuş yeri + anı, aV: hız (dikeyi zemine göre) + ömür, aB: boy, tohum, yoğunluk (tane kümesinde 1 + yoğunluk, tek tanede -1), hava direnci, aG: zeminin eğimi, doğuş yüksekliği, güneş
     this.A = ['aP', 'aV', 'aB', 'aG'].map((ad) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(ad, a); return a; });
     this.sil();
     this.uni = { uT: { value: 0 }, uMap: { value: tex }, uKam: { value: new THREE.Vector3() }, uGun: { value: new THREE.Vector3(0, 1, 0) }, uIsik: { value: new THREE.Color(1, 1, 1) }, uGolge: { value: new THREE.Color(0.4, 0.55, 0.85) } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uni, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec4 aP, aV, aB, aG; uniform float uT; uniform vec3 uKam, uGun;
-        varying vec2 vU, vQ; varying vec3 vL; varying vec4 vD; varying float vH;
-        void main(){ vQ = position.xy * vec2(44.0, 27.0) + floor(aB.y * 97.0) * 31.0;
+      vertexShader: YOL + `
+        varying vec2 vU; varying vec3 vL; varying vec4 vD; varying float vH;
+        void main(){
           float t = uT - aP.w, k = t / max(aV.w, 0.001); vD = vec4(0.0); vU = vec2(0.0); vL = vec3(0.0); vH = 0.0;
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // ömrü biten çizilmez
           if (k < 0.0 || k >= 1.0) return;
-          bool toz = aB.z > 0.0;
-          float g = toz ? 6.5 : 12.0, e = exp(-aB.w * t), s = (1.0 - e) / aB.w; // hava direnci
-          vec2 yol = aV.xz * s; float h = aG.z + aV.y * t - 0.5 * g * t * t;    // h: zeminden yükseklik
-          vec3 p = vec3(aP.x + yol.x, aP.y + dot(aG.xy, yol) + h, aP.z + yol.y);
-          vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z;
+          ` + HAREKET + `vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z;
           vec3 hiz = vec3(aV.x * e, dot(aG.xy, aV.xz) * e + aV.y - g * t, aV.z * e) - uKam; // kameraya göre hız: tane bu yönde uzar
           vec2 w = (viewMatrix * vec4(hiz, 0.0)).xy; float wl = length(w); vec2 a = wl > 0.3 ? w / wl : vec2(1.0, 0.0);
-          float boy, en;
-          if (toz) { en = aB.x * (0.45 + 1.1 * sqrt(k)); boy = en * (1.0 + min(wl * 0.15, 1.9)); float r = (aB.y - 0.5) * 1.1, c = cos(r), z = sin(r); a = vec2(a.x * c - a.y * z, a.x * z + a.y * c); }
+          float boy, en, kume = step(1.0001, aB.z);
+          if (toz) { en = aB.x * (0.45 + 1.1 * sqrt(k)); boy = en * (1.0 + min(wl * 0.13, kume > 0.5 ? 1.3 : 1.6)); float r = (aB.y - 0.5) * 1.1, c = cos(r), z = sin(r); a = vec2(a.x * c - a.y * z, a.x * z + a.y * c); }
           else { en = max(aB.x * (1.0 - 0.4 * k), d * 0.0018); boy = en + min(wl * 0.009, 0.14); }
           vec2 b = vec2(-a.y, a.x), q = position.xy;
           mv.xy += a * q.x * boy + b * q.y * en;
           // güneşin görselin kendi eksenlerindeki yönü
           vec3 l = (viewMatrix * vec4(uGun, 0.0)).xyz; vL = vec3(dot(l.xy, a), dot(l.xy, b), l.z);
           float yak = smoothstep(0.7, 1.9, d);
-          vD = vec4(k, toz ? aB.z * yak * smoothstep(0.0, 0.05, t) : yak, aG.w, toz ? 1.0 : 0.0);
+          vD = vec4(k, toz ? (aB.z - kume) * yak * smoothstep(0.0, 0.07, t) : yak, aG.w, toz ? 1.0 + kume : 0.0);
           vH = (h + (a.y * q.x * boy + b.y * q.y * en)) * 1.0; // kesişme çizgisi görünmesin: zemine değen yer yumuşar
-          if (toz) { float n = floor(fract(aB.y * 7.31) * 8.0); vU = (vec2(mod(n, 4.0), floor(n / 4.0)) + 0.5 + q * 0.97) * vec2(0.25, 0.5); } else vU = q * 2.0;
+          if (toz) { vU = (vec2(floor(fract(aB.y * 7.31) * 4.0), kume) + 0.5 + q * vec2(0.97, -0.97)) * vec2(0.25, 0.5); } else vU = q * 2.0;
           gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D uMap; uniform vec3 uIsik, uGolge; varying vec2 vU, vQ; varying vec3 vL; varying vec4 vD; varying float vH;
+      fragmentShader: `uniform sampler2D uMap; uniform vec3 uIsik, uGolge; varying vec2 vU; varying vec3 vL; varying vec4 vD; varying float vH;
         void main(){ vec3 c; float a;
           if (vD.w > 0.5) {
             vec4 m = texture2D(uMap, vU);
-            // ömrü boyunca duman gibi soluklaşmaz, kenarından tane tane dağılır
-            a = smoothstep(0.06 + vD.x * 0.45, vD.x * 0.45 + 0.6, m.a) * (1.0 - vD.x * vD.x) * vD.y * smoothstep(-0.04, 0.16, vH);
+            // toz yumuşakça incelir; tane kümesinde taneler birer birer söner
+            float sn = vD.x * vD.x; a = vD.w > 1.5 ? smoothstep(sn * 0.8, sn * 0.8 + 0.35, m.a) : min(m.a * 1.35, 1.0) * (1.0 - sn);
+            a *= vD.y * smoothstep(-0.04, 0.16, vH);
             if (a < 0.012) discard;
-            // yakından bakınca pamuk değil kar: öbeğin içinde tek tek seçilen ince taneler
-            // (satırlar kaydırılır ve bükülür: taneler ızgaraya dizilmez)
-            vec2 q = vQ + 0.42 * sin(vQ.yx * vec2(1.7, 1.3) + vec2(0.0, 2.0)); q.x += fract(sin(floor(q.y) * 78.233) * 437.585) * 7.0;
-            vec2 hc = floor(q); float hs = fract(sin(dot(hc, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(hs * 57.31);
-            float tn = smoothstep(0.42, 0.05, length(q - hc - 0.25 - 0.5 * vec2(fract(hs * 23.7), fract(hs * 91.7))) / (0.3 + 0.7 * h2)) * step(0.55, hs);
-            a = clamp(a * (0.84 + tn * 0.45), 0.0, 1.0);
             float yan = vL.x > 0.0 ? m.r * vL.x : -m.b * vL.x, ust = vL.y > 0.0 ? m.g * vL.y : -(1.0 - m.g) * vL.y * 0.6;
             float on = max(vL.z, 0.0) * 0.75 + max(-vL.z, 0.0) * (1.0 - m.a) * 0.9; // güneş arkadaysa düz aydınlık, karşıdaysa ince yer parlar
             // dipteki kar üsttekinin gölgesinde kalır: beyaz karın üstünde bile hacmi seçilir
             float dip = smoothstep(-0.05, 0.55, vH + (m.g - 0.5) * 0.25);
             // uGolge zemindeki karın gölge rengi, uIsik güneşin ona kattığı: güneşte de gölgede de pistle aynı ton
-            float isk = smoothstep(0.0, 0.74, yan * 1.1 + ust + on * 0.8) * mix(0.35, 1.0, dip);
-            c = uGolge * (0.8 + 0.5 * isk) + uIsik * vD.z * (0.35 + 1.9 * isk) * (0.88 + tn * 0.6);
+            float isk = (0.22 + 0.78 * smoothstep(0.0, 0.7, yan * 1.1 + ust + on * 0.8)) * mix(0.3, 1.0, dip); // ortası koyu halka gibi durmasın
+            if (vD.w > 1.5) isk = 0.7 + 0.5 * m.g * dip;
+            c = uGolge * (0.84 + 0.5 * isk) + uIsik * vD.z * (0.35 + 2.0 * isk);
           } else {
             float r = length(vU); a = smoothstep(1.0, 0.45, r) * vD.y * (1.0 - vD.x * vD.x * vD.x) * smoothstep(-0.03, 0.02, vH);
             if (a < 0.02) discard;
@@ -73,6 +73,27 @@ export class KarPuskurtme {
         }`,
     });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.name = 'karPuskurtme'; this.mesh.renderOrder = 2;
+    // savrulan karın pistteki gölgesi: beyaz karın üstünde beyaz karı seçtiren budur. Rengi zeminin kendi gölge rengi, gölgeli yerde kendiliğinden kaybolur
+    const gg = new THREE.InstancedBufferGeometry(); gg.index = geo.index; for (const k in geo.attributes) gg.setAttribute(k, geo.attributes[k]);
+    gg.instanceCount = TOZ;
+    this.golge = new THREE.Mesh(gg, new THREE.ShaderMaterial({
+      uniforms: this.uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: YOL + `varying vec2 vU; varying float vA;
+        void main(){ float t = uT - aP.w, k = t / max(aV.w, 0.001); vU = position.xy * 2.0; vA = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          if (k < 0.0 || k >= 1.0 || aG.w < 0.05) return;
+          ` + HAREKET + `h = max(h, 0.0);
+          float al = min(h / max(uGun.y - dot(aG.xy, uGun.xz), 0.1), 2.2); // ışık boyunca zemine iniş
+          vec2 y = normalize(aV.xz + 0.001), q = position.xy * aB.x * (0.8 + 1.3 * sqrt(k)) * 1.3;
+          vec2 o = y * q.x * 1.5 + vec2(-y.y, y.x) * q.y, m = yol - uGun.xz * al + o;
+          vA = min(aB.z, 1.0) * aG.w * (1.0 - k * k) * 0.42 * smoothstep(0.0, 0.06, t) * smoothstep(1.6, 0.3, h);
+          gl_Position = projectionMatrix * viewMatrix * vec4(aP.x + m.x, aP.y + dot(aG.xy, m) + 0.03, aP.z + m.y, 1.0); }`,
+      fragmentShader: `uniform vec3 uGolge; varying vec2 vU; varying float vA;
+        void main(){ float r = 1.0 - min(dot(vU, vU), 1.0), a = r * vA; if (a < 0.004) discard; gl_FragColor = vec4(uGolge * 0.92, a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.golge.frustumCulled = false; this.golge.name = 'karGolge'; this.golge.renderOrder = 1; this.mesh.add(this.golge);
     this.toz = 0; this.tane = 0;
     this._k = new THREE.Vector3(); this._ilk = true;
   }

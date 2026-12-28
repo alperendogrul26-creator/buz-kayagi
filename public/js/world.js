@@ -2147,16 +2147,18 @@ export class World {
       const x = st.x - fx * geri + sx * en, z = st.z - fz * geri + sz * en;
       this.kar.ekle(toz, x, this._h(x, z), z, E[0], E[1], 0.03, vx, vy, vz, omur, boy, op, dir, E[2]);
     };
-    // toz: kenarda doğar, büyüyerek dağılır
-    for (let n = Math.floor(say * (70 + donus * 70 + nit * 130) + R()); n > 0; n--) {
-      const don = R() < donus, r = R(), sd = R() < 0.5 ? 1 : -1;
-      if (don) at(true, 0.9 - R() * 1.3, yan * (0.14 + R() * 0.16), 0.9 + R() * 0.1, yan * (0.8 + r * 4.2 * (0.6 + 0.4 * hiz)), 1.6 + R() * (2.2 + dr * 0.9) * (1.15 - r * 0.6), 0.42 + R() * 0.3, 0.32 + R() * 0.34 + dr * 0.08, 0.78 + dr * 0.12, 0.9);
-      else at(true, 0.75 + R() * 0.5, sd * 0.17, 0.9 + R() * 0.08, nit ? sd * (0.5 + r * 3) : (R() - 0.5) * 1.4, nit ? 1.5 + R() * 2.3 : 1.4 + R() * 1.4, 0.38 + R() * 0.24, (nit ? 0.22 : 0.2) + R() * 0.18, nit ? 0.9 : 0.85, 0.7);
+    // toz ve tane kümeleri: hepsi aynı esintiyle, birbirine yakın hızla çıkar; ayrı bulutlar değil tek bir kar yelpazesi görünür
+    const es = 1 + 0.14 * Math.sin(this.time * 9 + st.x * 0.1) + 0.07 * Math.sin(this.time * 23);
+    for (let n = Math.floor(say * (150 + donus * 170 + nit * 190) + R()); n > 0; n--) {
+      const don = R() < donus, r = R(), sd = R() < 0.5 ? 1 : -1, kume = R() < 0.6 ? 1 : 0; // küme: taneler; öteki: altındaki yumuşak toz
+      const om = kume ? 0.42 + R() * 0.25 : 0.5 + R() * 0.3, b = (kume ? 0.32 : 0.42) + R() * 0.2 + dr * 0.08, op = kume + (kume ? 1 : don || nit ? 0.72 : 0.5);
+      if (don) at(true, 1 - R() * 1.5, yan * (0.12 + R() * 0.1), 0.92 + R() * 0.05, yan * es * (2 + 2 * hiz + dr * 0.6) * (0.35 + 0.75 * r), es * (1.9 + 1.6 * hiz + dr * 0.8) * (1.1 - 0.4 * r) * (kume ? 1.1 : 0.85), om, b, op, 1.1);
+      else at(true, 0.7 + R() * 0.5, sd * 0.17, 0.92 + R() * 0.05, sd * es * (nit ? 0.8 + r * 2.4 : 0.2 + r * 0.7), es * (nit ? 1.8 + (1 - r) * 0.8 : 1.2 + R() * 0.5), om * 0.9, b * (nit ? 0.9 : 0.7), op, 0.9);
     }
     // taneler: kenardan yay çizerek kopar
-    for (let n = Math.floor(say * (120 + donus * 330 + nit * 260) + R()); n > 0; n--) {
+    for (let n = Math.floor(say * (80 + donus * 170 + nit * 130) + R()); n > 0; n--) {
       const don = R() < donus, r = R(), sd = R() < 0.5 ? 1 : -1;
-      at(false, don ? 0.9 - R() * 1.3 : 0.5 + R() * 0.7, don ? yan * 0.2 : sd * 0.17, 0.88 + R() * 0.16, don ? yan * (1.5 + r * 6.5) : sd * (0.2 + r * (nit ? 4 : 1.8)), 1 + R() * (don ? 3.6 : nit ? 1.8 : 2), 0.3 + R() * 0.4, 0.01 + r * r * 0.02, 1, 0.6);
+      at(false, don ? 0.9 - R() * 1.3 : 0.5 + R() * 0.7, don ? yan * 0.2 : sd * 0.17, 0.88 + R() * 0.16, don ? yan * (1.5 + r * 6.5) : sd * (0.2 + r * (nit ? 4 : 1.8)), 1 + R() * (don ? 3.6 : nit ? 1.8 : 2), 0.3 + R() * 0.4, 0.007 + r * r * 0.011, 1, 0.6);
     }
   }
 
@@ -2440,11 +2442,11 @@ export class World {
     if (this.pNew) { A.color.needsUpdate = A.aSize.needsUpdate = true; this.pNew = false; } // renk ve boy yalnız doğuşta değişir
   }
 
-  // ---- savrulan kar (kar.js): boyu 0,2 m'den büyük olan toz öbeği, küçüğü tek tane ----
+  // ---- savrulan kar (kar.js): boyu 0,3 m'den büyük olan toz öbeği ya da tane kümesi, küçüğü tek tane ----
   // vy dünya hızıdır; eğimden gelen payı çıkarılır ki tane yamaç boyunca insin, zeminin içine girmesin
   emitCrystal(x, y, z, o) {
-    const E = this._egim(x, z), toz = o.size > 0.2;
-    this.kar.ekle(toz, x, this._h(x, z), z, E[0], E[1], y, o.vx, o.vy - E[0] * o.vx - E[1] * o.vz, o.vz, o.life, toz ? o.size : o.size * 0.2, o.op ?? 0.85, o.drag ?? 0.25, E[2]);
+    const E = this._egim(x, z), toz = o.size > 0.3;
+    this.kar.ekle(toz, x, this._h(x, z), z, E[0], E[1], y, o.vx, o.vy - E[0] * o.vx - E[1] * o.vz, o.vz, o.life, toz ? o.size : o.size * 0.12, (o.op ?? 0.8) + (toz && Math.random() < 0.6 ? 1 : 0), o.drag ?? 0.25, E[2]);
   }
   // zeminin eğimi ve o yerin güneş alma oranı; aynı kayakçının ardışık taneleri için bir kez hesaplanır
   _egim(x, z) {
