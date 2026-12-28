@@ -878,7 +878,7 @@ $('durKayit').onclick = () => {
   const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
   sm.render = function (a, b, c) { iz('ciz:golge'); ciz0.call(sm, a, b, c); iz('ciz:sahne'); };
   const pr0 = R.getPixelRatio();
-  world._teshis = true; // kayıt boyunca otomatik çözünürlük karışmasın
+  world._teshis = world._kayit = true; // kayıt boyunca otomatik çözünürlük karışmasın
   const V = [
     { ad: 'olağan' },
     { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
@@ -889,7 +889,7 @@ $('durKayit').onclick = () => {
   ];
   devamEt();
   baslat(V, window.__kayitBlok || 75, 4, async () => {
-    sm.render = ciz0; world._teshis = false; world._kip = null; hudHer = false;
+    sm.render = ciz0; world._teshis = world._kayit = false; world._kip = null; hudHer = false;
     const st = race && race.entries.get(myId) && race.entries.get(myId).st;
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
     const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });

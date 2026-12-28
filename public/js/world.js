@@ -2721,6 +2721,7 @@ export class World {
   render(dt, focus) {
     // boyut değişince tuval silinir: yalnız çizimden hemen önce değiştir, yoksa o kare ekrana siyah gider
     if (this._yeniPR) { if (this._yeniPR !== this.renderer.getPixelRatio()) this._setPR(this._yeniPR); this._yeniPR = 0; }
+    if (this._teshis && !this._teshisIc && !this._kayit) return; // "Bu anı ölç" sürerken kareleri o çizer
     if (this._sizeDirty) this.resize();
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
     if (!(focus && focus.kursu) && !this._teshis) this._adaptRes();
@@ -2936,7 +2937,7 @@ export class World {
   // _kip yalnız kare kaydı denemeleri için: 'bekle' (ekran kartının süresi ölçülür), 'yok' (eski düzen).
   _gonder() {
     const gl = this.renderer.getContext(), kip = this._kip || 'gonder';
-    if (kip === 'bekle') { iz('ciz:gpu'); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this._px ||= new Uint8Array(4))); }
+    if (kip === 'bekle') { iz('ciz:gpu'); const a = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, (this._px ||= new Uint8Array(4))); this._bekleMs = performance.now() - a; }
     else if (kip === 'gonder') gl.flush();
   }
 
