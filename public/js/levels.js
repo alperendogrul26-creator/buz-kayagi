@@ -58,8 +58,8 @@ export function levelScore(lv) {
   return 1 + Math.round(9 * (part(df.speed, SPEED) + part(df.obst, OBST)) / 2);
 }
 
-// Üçüncü yıldızın süresi (sn): iyi süren bir oyuncunun o bölümdeki derecesinden biraz geniş tutuldu (tools/sureler.md)
-const SURE = {};
+// Üçüncü yıldızın süresi (sn): iyi süren bir oyuncunun o bölümdeki derecesinden biraz geniş tutuldu; pistler değişirse yeniden ölçülür
+const SURE = { k1: 61, k2: 60, k3: 61, k4: 59, p1: 64, p2: 63, p3: 62, p4: 61, s1: 57, s2: 56, s3: 52, z1: 54, z2: 54, z3: 53, c1: 46, c2: 45, c3: 55, u1: 56, u2: 45, u3: 49, t1: 53, t2: 53, e1: 81, e2: 85, e3: 82 };
 export const hedefSure = (lv) => SURE[lv.id] || 70;
 
 export function levelMapId(lv) {

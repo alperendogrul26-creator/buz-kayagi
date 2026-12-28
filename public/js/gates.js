@@ -76,8 +76,8 @@ function sign(kit, o) {
   const free = HX - eW - cw - 2.3, mid = cw + 1.55 + free / 2, yc = (y0 + y1) / 2;
   { const fr = Math.min(0.78, H * 0.33), avail = free - fr * 2 - 0.5; let cap = Math.min(1.24, H * 0.5); cap = Math.min(cap, cap * avail / textWidth(name, cap)); const tw = textWidth(name, cap), L = fr * 2 + 0.45 + tw, u0 = -mid - L / 2;
     parts.push(flake3D(fr, 0.09, 0xffffff, 0x9aa5b4, { u: u0 + fr, y: yc, z0: z1 - 0.05 }), text3D(name, cap, 0.12, 0xe9eef5, 0xffffff, C.side, { u: u0 + fr * 2 + 0.45, y: yc - cap / 2, z0: z1 - 0.05, align: 'left' })); }
-  { let cap = Math.min(0.84, H * 0.33); cap = Math.min(cap, cap * (free - 0.3) / textWidth(tabela('BUZ KAYAĞI'), cap)); const w = textWidth(tabela('BUZ KAYAĞI'), cap), cap2 = cap * 0.94, g = cap * 0.4, hh = cap + g + cap2, w2 = textWidth(tabela('KUPASI'), cap2);
-    parts.push(text3D(tabela('BUZ KAYAĞI'), cap, 0.1, 0xe9eef5, 0xffffff, C.side, { u: mid - w / 2 - 0.15 + (cap2 + g) * sl, y: yc + hh / 2 - cap, z0: z1 - 0.05, align: 'left' }), text3D(tabela('KUPASI'), cap2, 0.1, C.acc, C.acc, C.side, { u: mid - w / 2, y: yc - hh / 2, z0: z1 - 0.05, align: 'left' }));
+  { let cap = Math.min(0.84, H * 0.33); cap = Math.min(cap, cap * (free - 0.3) / textWidth(tabela('SKI CROSS'), cap)); const w = textWidth(tabela('SKI CROSS'), cap), cap2 = cap * 0.94, g = cap * 0.4, hh = cap + g + cap2, w2 = textWidth(tabela('KUPASI'), cap2);
+    parts.push(text3D(tabela('SKI CROSS'), cap, 0.1, 0xe9eef5, 0xffffff, C.side, { u: mid - w / 2 - 0.15 + (cap2 + g) * sl, y: yc + hh / 2 - cap, z0: z1 - 0.05, align: 'left' }), text3D(tabela('KUPASI'), cap2, 0.1, C.acc, C.acc, C.side, { u: mid - w / 2, y: yc - hh / 2, z0: z1 - 0.05, align: 'left' }));
     for (const k of [0.24, 0.58]) { const a = yc - hh / 2 + cap2 * k, u = mid - w / 2 + w2 + 0.3; if (w - w2 > 0.9) parts.push(plate([[u + cap2 * k * sl, a], [mid + w / 2 + cap2 * k * sl, a], [mid + w / 2 + cap2 * (k + 0.15) * sl, a + cap2 * 0.15], [u + cap2 * (k + 0.15) * sl, a + cap2 * 0.15]], z1 - 0.05, 0.05, k < 0.4 ? C.acc : 0xffffff)); } }
   for (const g of parts) for (const ry of o.back ? [Math.PI, 0] : [Math.PI]) kit.add('print', g, null, 0, 0, 0, 0, ry, 0);
   // çerçeve profilleri ve alt ışık şeridi (tacın iki yanında)
@@ -204,7 +204,7 @@ function confetti(g, p, X, updaters, k = 1) {
 export function buildBoards(g, track, hAt, A) {
   const name = tabela(track.map.resort || track.map.name), { half } = track, S = track.samples;
   const at = (d) => { const u = Math.max(0, Math.min(track.N - 1.001, d / 2)), i = Math.floor(u), f = u - i, a = S[i], b = S[i + 1], o = {}; for (const k of ['x', 'z', 'nx', 'nz', 'tx', 'tz']) o[k] = a[k] + (b[k] - a[k]) * f; return o; };
-  const B = [[name, '#c81f2b', '#8f1019', 'peaks'], [tabela('BUZ KAYAĞI KUPASI'), '#123a8c', '#0a2459', 'flake'], [tabela('TOZKAR KAYAK'), '#f2f4f6', '#d8dde2', 'peaks', '#14171c', '#e2541b'], [tabela('KAR TANESİ KAFE'), '#0e6d64', '#08433d', 'flake'], [tabela('DAĞ KURTARMA 112'), '#ef8a12', '#c9650a', 'cross'], [tabela('BEYAZ ÇİZGİ KAYAK OKULU'), '#23272e', '#0f1115', 'stripe', '#ffffff', '#3fb4ff']];
+  const B = [[name, '#c81f2b', '#8f1019', 'peaks'], [tabela('SKI CROSS KUPASI'), '#123a8c', '#0a2459', 'flake'], [tabela('TOZKAR KAYAK'), '#f2f4f6', '#d8dde2', 'peaks', '#14171c', '#e2541b'], [tabela('KAR TANESİ KAFE'), '#0e6d64', '#08433d', 'flake'], [tabela('DAĞ KURTARMA 112'), '#ef8a12', '#c9650a', 'cross'], [tabela('BEYAZ ÇİZGİ KAYAK OKULU'), '#23272e', '#0f1115', 'stripe', '#ffffff', '#3fb4ff']];
   const n = B.length, map = canvas(lowMem() ? 512 : 1024, (lowMem() ? 128 : 256) * n, (c, W, H) => {
     const k = W / 1024; c.scale(k, k);
     B.forEach(([t, c1, c2, art, ink = '#fff', ac = 'rgba(255,255,255,.9)'], i) => {
