@@ -7,6 +7,9 @@ const MAX_PLAYERS = 8;
 
 export const START_IN = 8200; // ms: yaklaşık 5 sn önden tanıtım çekimi, sonra 3-2-1
 const BEKLE_EN_COK = 20000; // ms: pisti hazır olmayan telefon en fazla bu kadar beklenir
+// ms: alınan özel güç bu kadar sonra aynı yerde yeniden çıkar. Birkaç saniye geriden gelen de alabilsin diye kısa:
+// yarışta sıradaki rakip çoğunlukla 1-3 sn geridedir, daha uzun sürede güç yine öndekine kalır.
+const GUC_YENILE = 1000;
 export class Room {
   constructor(hostId, send, broadcast) {
     this.send = send;
@@ -146,7 +149,7 @@ export class Room {
           if (s.raceId !== rid) return;
           s.boxes[i] = true;
           this.broadcast('box', { i, active: true });
-        }, 9000);
+        }, GUC_YENILE);
         break;
       }
       case 'fire': case 'hit': case 'fx':

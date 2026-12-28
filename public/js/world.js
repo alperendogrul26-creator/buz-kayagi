@@ -2777,7 +2777,7 @@ export class World {
       if (!m.visible) continue;
       m.userData.ring.rotation.y += dt * 2.2;
       m.position.y = m.userData.baseY + Math.sin(this.time * 2.5 + m.userData.phase) * 0.3;
-      if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 2));
+      if (m.scale.x < 1) m.scale.setScalar(Math.min(1, m.scale.x + dt * 4));
     }
     this._stepParticles(dt);
     // karın üstündeki ışıkla aynı: güneşin ve gökyüzünün rengi
