@@ -1502,29 +1502,19 @@ function frame(now) {
     v.fin = e.local ? e.st.finished : !!(e.net && e.net.fin);
     v.place = v.fin ? race.finishList.findIndex((f) => f.pid === e.ro.id) : -1;
     world.updateSkier(e.ro.id, v, dt);
-    // drift sırasında buz tozu
+    // driftte savrulan kar world._kayakKari'de; burada yalnız turbo kademesinin iri taneleri
     if (v.drift && v.speed > 8) {
       spraySide ^= 1;
       const back = -1.1, side = (spraySide ? 0.25 : -0.25);
       const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
       const px = v.x + fx * back + fz * side, pz = v.z + fz * back - fx * side;
       const lv = v.dl || 0;
-      // kayma açısı büyüdükçe kayak kenarından daha çok kar savrulur (dışa doğru)
-      let sl = Math.abs(v.heading - v.vdir); if (sl > Math.PI) sl = Math.PI * 2 - sl;
-      sl = Math.min(1, sl / 0.5);
-      world.emit(px, 0.15, pz, 1 + Math.round(sl * 3), { color: 0xeef8ff, speed: 3 + sl * 2, up: 2 + sl * 1.5, life: 0.45 + sl * 0.2, vx: -fx * 4 + fz * v.drift * (3 + sl * 4), vz: -fz * 4 - fx * v.drift * (3 + sl * 4) });
       // turbo kademesi: kayak kenarından kademeyle artan, yana savrulan kar taneleri (renkli kıvılcım değil)
       const slp = lv ? (world._h(v.x + fx, v.z + fz) - world._h(v.x, v.z)) * v.speed * 0.75 : 0;
       for (let k = 0; k < lv * 2; k++) {
         const out = (3 + Math.random() * (3 + lv * 2)) * (v.drift || 1);
         world.emitCrystal(px, 0.05, pz, { vx: fx * v.speed * 0.75 + fz * out, vz: fz * v.speed * 0.75 - fx * out, vy: 1.2 + Math.random() * (1.5 + lv * 0.6) + slp, life: 0.4 + Math.random() * 0.3, size: 0.1 + Math.random() * 0.1, drag: 0.6 });
       }
-    }
-    if (v.boost) {
-      // nitro karı world.updateSkier içinde: keskin kar taneleri + rüzgar çizgileri (duman yok)
-    } else if (!v.drift && v.speed > 20 && Math.random() < 0.3) {
-      const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
-      world.emit(v.x - fx * 1.2, 0.1, v.z - fz * 1.2, 1, { color: 0xffffff, speed: 1, up: 1, life: 0.35 });
     }
   }
   for (const [id, b] of race.bullets) world.updateBullet(id, b);

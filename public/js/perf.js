@@ -338,7 +338,7 @@ export class Post {
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: null, depthTest: false, depthWrite: false,
       defines: { ...(bloom ? { BLOOM: '' } : {}) },
-      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, px: { value: new THREE.Vector2(1, 1) }, uVig: { value: 0.36 }, uSat: { value: 1.16 } },
+      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, px: { value: new THREE.Vector2(1, 1) }, uVig: { value: 0.12 }, uSat: { value: 1.24 } },
       vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tBloom; uniform float strength, uVig, uSat; uniform vec2 center; varying vec2 vUv;
         #include <tonemapping_pars_fragment>
@@ -376,7 +376,7 @@ export class Post {
           c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.0)).rgb;
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(l), c, uSat);
-          c += (1.0 - l) * (1.0 - l) * vec3(-0.012, 0.0, 0.03) + l * l * vec3(0.02, 0.008, -0.015);
+          c += (1.0 - l) * (1.0 - l) * vec3(-0.012, 0.0, 0.03) + l * l * vec3(0.0, 0.003, 0.008);
           c = clamp(c, 0.0, 1.0);
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
           vec2 d = vUv - 0.5; d.x *= 1.25;

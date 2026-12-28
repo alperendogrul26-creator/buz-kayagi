@@ -125,10 +125,26 @@ export function buildSnowCollar(pit = 0.12) {
 // arka yüz (gölge tarafı) hafif koyu ve mavimsi
 // sway: rüzgârda hafif sallanma (köşe gölgelendiricisinde, yüke etkisi yok denecek kadar az)
 export const firWind = { value: 0 };
+// kamera ile kayakçı arasına giren dallar noktalı seyrelerek açılır: virajda ağaç görüşü kapatmaz.
+// xyz: kayakçının kameraya göre yeri, w: açıklık (0 kapalı)
+export const firGoz = { value: new THREE.Vector4(0, 0, -5, 0) };
+const GOZ = `float goz(vec3 p) { float zk = max(0.05, -p.z), zs = max(1.0, -uGoz.z), aci = length(p.xy / zk - uGoz.xy / zs);
+  return uGoz.w * max(smoothstep(0.5, 0.3, aci) * smoothstep(zs + 0.5, zs - 0.3, zk), smoothstep(3.2, 2.0, length(p))); }`;
+// dalda köşe başına hesaplanır (yüzlerce küçük kart, ucuz); gövdenin köşeleri 10 m arayla durduğundan pikselde
+const gozAc = (sh, govde) => {
+  sh.uniforms.uGoz = firGoz;
+  if (!govde) sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform vec4 uGoz; varying float vGoz;\n${GOZ}`)
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvGoz = goz(mvPosition.xyz);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${govde ? 'uniform vec4 uGoz;\n' + GOZ : 'varying float vGoz;'}`)
+    .replace('#include <map_fragment>', `${govde ? 'float vGoz = goz(-vViewPosition);' : ''}
+      if (vGoz > 0.01 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vGoz * 1.3) discard;
+      #include <map_fragment>`);
+};
 export function firMaterials(branchTex, barkTex, sway = false) {
   const foliage = new THREE.MeshStandardMaterial({ map: branchTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, color: new THREE.Color(0.9, 0.95, 0.9) });
   if (sway) foliage.defines = { ...foliage.defines, FIR_SWAY: '' };
   foliage.onBeforeCompile = (sh) => {
+    gozAc(sh);
     sh.uniforms.uWind = firWind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSnow; varying float vSnow; uniform float uWind;')
@@ -151,5 +167,6 @@ vSnow = aSnow;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(s, 0.0, 1.0)); }`);
   };
   const trunk = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95, metalness: 0, color: 0x8a8070 });
+  trunk.onBeforeCompile = (sh) => gozAc(sh, true);
   return { foliage, trunk };
 }
