@@ -869,6 +869,12 @@ function durumSurdur(now) {
   return true;
 }
 $('durDevam').onclick = devamEt;
+// deneme sürümünde: duraklatılan anın bu telefonda neye ne kadar süre harcadığını ölçer (teshis.js)
+if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durOlc').classList.remove('hidden');
+$('durOlc').onclick = async () => {
+  const st = race && race.entries.get(myId) && race.entries.get(myId).st;
+  (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0 });
+};
 $('durAyar').onclick = openSettings;
 $('durTekrar').onclick = () => { const lv = soloMode; yarisKapat(); leaveSolo(); startSolo(lv); };
 $('durCik').onclick = () => {
