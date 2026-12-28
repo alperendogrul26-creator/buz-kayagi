@@ -2720,7 +2720,8 @@ export class World {
     if (this._yeniPR) { if (this._yeniPR !== this.renderer.getPixelRatio()) this._setPR(this._yeniPR); this._yeniPR = 0; }
     if (this._sizeDirty) this.resize();
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
-    if (!(focus && focus.kursu)) this._adaptRes();
+    if (!(focus && focus.kursu) && !this._teshis) this._adaptRes();
+    if (focus && !focus.preview && !focus.menu && !focus.kursu && focus.x != null) this._sonOdak = focus; // "Bu anı ölç" aynı görüntüyü yeniden çizer
     this.time += dt;
     if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
