@@ -326,6 +326,7 @@ function netMaterial(alpha, color, sway, dens = 2.1) {
         float na = texture2D(alphaMap, vAlphaMapUv).g;
         float band = smoothstep(0.935, 0.945, fract(vH * 0.9999)) ;
         diffuseColor.a *= clamp(na * ${dens.toFixed(2)}, 0.0, 1.0) * 0.8;
+        if (diffuseColor.a < 0.003) discard; // ipler arasındaki boşluk: görünmeyen piksel için ışık hesabı yapılmaz (yakında filenin çoğu boşluk)
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.85), band * step(0.5, fract(vAlphaMapUv.x * 2.0)) * 0.85);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); // arkadan gelen ışık fileyi aydınlatır
   };
