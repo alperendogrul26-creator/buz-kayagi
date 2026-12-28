@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #tiltWarn { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); max-width: min(560px, 80vw); padding: 10px 14px; border-radius: 12px; background: rgba(180,30,30,.92); color: #fff; font-size: 14px; line-height: 1.35; text-align: center; z-index: 30; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 
 #steerInd { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 160px; height: 8px; border-radius: 4px; background: rgba(0,0,0,.3); }
-#steerDot { position: absolute; top: -4px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; }
+#steerDot { position: absolute; top: -4px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; transition: transform .05s linear; }
 
 #rotate { position: fixed; inset: 0; z-index: 50; background: #0b2447; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 26px; font-weight: 700; }
 #rotate div { line-height: 1.6; }

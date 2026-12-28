@@ -12,7 +12,7 @@ export async function teshis(world, ek, ilerleme) {
   const olc = async (n = 10) => { for (let i = 0; i < 3; i++) { ciz(); esle(); } await bekle(); const a = performance.now(); for (let i = 0; i < n; i++) { ciz(); esle(); } return (performance.now() - a) / n; };
   const y1 = (v) => Math.round(v * 10) / 10;
   const pr0 = R.getPixelRatio(), O = { at: Date.now(), ...ek, pr: pr0, boyut: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight}`, kalite: world.quality, yarisKare: world._ar ? y1(world._ar.ema) : 0 };
-  world._teshis = true;
+  world._teshis = true; world._kip = 'yok'; // ölçüm kendi bekler
   const C = world.cizgi, eski = { hiz: C.hiz, ruz: C.ruz, ruzH: C.ruzH, blurS: world.blurS || 0 };
   const sade = () => { C.hiz = 0; C.ruz = C.ruzH = 0; world.blurS = 0; };
   try {
@@ -45,7 +45,7 @@ export async function teshis(world, ek, ilerleme) {
     for (const [ad, g] of G) { ilerleme(cev('Ölçülüyor: parçalar {0}/{1}', ++i, G.size)); for (const o of g.L) o.visible = false; const d = taban - await olc(6); for (const o of g.L) o.visible = true; O.parcalar.push([ad, y1(d), Math.round(g.u / 1000)]); }
     O.parcalar.sort((a, b) => b[1] - a[1]);
     O.tabanSon = y1(await olc(10)); // telefon ısındıysa baştaki ölçümden uzaklaşır
-  } finally { Object.assign(C, { hiz: eski.hiz, ruz: eski.ruz, ruzH: eski.ruzH }); world.blurS = eski.blurS; if (R.getPixelRatio() !== pr0) world._setPR(pr0); R.shadowMap.autoUpdate = true; world._teshis = false; ciz(); }
+  } finally { Object.assign(C, { hiz: eski.hiz, ruz: eski.ruz, ruzH: eski.ruzH }); world.blurS = eski.blurS; if (R.getPixelRatio() !== pr0) world._setPR(pr0); R.shadowMap.autoUpdate = true; world._teshis = false; world._kip = null; ciz(); }
   try { const gx = gl.getExtension('WEBGL_debug_renderer_info'); O.gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
   return O;
 }
