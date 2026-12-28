@@ -52,6 +52,16 @@ export async function teshis(world, ek, ilerleme) {
         }
         { const m = new m0.constructor({ color: 0xe6eef8, roughness: 1, metalness: 0 }); await neden('zemin gölgelendiricisi: dokusuz, yalnız ışık', tak(m), tak(m0)); m.dispose(); }
       }
+      // doku süzmesi: eğik bakılan yüzeyde (zemin) her okuma 8 örneğe kadar çıkar. Ayar doğrudan ekran kartına yazılır, doku yeniden yüklenmez.
+      const ax = R.extensions.get('EXT_texture_filter_anisotropic');
+      if (ax) {
+        const yaz = (L, v) => () => { for (const t of L) { const w = R.properties.get(t).__webglTexture; if (!w) continue; R.state.bindTexture(gl.TEXTURE_2D, w); gl.texParameterf(gl.TEXTURE_2D, ax.TEXTURE_MAX_ANISOTROPY_EXT, v || t.anisotropy); } };
+        const A = world.assets, kar = [A.snowDiff, A.snowNor, A.snowRough].filter((t) => t && t.anisotropy > 1), hepsi = new Set();
+        S.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isCubeTexture && !t.isRenderTargetTexture && !t.isDepthTexture && t.anisotropy > 1) hepsi.add(t); } });
+        if (kar.length) for (const v of [1, 2, 4]) await neden('zemin dokuları: yön süzmesi 8 yerine ' + v, yaz(kar, v), yaz(kar, 0));
+        if (kar[1]) { await neden('zemin: yalnız renk ve pürüz dokusu 8 yerine 2', yaz([kar[0], kar[2]].filter(Boolean), 2), yaz(kar, 0)); }
+        if (hepsi.size) await neden('bütün dokular: yön süzmesi kapalı (' + hepsi.size + ' doku)', yaz([...hepsi], 1), yaz([...hepsi], 0));
+      }
       if (S.environment) { const e = S.environment; await neden('çevre ışığı: bütün yüzeyler', () => { S.environment = null; }, () => { S.environment = e; }); }
       if (P && P.mat) {
         const yap = (t) => { const m = P.mat.clone(); m.uniforms = P.mat.uniforms; m.defines = { ...P.mat.defines, [t]: '' }; return m; }, tak = (m) => () => { P.quad.material = m; };
@@ -76,8 +86,8 @@ export async function teshis(world, ek, ilerleme) {
       for (const c of o.children) gez(c); };
     for (const c of S.children) gez(c);
     // en çok üçgen ya da en çok ağ taşıyan 17 parça tek tek, kalanı birlikte
-    const sira = [...G].sort((a, b) => (b[1].u + b[1].L.length * 2000) - (a[1].u + a[1].L.length * 2000)), tek = sira.slice(0, 17), kalan = sira.slice(17).flatMap(([, g]) => g.L);
-    if (kalan.length) tek.push(['(kalan ' + (sira.length - 17) + ' parça)', { L: kalan }]);
+    const KAC = 30, sira = [...G].sort((a, b) => (b[1].u + b[1].L.length * 2000) - (a[1].u + a[1].L.length * 2000)), tek = sira.slice(0, KAC), kalan = sira.slice(KAC).flatMap(([, g]) => g.L);
+    if (kalan.length) tek.push(['(kalan ' + (sira.length - KAC) + ' parça)', { L: kalan }]);
     let i = 0;
     for (const [ad, g] of tek) { ilerleme(cev('Ölçülüyor: parçalar {0}/{1}', ++i, tek.length)); V.push([ad, fark(await cift(() => { for (const o of g.L) o.visible = false; }, () => { for (const o of g.L) o.visible = true; }, 24))]); for (const o of g.L) o.visible = true; }
     O.parcalar = V.map(([ad, f]) => [ad, f.gpu, f.cpu, f.cizim, f.ucgen]).sort((a, b) => (b[1] + b[2]) - (a[1] + a[2]));
@@ -92,7 +102,7 @@ export async function teshisAc(world, ek) {
   const serit = document.createElement('div');
   serit.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:61;background:#0a1a3a;color:#fff;font:700 13px system-ui;padding:6px 14px;border-radius:10px;pointer-events:none';
   document.body.appendChild(serit);
-  const ilerleme = (m) => { serit.textContent = m + ' · ' + cev('telefonu bırakma, 40 sn'); };
+  const ilerleme = (m) => { serit.textContent = m + ' · ' + cev('telefonu bırakma, 55 sn'); };
   ilerleme(cev('Ölçülüyor…'));
   let O = null, hata = '';
   try { O = await teshis(world, ek, ilerleme); } catch (e) { hata = String((e && e.message) || e); }
