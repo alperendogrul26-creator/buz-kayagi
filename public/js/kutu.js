@@ -5,6 +5,7 @@ import { ESYA, YUVALAR, SEVIYE, VARSAYILAN, bul } from './esya.js';
 import { saveProfile } from './profile.js';
 import { createEsya } from './takim.js';
 import { cev } from './dil.js';
+import { ik } from './simge.js';
 
 export const ORAN = [55, 30, 12, 3]; // Sıradan, Nadir, Epik, Efsanevi (yüzde)
 const GARANTI = 10;                  // en geç bu kadar sandıkta bir Epik ya da Efsanevi
@@ -185,20 +186,20 @@ export function createKutu({ profile, world, sfx, tak }) {
       const c = cek(K); if (!c) return ciz();
       saveProfile(profile); cikan = c;
       const esya = createEsya(A, c.y, c.e.id, null); durum = 'ac'; ciz();
-      esya.hazir.then(() => { if (!S || cikan !== c) return esya.dispose(); S.ac(c.e.sev, esya, { kayak: 0.95, baton: 0.001 }[c.y]); ses((s) => { s.noise(0.8, 700, 0.25, 'bandpass'); [0, 0.2, 0.4, 0.6].forEach((d, i) => s.tone(160 + i * 40, 0.12, 'triangle', 0.18, 0, d)); }); });
+      esya.hazir.then(() => { if (!S || cikan !== c) return esya.dispose(); S.ac(c.e.sev, esya, { kayak: 0.95, baton: 0.001 }[c.y]); ses((s) => s.play('ghost')); });
     }
   }
   function kare(dt) {
     const p = el.querySelector('.kKart').getBoundingClientRect(), b = el.querySelector('.kBas').getBoundingClientRect(), dik = innerHeight > innerWidth;
     S.ciz(dt, dik ? { x0: 0, x1: innerWidth, y0: b.bottom, y1: durum === 'ac' ? innerHeight * 0.86 : p.top } : { x0: 0, x1: durum === 'ac' ? innerWidth : Math.max(120, p.left), y0: b.bottom, y1: innerHeight });
     if (durum !== 'ac' || S.faz !== 'ac') return;
-    if (S.t > 0.88 && !el.classList.contains('kPatladi')) { el.classList.add('kPatladi'); ses((s) => { s.noise(0.5, 2600, 0.3, 'highpass'); [523, 659, 784, 1046, 1318].slice(0, 2 + cikan.e.sev).forEach((f, i) => s.tone(f, 0.45, 'triangle', 0.22, 0, i * 0.09)); }); }
+    if (S.t > 0.88 && !el.classList.contains('kPatladi')) { el.classList.add('kPatladi'); ses((s) => { s.play('boost', { g: 0.6 }); s.play(cikan.e.sev > 1 ? 'record' : 'star'); }); }
     if (S.t > 2.3) { durum = 'sonuc'; ciz(); }
   }
   function show() {
     if (!world.assets.takim || el) return;
     el = document.createElement('div'); el.id = 'kutu';
-    el.innerHTML = `<div class="kUst"><button data-e="kapat" aria-label="${cev('Kapat')}">✕</button><span class="kSay"></span></div><div class="kBas"></div><div class="kKart"></div>`;
+    el.innerHTML = `<div class="kUst"><button data-e="kapat" aria-label="${cev('Kapat')}">${ik('kapat')}</button><span class="kSay"></span></div><div class="kBas"></div><div class="kKart"></div>`;
     el.onclick = () => { if (durum === 'ac') S.gec(); };
     document.body.append(el); document.body.classList.add('kutuda'); durum = 'bekle'; cikan = null; S = new Sahne(world); ciz();
     world.sahne = kare; world.assets.takim.yakinYukle();

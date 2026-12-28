@@ -1491,10 +1491,9 @@ export class World {
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)
     this._mapT = performance.now() + 4000; // ölçüm yarışın içinde başlasın: önden çekim (~5 sn) daha hafif, yanıltır
-    // her yarış tam çözünürlükle başlar: önceki yarışta düşülen kademe taşınmaz
     this._ar = null;
     this._perf = null;
-    if (this.renderer.getPixelRatio() < this.maxPR) this._setPR(this.maxPR);
+    this._prBasla();
     yield;
     this._buildContactAO(g, track, forest, hAt); yield;
     this._buildSnowBanks(g, samples, half, hAt, N); yield;
@@ -2026,15 +2025,15 @@ export class World {
     const hAt = this.track ? this.track.heightAt : () => 0;
     const yg = hAt(st.x, st.z);
     const y = st.y != null ? Math.max(yg - 0.2, st.y) : yg;
-    const airH = y - yg;
+    const airH = st.duz ? 0 : y - yg; // duz: kürsünün üstünde
     sk.root.position.set(st.x, y, st.z);
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
-    const pitchG = Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
+    const pitchG = st.duz ? 0 : Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
     // havada gövde yere paralel kalmaya çalışır (iniş için)
     sk.pitch = (sk.pitch ?? pitchG) + (pitchG - (sk.pitch ?? pitchG)) * Math.min(1, dt * (airH > 0.5 ? 3 : 14));
     // yan eğim: kayaklar yamaçta yere paralel dursun (bir kenarı karın içine girmesin)
     const lx = Math.cos(st.heading), lz = -Math.sin(st.heading);
-    const rollG = airH > 0.5 ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
+    const rollG = airH > 0.5 || st.duz ? 0 : Math.atan2(hAt(st.x + lx * 0.6, st.z + lz * 0.6) - hAt(st.x - lx * 0.6, st.z - lz * 0.6), 1.2);
     sk.roll = (sk.roll ?? rollG) + (rollG - (sk.roll ?? rollG)) * Math.min(1, dt * 12);
     sk.root.position.y += 0.05;
     // kazada gövde yerde kayarken yalnız biraz döner (tam tur dönüş mermi isabetine özel)
@@ -2124,9 +2123,9 @@ export class World {
       sk.yakin = false;
     }
     if (sk.ghost) {
-      const o = 0.6 + 0.1 * Math.sin(this.time * 5);
+      const o = st.iz ? 0.42 * THREE.MathUtils.smoothstep(camD2, 16, 70) : 0.6 + 0.1 * Math.sin(this.time * 5); // iz: kendi en iyi koşun
       for (const m of sk.mats) m.opacity = o;
-      if (camD2 < 2500 && airH < 0.3 && st.speed > 5) this.emit(st.x - fx * 0.9, 0.12, st.z - fz * 0.9, this.quality === 'low' ? 1 : 2, { color: 0x8cc8ff, speed: 0.4, up: 0.3, life: 0.5, vx: fx * st.speed * 0.55, vz: fz * st.speed * 0.55, spread: 0.6, size: 0.14 });
+      if (st.iz) sk.root.visible = o > 0.02; else if (camD2 < 2500 && airH < 0.3 && st.speed > 5) this.emit(st.x - fx * 0.9, 0.12, st.z - fz * 0.9, this.quality === 'low' ? 1 : 2, { color: 0x8cc8ff, speed: 0.4, up: 0.3, life: 0.5, vx: fx * st.speed * 0.55, vz: fz * st.speed * 0.55, spread: 0.6, size: 0.14 });
     } else if (!sk.isMe) this._yakinSolma(sk, y);
   }
 
@@ -2654,6 +2653,37 @@ export class World {
 
   _h(x, z) { return this.track ? this.track.heightAt(x, z) : 0; }
 
+  // sert çarpmada kısa bir görüntü sıçraması: kamera bir an kayakçıya doğru atılır
+  darbe(a) { this.darbeS = a; }
+  // Telefonun son yarışta oturduğu çözünürlük; bir sonraki yarış oradan başlar ki ilk saniyelerde takılıp düşmesin
+  prKaydet() {
+    const pr = this.renderer.getPixelRatio();
+    try { const k = JSON.parse(localStorage.getItem('buzkayagi_pr') || '{}'); if (pr >= this.maxPR - 0.01) delete k[this.quality]; else k[this.quality] = +pr.toFixed(2); localStorage.setItem('buzkayagi_pr', JSON.stringify(k)); } catch (e) { /* kayıt kapalı */ }
+  }
+  _prBasla() {
+    let pr = this.maxPR;
+    try { const k = JSON.parse(localStorage.getItem('buzkayagi_pr') || '{}')[this.quality]; if (k) pr = Math.max(this.minPR, Math.min(this.maxPR, k)); } catch (e) { /* kayıt kapalı */ }
+    if (Math.abs(this.renderer.getPixelRatio() - pr) > 0.01) this._setPR(pr);
+    // düşük başlayan telefon üst kademeyi ancak yarış oturunca, sakin bir anda dener
+    if (pr < this.maxPR - 0.01) { const now = performance.now(); this._ar = { last: now, ema: 16.7 * ((this.kareMs || 16.7) / 16.7), t0: now, good: 0, ban: now + 20000, cap: this.maxPR, k: (this.kareMs || 16.7) / 16.7 }; }
+  }
+
+  // Ana menü: kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür
+  _menuKayakci(p, dt, fr) {
+    const T = this.track, s = T.samples[Math.min(T.N - 1, Math.round((T.startD + 26) / 2))], c = this.camera, cw = innerWidth, ch = innerHeight;
+    const as = Math.atan2(s.tx, s.tz), bas = as + Math.PI, y = this._h(s.x, s.z), fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
+    this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt; this.prevVel = (this.prevVel || 0) * Math.exp(-dt * 5);
+    const tan = 2 * Math.tan(20 * Math.PI / 180), R = Math.max(4, Math.min(18, Math.max(3.35 * ch / (tan * 0.98 * fh), 3.2 * ch / (tan * fw)))), a = bas + 0.12 + Math.sin(this.time * 0.18) * 0.05, cy = y + 1.45;
+    const x = s.x + Math.sin(a) * R, z = s.z + Math.cos(a) * R;
+    c.position.set(x, Math.max(y + 1.9, this._h(x, z) + 0.7), z); c.lookAt(s.x, cy, s.z); c.fov = 40;
+    c.setViewOffset(cw, ch, cw / 2 - (fr.x0 + fr.x1) / 2, ch / 2 - (fr.y0 + fr.y1) / 2, cw, ch); c.updateProjectionMatrix(); this._viewOff = true;
+    this.sun.target.position.set(s.x, y, s.z); this.sun.position.set(s.x + this.sunDir.x * 150, y + this.sunDir.y * 150, s.z + this.sunDir.z * 150);
+    this.sky.position.copy(c.position); if (this.ranges) this.ranges.position.copy(c.position);
+    if (this.blur) this.blur.enabled = false;
+    const h = bas - 0.35 + (this.prevRot || 0);
+    if (this.skiers.has('__preview')) this.updateSkier('__preview', { x: s.x, z: s.z, heading: h, vdir: h, speed: 0, steer: 0, drift: 0 }, dt);
+  }
+
   shake(a) { this.camShake = Math.max(this.camShake, a); }
 
   render(dt, focus) {
@@ -2661,15 +2691,25 @@ export class World {
     if (this._yeniPR) { if (this._yeniPR !== this.renderer.getPixelRatio()) this._setPR(this._yeniPR); this._yeniPR = 0; }
     if (this._sizeDirty) this.resize();
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
-    this._adaptRes();
+    if (!(focus && focus.kursu)) this._adaptRes();
     this.time += dt;
     if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
     this._snowGuns(dt);
-    if (focus && focus.preview) {
+    if (focus && focus.kursu) {
+      const o = focus.kursu.ciz(dt, focus.free);
+      this.camera.updateProjectionMatrix(); this._viewOff = true;
+      this.sun.target.position.set(o.x, o.y, o.z);
+      this.sun.position.set(o.x + this.sunDir.x * 150, o.y + this.sunDir.y * 150, o.z + this.sunDir.z * 150);
+      this.sky.position.copy(this.camera.position);
+      if (this.ranges) this.ranges.position.copy(this.camera.position);
+      if (this.blur) this.blur.enabled = false;
+      focus = null;
+    } else if (focus && focus.preview) {
       // mağaza önizlemesi: kayakçının etrafında yavaşça dönen yakın kamera
       const p = this.previewAt;
-      if (p) {
+      if (p && focus.menu) this._menuKayakci(p, dt, focus.free);
+      else if (p) {
         const y = this._h(p.x, p.z);
         // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
         this.prevRot = (this.prevRot || 0) + (this.prevVel || 0) * dt;
@@ -2729,7 +2769,8 @@ export class World {
       const yum = (v, hedef, hiz) => (v || 0) + (hedef - (v || 0)) * (1 - Math.exp(-dt * hiz));
       this.takS = yum(this.takS, focus.trick && !front ? 1 : 0, focus.trick ? 5 : 3);
       this.kazaS = yum(this.kazaS, focus.crash && !front ? 1 : 0, focus.crash ? 6 : 2.5);
-      const dist = 3.3 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
+      this.darbeS = (this.darbeS || 0) * Math.exp(-dt * 5);
+      const dist = 3.3 - this.darbeS * 0.9 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -2765,7 +2806,7 @@ export class World {
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
       const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
       this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
-      this.camera.rotateZ(this.camRoll);
+      this.camera.rotateZ(this.camRoll + this.darbeS * 0.06);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
       const fov = 60 + Math.min(1, focus.speed / 70) * 12 + this.boostS * 10;
       // nitroda hafif, yumuşak sarsıntı (normal sürüşte yok; kare-kare rastgele titreme ekranı kasıyormuş gibi gösteriyordu)
@@ -2776,6 +2817,11 @@ export class World {
       cp.x += this.rumX; cp.y += this.rumY;
       if (this.ranges) this.ranges.position.set(cp.x, cp.y, cp.z);
       if (front) this._introCam(focus.intro);
+      if (focus.kutla > 0) { // bitişte kamera kayakçının çevresinden dolanıp önüne geçer
+        const t = focus.kutla, k = THREE.MathUtils.smoothstep(t, 0, 1.7), a = this.camYaw + Math.PI + k * 2.55 + Math.max(0, t - 1.7) * 0.16, R = 4.6 - k * 0.7, gy = Math.max(pg, focus.y ?? pg);
+        const kx = focus.x + Math.sin(a) * R, kz = focus.z + Math.cos(a) * R;
+        cp.set(kx, Math.max(gy + 3.1 - k * 1.5, hAt(kx, kz) + 0.9), kz); this.camera.lookAt(focus.x + fx * 9 * (1 - k), gy + 1.15, focus.z + fz * 9 * (1 - k));
+      }
       if (this.__camOverride) { const o = this.__camOverride; cp.set(o[0], o[1], o[2]); this.camera.lookAt(o[3], o[4], o[5]); } // test kancası
       if (this.blur) {
         const want = this.boostS * 0.1 + Math.max(0, (focus.speed - 55) / 30) * 0.035 * (1 - this.boostS);

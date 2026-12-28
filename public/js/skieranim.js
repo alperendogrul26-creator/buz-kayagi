@@ -479,7 +479,8 @@ export function createSkierAnim() {
     }
 
     // --- bitiş: çizgiyi yumurtada geçer, doğrulur, yan durur; sonra dereceye göre sevinir ya da üzülür ---
-    const wYaw = chase(w.yaw, s.fin && st.stopT > 0.05 ? 1 : 0, 7.5, dt);
+    if (s.kursu && st.stopT < 0) { st.stopT = 1; st.stopDir = 1; st.finT = Math.max(st.finT, 1.3); } // kürsüde: durmadan doğrudan sevinir
+    const wYaw = chase(w.yaw, s.fin && !s.kursu && st.stopT > 0.05 ? 1 : 0, 7.5, dt);
     if (s.fin || w.rise.x > 0.01) {
       const pl = s.place ?? -1, side = seed > 5 ? 1 : -1;
       if (!s.fin) { st.stopT = -1; st.moodT = 0; }

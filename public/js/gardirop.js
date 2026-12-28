@@ -4,6 +4,7 @@ import { ESYA, YUVALAR, SEVIYE, CAM, PALET, TAKIMLAR, takimAc, gorunum, bul } fr
 import { STICKERS, lookOf, saveProfile } from './profile.js';
 import { createKutu } from './kutu.js';
 import { cev } from './dil.js';
+import { ik } from './simge.js';
 
 const $ = (id) => document.getElementById(id);
 const SURUM = new URL(import.meta.url).search, RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp${SURUM}`;
@@ -35,7 +36,7 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
   function render() {
     $('shopGold').textContent = profile.gold;
     const T = $('shopTabs'), L = $('shopList'), C = $('shopColors'), kay = T.scrollLeft;
-    T.innerHTML = SEKME.map((y) => `<button data-t="${y}" class="${y === sek ? 'on' : ''}">${y === 'takim' ? '<i>🎽</i>' : y === 'cikartma' ? '<i>⭐</i>' : `<img src="${RESIM(y, secili(y).id)}" alt="" draggable="false">`}${cev(AD[y])}</button>`).join('');
+    T.innerHTML = SEKME.map((y) => `<button data-t="${y}" class="${y === sek ? 'on' : ''}">${y === 'takim' ? `<i>${ik('takim')}</i>` : y === 'cikartma' ? `<i>${ik('cikartma')}</i>` : `<img src="${RESIM(y, secili(y).id)}" alt="" draggable="false">`}${cev(AD[y])}</button>`).join('');
     T.scrollLeft = kay;
     for (const b of T.children) b.onclick = () => { if (sek === b.dataset.t) return; sek = b.dataset.t; bolum = 0; kamera(sek); render(); L.scrollTop = 0; $('shop').querySelector('.shopPanel').scrollTop = 0; };
     const on = T.querySelector('.on'); if (on && (on.offsetLeft < T.scrollLeft || on.offsetLeft + on.offsetWidth > T.scrollLeft + T.clientWidth)) T.scrollLeft = on.offsetLeft - 40;
@@ -51,7 +52,7 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
     const ayni = (t) => YUVALAR.every((y) => { const s = t[y]; return s.id === G.equip[y] && String(s.c || '') === String(G.renk[y + ':' + s.id] || ''); });
     L.innerHTML = Object.entries(TAKIMLAR).map(([ad, t]) => { const a = takimAc(t), sev = Math.max(...YUVALAR.map((y) => bul(y, a[y].id).sev)); return kart(ad, RESIM('kask', a.kask.id), cev(ad), sev, ayni(a)); }).join('');
     for (const b of L.children) b.onclick = () => { const a = takimAc(TAKIMLAR[b.dataset.k]); for (const y of YUVALAR) { G.equip[y] = a[y].id; const k = y + ':' + a[y].id; if (a[y].c) G.renk[k] = a[y].c; else delete G.renk[k]; } render(); degisti(); };
-    $('shopColors').innerHTML = `<p class="small">${cev('Takımın her parçası sonradan ayrı ayrı değişir, her parçanın rengi de değişir.')}</p><div class="renkAlt"><button data-r="1">${cev('🎲 Rastgele karıştır')}</button></div>`;
+    $('shopColors').innerHTML = `<p class="small">${cev('Takımın her parçası sonradan ayrı ayrı değişir, her parçanın rengi de değişir.')}</p><div class="renkAlt"><button data-r="1">${ik('karistir')}${cev('Rastgele karıştır')}</button></div>`;
     $('shopColors').querySelector('[data-r]').onclick = () => {
       const sec = (l) => l[Math.floor(Math.random() * l.length)];
       for (const y of YUVALAR) { const e = sec(ESYA[y].items); G.equip[y] = e.id; delete G.renk[y + ':' + e.id]; }
