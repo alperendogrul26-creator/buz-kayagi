@@ -352,6 +352,89 @@ export function warmUp(world) {
   }
 }
 
+// ---------------- gölgeyi dört okumayla süzme ----------------
+// three.js yumuşak gölgede her pikselde gölge haritasını 16 kez okur. Aynı süzgeç (3x3 kutu, komşular arası doğrusal geçiş),
+// gölge haritasının derinlik dokusu "karşılaştırmalı" okunursa 4 okumayla elde edilir: ekran kartı her okumada 2x2 komşuyu
+// kendisi karşılaştırıp karıştırır. Ağırlıklar aynıdır ([1-f, 1, 1, f] / 3, iki yönde); görüntü değişmez.
+// Yalnız ana sahnenin güneşi için; başka sahnelerde ve sınama tutmazsa three.js'in kendi yolu çalışır (uGolgeKip.x = 0).
+export const golgeKip = { x: 0, y: 0 };
+const golgeDoku = new THREE.DepthTexture(1, 1);
+golgeDoku.compareFunction = THREE.LessEqualCompare; golgeDoku.minFilter = golgeDoku.magFilter = THREE.LinearFilter;
+const GOLGE = { hazir: null, yama: false };
+{
+  const C = THREE.ShaderChunk, cagri = 'getShadow( directionalShadowMap[ i ]', yer = 'vec2 cubeToUV(';
+  if (C.lights_fragment_begin.split(cagri).length === 2 && C.shadowmask_pars_fragment.split(cagri).length === 2 && C.shadowmap_pars_fragment.split(yer).length === 2 && !new URLSearchParams(location.search).has('golgeeski')) {
+    C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(yer, `
+	#if NUM_DIR_LIGHT_SHADOWS > 0
+	uniform highp sampler2DShadow uGolgeD[ 1 ];
+	uniform vec2 uGolgeKip;
+	float getShadowD( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+		#ifdef SHADOWMAP_TYPE_PCF_SOFT
+		if ( uGolgeKip.x > 0.5 ) {
+			float shadow = 1.0;
+			vec3 sc = shadowCoord.xyz / shadowCoord.w;
+			sc.z += shadowBias;
+			if ( sc.x >= 0.0 && sc.x <= 1.0 && sc.y >= 0.0 && sc.y <= 1.0 && sc.z <= 1.0 ) {
+				vec2 ts = vec2( 1.0 ) / shadowMapSize, f = fract( sc.xy * shadowMapSize + 0.5 ), uv = sc.xy - f * ts;
+				vec2 wa = 2.0 - f, wb = 1.0 + f, a = uv + ( 1.0 / wa - 1.0 ) * ts, b = uv + ( 1.0 + f / wb ) * ts;
+				shadow = ( wa.x * wa.y * texture( uGolgeD[ 0 ], vec3( a, sc.z ) ) + wb.x * wa.y * texture( uGolgeD[ 0 ], vec3( b.x, a.y, sc.z ) )
+					+ wa.x * wb.y * texture( uGolgeD[ 0 ], vec3( a.x, b.y, sc.z ) ) + wb.x * wb.y * texture( uGolgeD[ 0 ], vec3( b, sc.z ) ) ) * ( 1.0 / 9.0 );
+			}
+			return mix( 1.0, shadow, shadowIntensity );
+		}
+		#endif
+		return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
+	}
+	#endif
+	` + yer);
+    C.lights_fragment_begin = C.lights_fragment_begin.replace(cagri, 'getShadowD( directionalShadowMap[ i ]');
+    C.shadowmask_pars_fragment = C.shadowmask_pars_fragment.replace(cagri, 'getShadowD( directionalShadowMap[ i ]');
+    // dizi olarak verilir: three.js tek dokuyu kopyalar (kopya gölge haritasına bağlı olmaz), diziyi olduğu gibi taşır
+    for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms && s.uniforms.directionalShadowMap) { s.uniforms.uGolgeD = { value: [golgeDoku] }; s.uniforms.uGolgeKip = { value: golgeKip }; }
+    GOLGE.yama = true;
+  } else console.warn('gölge: dört okumalı yol kapalı');
+}
+// Ekran kartı karşılaştırmalı okumada komşuları gerçekten karıştırıyor mu? Yarısı yakın, yarısı uzak küçük bir derinlik dokusunda
+// sınırın çevresi okunur: 0'dan 1'e düzgün geçiş beklenir. Tutmazsa eski yol kalır.
+function golgeSina(R) {
+  if (GOLGE.hazir !== null) return GOLGE.hazir;
+  GOLGE.hazir = false;
+  if (!GOLGE.yama) return false;
+  const eski = R.getRenderTarget(), ac = R.autoClear, renk = R.getClearColor(new THREE.Color()), alfa = R.getClearAlpha();
+  const dt = new THREE.DepthTexture(8, 8); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
+  const a = new THREE.WebGLRenderTarget(8, 8, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: dt }), b = new THREE.WebGLRenderTarget(16, 1, { depthBuffer: false });
+  const vs = 'in vec3 position; out vec2 vUv; uniform float uZ; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, uZ, 1.0); }';
+  const m1 = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { uZ: { value: -0.5 } }, vertexShader: vs, fragmentShader: 'precision highp float; out vec4 o; void main(){ o = vec4(1.0); }' });
+  const m2 = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uZ: { value: 0 }, tD: { value: dt } }, vertexShader: vs,
+    fragmentShader: 'precision highp float; precision highp sampler2DShadow; uniform sampler2DShadow tD; in vec2 vUv; out vec4 o; void main(){ float x = (3.0 + 2.0 * vUv.x) / 8.0; o = vec4(texture(tD, vec3(x, 0.5, 0.5)), 0.0, 0.0, 1.0); }' });
+  const q = new FullScreenQuad(m1);
+  try {
+    R.autoClear = true; R.setClearColor(0x000000, 1);
+    a.scissorTest = true; a.scissor.set(0, 0, 8, 8); R.setRenderTarget(a); R.clear(); // derinlik 1 (uzak)
+    a.scissor.set(0, 0, 4, 8); R.setRenderTarget(a); R.autoClear = false; q.render(R); // sol yarı: derinlik 0,25 (yakın)
+    R.autoClear = true; q.material = m2; R.setRenderTarget(b); q.render(R);
+    const px = new Uint8Array(64); R.readRenderTargetPixels(b, 0, 0, 16, 1, px);
+    // piksel i'nin merkezi: doku koordinatı 3 + (i + 0,5) / 8; beklenen = sınırdan (4) uzaklık + 0,5, 0..1 arasına kırpılmış
+    let enCok = 0; for (let i = 0; i < 16; i++) { const bek = Math.max(0, Math.min(1, 3 + (i + 0.5) / 8 - 3.5)); enCok = Math.max(enCok, Math.abs(px[i * 4] / 255 - bek)); }
+    GOLGE.hazir = enCok < 0.05; GOLGE.sapma = enCok;
+    if (!GOLGE.hazir) console.warn('gölge: karşılaştırmalı okuma tutmadı', enCok);
+  } catch (e) { console.warn('gölge sınaması', e); }
+  finally { R.setRenderTarget(eski); R.autoClear = ac; R.setClearColor(renk, alfa); q.dispose(); m1.dispose(); m2.dispose(); a.dispose(); b.dispose(); dt.dispose(); }
+  return GOLGE.hazir;
+}
+// Ana sahnenin güneşi: gölge haritası derinlik dokusuyla kurulur (three.js yenisini kurmaz), sahne çizilirken yeni yol açılır.
+export function golgeKur(R, scene, isik, boy) {
+  if (!GOLGE.yama) return null;
+  const s = isik.shadow;
+  if (s.map && s.map.depthTexture === golgeDoku) { if (s.map.width !== boy) s.map.setSize(boy, boy); }
+  else { if (s.map) s.map.dispose(); s.map = new THREE.WebGLRenderTarget(boy, boy, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: golgeDoku }); s.map.texture.name = 'gunes.shadowMap'; }
+  const tamam = golgeSina(R);
+  // derinlik dokusu ilk gölge çiziminde oluşur; o kareye kadar eski yol
+  scene.onBeforeRender = () => { golgeKip.x = tamam && !GOLGE.kapali && isik.castShadow && s.map && s.map.depthTexture === golgeDoku && R.properties.get(golgeDoku).__webglTexture ? 1 : 0; };
+  scene.onAfterRender = () => { golgeKip.x = 0; };
+  return GOLGE;
+}
+
 // ---------------- son işlem ----------------
 // UnrealBloomPass'ın aynısı; yalnız sonucu sahneye ayrı geçişte eklemez, dokuyu Post'a bırakır.
 class BloomTex extends UnrealBloomPass {

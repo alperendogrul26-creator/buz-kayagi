@@ -18,7 +18,7 @@ import { iz } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis } from './perf.js';
+import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tabela } from './dil.js';
 
@@ -296,7 +296,9 @@ export class World {
     const s = this.sun.shadow, sc = s.camera, low = this.quality === 'low';
     const SM = { low: 1024, mid: 1536, high: 2048 }[this.quality], SE = low ? 45 : 32;
     s.mapSize.set(SM, SM);
-    if (s.map) { s.map.dispose(); s.map = null; } // yeni boyda yeniden oluşturulur
+    // gölge haritası derinlik dokusuyla kurulur: yüzeyler gölgeyi 16 yerine 4 okumayla süzer (perf.js); olmazsa three.js kendi haritasını kurar
+    try { this.golge = golgeKur(this.renderer, this.scene, this.sun, SM); } catch (e) { console.warn('gölge', e); this.golge = null; }
+    if (!this.golge && s.map) { s.map.dispose(); s.map = null; } // yeni boyda yeniden oluşturulur
     this.shadowTexel = 2 * SE / SM; sc.left = -SE; sc.right = SE; sc.top = SE; sc.bottom = -SE; sc.near = 1; sc.far = 300;
     sc.updateProjectionMatrix();
   }

@@ -10,7 +10,7 @@ const kare = () => new Promise((r) => requestAnimationFrame(r));
 export async function teshis(world, ek, ilerleme) {
   const F = world._sonOdak; if (!F) return null;
   const R = world.renderer, gl = R.getContext(), S = world.scene, y2 = (v) => Math.round(v * 100) / 100;
-  const pr0 = R.getPixelRatio(), O = { at: Date.now(), ...ek, pr: pr0, boyut: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight}`, kalite: world.quality, yarisKare: world._ar ? y2(world._ar.ema) : 0 };
+  const pr0 = R.getPixelRatio(), O = { at: Date.now(), ...ek, golge: world.golge ? (world.golge.hazir ? 4 : 16) : 0, pr: pr0, boyut: `${gl.drawingBufferWidth}×${gl.drawingBufferHeight}`, kalite: world.quality, yarisKare: world._ar ? y2(world._ar.ema) : 0 };
   const C = world.cizgi, eski = { hiz: C.hiz, ruz: C.ruz, ruzH: C.ruzH, p: C.p, blurS: world.blurS || 0, oto: R.info.autoReset };
   world._teshis = true; world._kip = 'bekle'; R.info.autoReset = false;
   // tek kare: [komutların verilmesi ms, ekran kartının bitirmesi ms, çizim sayısı, üçgen]
@@ -41,6 +41,8 @@ export async function teshis(world, ek, ilerleme) {
     {
       const sm = R.shadowMap, gunes = world.sun, P = world.composer, zemin = []; S.traverse((o) => { if (o.isMesh && o.name === 'arazi') zemin.push(o); });
       // gölge haritası çizilmeden: yalnız yüzeylerin gölgeyi okuması (her pikselde 16 okuma)
+      // aynı gölge, eski yolla (16 okuma) ve yeni yolla (4 okuma): yeni yolun bu telefondaki kazancı
+      if (world.golge && world.golge.hazir) { await neden('gölgeyi süzme: 16 okuma yerine 4', () => { world.golge.kapali = false; }, () => { world.golge.kapali = true; }); world.golge.kapali = false; }
       if (gunes && gunes.castShadow) { sm.autoUpdate = false; await neden('gölgeyi okuma: bütün yüzeyler', () => { gunes.castShadow = false; }, () => { gunes.castShadow = true; }); sm.autoUpdate = true; sm.needsUpdate = true; }
       if (zemin.length) {
         const m0 = zemin[0].material, tak = (m) => () => { for (const z of zemin) z.material = m; };
