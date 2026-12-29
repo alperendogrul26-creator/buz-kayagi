@@ -1,21 +1,53 @@
 {
- "horn-koppe_snow": {
+ "kartalkaya": {
   "sun": [
    0.715,
    0.471,
    0.517
   ],
   "sunPeak": 381067.86341463414,
-  "horizon": "#e8f1f7"
+  "horizon": "#e8f1f7",
+  "isik": 1
  },
- "snowy_hillside": {
+ "sarikamis": {
   "sun": [
    0.763,
    0.336,
    0.552
   ],
   "sunPeak": 1028.9708737864078,
-  "horizon": "#a39e9c"
+  "horizon": "#a39e9c",
+  "isik": 1
+ },
+ "karparki": {
+  "sun": [
+   0.701,
+   0.29,
+   0.652
+  ],
+  "sunPeak": 4.91970802919708,
+  "horizon": "#cfcfcd",
+  "isik": 1
+ },
+ "tipi": {
+  "sun": [
+   0.763,
+   0.336,
+   0.552
+  ],
+  "sunPeak": 1028.9708737864078,
+  "horizon": "#a39e9c",
+  "isik": 1
+ },
+ "erciyes": {
+  "sun": [
+   0.752,
+   0.371,
+   0.545
+  ],
+  "sunPeak": 210405.05263157896,
+  "horizon": "#c5c6ca",
+  "isik": 1
  },
  "kiara_8_sunset": {
   "sun": [
@@ -25,24 +57,6 @@
   ],
   "sunPeak": 292283.55080213904,
   "horizon": "#e0e2e1"
- },
- "snow_field_puresky": {
-  "sun": [
-   0.701,
-   0.29,
-   0.652
-  ],
-  "sunPeak": 4.91970802919708,
-  "horizon": "#cfcfcd"
- },
- "snowy_field": {
-  "sun": [
-   0.752,
-   0.371,
-   0.545
-  ],
-  "sunPeak": 210405.05263157896,
-  "horizon": "#c5c6ca"
  },
  "gece": {
   "sun": [
