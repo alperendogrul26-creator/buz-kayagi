@@ -256,6 +256,7 @@ export class Assets {
         this.tex.load(`${BASE}sky_${id}${res2 === '_2k' ? '_2k' : ''}.jpg`, (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.mapping = THREE.EquirectangularReflectionMapping;
+          t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; // yalnız bir kez küpe çevrilir (world._gokKup)
           res(t);
         }, undefined, () => res(null));
       }));
