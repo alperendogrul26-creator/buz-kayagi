@@ -159,6 +159,12 @@ export class Assets {
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu });
     if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
+    // Yön süzmesi (eğik yüzeyde okuma başına ek örnek) ekran kartında en pahalı doku ayarı: telefonda hepsi kapatılınca karede ~1 ms kazanılmıştı.
+    // Zemin ekranın yarısı ve hep eğik: kar renginde 2, kabartısında 4 (tırmık izleri buradan), pürüzünde 1 yeter; taş ve ahşapta 4.
+    // 8'e göre fark 1,4 milyon pikselde 100-170 piksel. Ağaç dokuları 8'de kalır (saydam kenarlarda fark görünür).
+    const yon = (t, a) => { if (t) t.anisotropy = Math.min(a, t.anisotropy); };
+    yon(snowDiff, 2); yon(snowNor, 4); yon(snowRough, 1); yon(rockDiff, 4); yon(rockNor, 4);
+    if (this.kitTex) for (const k in this.kitTex) Promise.resolve(this.kitTex[k]).then((t) => yon(t, 4));
     if (cliffNor) cliffNor.anisotropy = 2;
     if (cliffDiff) cliffDiff.anisotropy = gfxQuality() === 'high' ? 8 : 2; // yandan bakılan yakın yüz bulanık kalmasın (yalnız kaya pikselinde okunur)
     if (trees) { trees.generateMipmaps = true; trees.minFilter = THREE.LinearMipmapLinearFilter; }
