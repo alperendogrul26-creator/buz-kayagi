@@ -896,12 +896,12 @@ $('durKayit').onclick = () => {
     { ad: 'olağan' },
     { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
     { ad: 'rakipler gizli', rakipsiz: true, ac: () => { world._rakipGizli = true; }, kapat: () => { world._rakipGizli = false; } },
-    { ad: 'ses kapalı', ac: () => { sfx.sustur(true); }, kapat: () => { sfx.sustur(false); } },
-    { ad: 'iskelet verisi çizim ortasında yüklenir (eski yol)', ac: () => { iskeletSaat.erken = false; }, kapat: () => { iskeletSaat.erken = true; } },
+    ...[1.75, 1.5].map((k) => ({ ad: `çözünürlük x${k}`, ac: () => world._setPR(k), kapat: () => world._setPR(pr0) })),
     { ad: 'bekleyerek', ac: () => { world._kip = 'bekle'; }, kapat: () => { world._kip = null; } },
   ];
   devamEt();
   baslat(V, window.__kayitBlok || 110, 4, async () => {
+    if (R.getPixelRatio() !== pr0) world._setPR(pr0);
     sm.render = ciz0; world._teshis = world._kayit = false; world._kip = null; hudHer = false; yukleme.hep = true; iskeletSaat.erken = true; world._rakipGizli = false;
     const st = race && race.entries.get(myId) && race.entries.get(myId).st;
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
