@@ -100,14 +100,14 @@ function shrinkTex(t, max) {
 
 // Haritaların gökyüzü fotoğrafları
 export const SKIES = {
-  kartal: 'horn-koppe_snow',
-  orman: 'snowy_hillside',
+  kartal: 'kartalkaya',
+  orman: 'sarikamis',
   zirve: 'kiara_8_sunset',
   yilan: 'gece',
-  buzul: 'snowy_field',
-  park: 'snow_field_puresky',
+  buzul: 'erciyes',
+  park: 'karparki',
   kanyon: 'kiara_8_sunset',
-  firtina: 'snowy_hillside',
+  firtina: 'tipi',
 };
 
 // ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)
@@ -246,6 +246,12 @@ export class Assets {
     for (const [key, p] of this.skyCache) if (!key.endsWith(tail)) { this.skyCache.delete(key); p.then((t) => t && t.dispose()); }
   }
   _skyRes() { return gfxQuality() !== 'high' || lowMem() ? '_2k' : '_4k'; }
+
+  // çevre ışığının hesaplandığı küçük, renklenmemiş gökyüzü (tools/gok_renk.py); olmayan haritada null
+  gokIsik(id) {
+    if (!((this.skyInfo || {})[id] || {}).isik) return null;
+    return new Promise((res) => this.tex.load(`${BASE}sky_${id}_isik.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; res(t); }, undefined, () => res(null)));
+  }
 
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
   sky(id) {

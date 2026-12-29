@@ -55,7 +55,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #veil { position: fixed; inset: 0; z-index: 9; background: #0a1322; opacity: 0; pointer-events: none; transition: opacity .35s; }
 #veil.on { opacity: 1; transition: none; }
 #topLeft { position: absolute; top: max(10px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); text-shadow: 0 2px 6px rgba(0,0,0,.6); }
-#minimap { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 120px; height: 120px; border-radius: 50%; pointer-events: none; }
+#minimap { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 88px; height: 88px; border-radius: 50%; pointer-events: none; }
 #toast.show { opacity: 1; }
 #tiltWarn { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); max-width: min(560px, 80vw); padding: 10px 14px; border-radius: 12px; background: rgba(180,30,30,.92); color: #fff; font-size: 14px; line-height: 1.35; text-align: center; z-index: 30; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 
@@ -137,7 +137,7 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
 /* ---------- yarış tuşları ---------- */
 /* koyu buz camı gövde, ince parlak kenar, çizgi simge. --c: tuşun rengi */
 .hudBtn { --c: 120, 200, 255; --s: 78px; position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: var(--s); height: var(--s); padding: 0; border: 0; border-radius: 50%; color: #fff;
-  background: radial-gradient(ellipse 78% 46% at 50% 10%, rgba(255,255,255,.34), rgba(255,255,255,0) 100%), radial-gradient(circle at 50% 112%, rgba(var(--c),.5), rgba(var(--c),0) 64%), linear-gradient(180deg, rgba(24,52,92,.66), rgba(7,20,42,.74));
+  background: radial-gradient(ellipse 78% 46% at 50% 10%, rgba(255,255,255,.2), rgba(255,255,255,0) 100%), rgba(10,26,54,.34);
   box-shadow: inset 0 0 0 1.5px rgba(214,236,255,.72), inset 0 0 0 4px rgba(7,20,42,.28), inset 0 0 0 5px rgba(var(--c),.2), 0 5px 14px rgba(5,18,40,.38);
   will-change: transform; }
 /* görünen tuş küçük, parmağın değdiği alan geniş */
@@ -151,7 +151,7 @@ body:not(.btnMode) .onlyBtn, body.btnMode .onlyTilt { display: none !important; 
 .hudBtn .lb { font-size: 10px; font-weight: 800; letter-spacing: .09em; line-height: 1; margin-right: -.09em; pointer-events: none; }
 .echo { opacity: .42; }
 
-#menuBtn { --s: 40px; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 130px); }
+#menuBtn { --s: 40px; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 98px); }
 #menuBtn .ic { width: 50%; height: 50%; }
 
 .steerBtn { --s: 84px; bottom: max(20px, env(safe-area-inset-bottom)); }
@@ -424,20 +424,20 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 .rotIc { width: 64px; height: 64px; animation: yanCevir 1.8s ease-in-out infinite; } @keyframes yanCevir { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
 
 /* ---------- yarış göstergeleri ---------- */
-#pos { font: italic 800 62px/.86 var(--bas); transform-origin: 0 50%; } #pos sup { font-size: 27px; } #pos.art { animation: siraArt .5s; } #pos.dus { animation: siraDus .5s; }
+#pos { font: italic 800 46px/.86 var(--bas); transform-origin: 0 50%; } #pos sup { font-size: 20px; } #pos.art { animation: siraArt .5s; } #pos.dus { animation: siraDus .5s; }
 @keyframes siraArt { 0% { transform: scale(1.5); color: #6df0a8; } } @keyframes siraDus { 0% { transform: scale(1.3); color: #ff8b9b; } }
-#lap { margin-top: 5px; font: italic 700 20px/1 var(--bas); }
-#prog { width: 128px; height: 6px; margin-top: 6px; background: rgba(8,20,46,.45); transform: skewX(-12deg); overflow: hidden; } #progFill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: 0 50%; background: var(--sar); }
-#goldHud { display: flex; align-items: center; gap: 5px; margin-top: 8px; font: italic 800 20px/1 var(--bas); } #goldHud small { font-size: 16px; color: #ffe48a; }
-#timer { position: absolute; top: var(--ust); left: 50%; transform: translateX(-50%); font: italic 800 26px/1 var(--bas); font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px rgba(8,20,46,.7); }
+#lap { margin-top: 5px; font: italic 700 15px/1 var(--bas); }
+#prog { width: 96px; height: 4px; margin-top: 6px; background: rgba(8,20,46,.45); transform: skewX(-12deg); overflow: hidden; } #progFill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: 0 50%; background: var(--sar); }
+#goldHud { display: flex; align-items: center; gap: 4px; margin-top: 6px; font: italic 800 16px/1 var(--bas); } #goldHud .ic { width: 15px; height: 15px; } #goldHud small { font-size: 13px; color: #ffe48a; }
+#timer { position: absolute; top: var(--ust); left: 50%; transform: translateX(-50%); font: italic 800 22px/1 var(--bas); font-variant-numeric: tabular-nums; text-shadow: 0 1px 5px rgba(8,20,46,.7); }
 #missionHud { position: absolute; top: calc(var(--ust) + 32px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 14px; white-space: nowrap; transition: opacity .3s; } #missionHud.kis { opacity: 0; } #missionHud.iyi { background: rgba(0,130,64,.8); } #missionHud.kotu { background: rgba(190,10,40,.75); }
-#standings { position: absolute; top: calc(var(--ust) + 146px); left: var(--sol); display: grid; gap: 2px; font-weight: 700; font-size: 13px; opacity: 0; transition: opacity .3s; } #standings.gor { opacity: 1; }
-#standings div { display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 7px; background: rgba(10,26,58,.62); } #standings .me { background: #fff; color: var(--lac); } #standings i { width: 9px; height: 9px; } #standings b { width: 12px; font: italic 800 15px/1 var(--bas); }
+#standings { position: absolute; top: calc(var(--ust) + 112px); left: var(--sol); display: grid; gap: 2px; font-weight: 700; font-size: 11.5px; opacity: 0; transition: opacity .3s; } #standings.gor { opacity: 1; }
+#standings div { display: flex; align-items: center; gap: 7px; padding: 2px 8px 2px 6px; background: rgba(10,26,58,.42); } #standings .me { background: rgba(255,255,255,.92); color: var(--lac); } #standings i { width: 9px; height: 9px; } #standings b { width: 12px; font: italic 800 13px/1 var(--bas); }
 #toast { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); font: italic 800 36px/1 var(--bas); text-shadow: 0 2px 8px rgba(8,20,46,.75); opacity: 0; transition: opacity .25s; white-space: nowrap; }
 #toast.show { opacity: 1; }
 #countdown { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font: italic 800 150px/1 var(--bas); text-shadow: 0 5px 18px rgba(8,20,46,.55); }
 #finishNote { position: absolute; top: calc(9% + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); font: italic 800 58px/1 var(--bas); text-align: center; text-shadow: 0 3px 12px rgba(8,20,46,.7); white-space: nowrap; } #finishNote:empty { display: none; } #finishNote small { display: block; margin-top: 6px; font: 700 18px/1.2 Barlow, sans-serif; }
-#speedo { position: absolute; top: calc(var(--ust) + 122px); right: max(10px, env(safe-area-inset-right)); width: 120px; text-align: center; font: italic 800 14px/1 var(--bas); text-shadow: 0 1px 6px rgba(8,20,46,.75); pointer-events: none; } #speedo #spdNum { display: block; font-size: 42px; line-height: .95; } #speedo.boost #spdNum { color: var(--sar); }
+#speedo { position: absolute; top: calc(var(--ust) + 90px); right: max(10px, env(safe-area-inset-right)); width: 88px; text-align: center; font: italic 800 11px/1 var(--bas); text-shadow: 0 1px 6px rgba(8,20,46,.75); pointer-events: none; } #speedo #spdNum { display: block; font-size: 33px; line-height: .95; } #speedo.boost #spdNum { color: var(--sar); }
 #trickName { font: italic 800 28px/1 var(--bas) !important; } #trickName .altin { font-size: 26px; margin-left: 8px; color: var(--sar); }
 #btnHint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 8px 14px; background: rgba(10,26,58,.62); font-weight: 700; font-size: 15px; line-height: 1.5; text-align: center; white-space: nowrap; }
 .hudBtn .lb { font: italic 800 13px/1 var(--bas); letter-spacing: .02em; margin-right: 0; }

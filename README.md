@@ -82,7 +82,7 @@ Oda kodu sistemi internet üzerinden de çalışıyor. Farklı mobil ağlarda ba
 ## Görsel kaynaklar
 
 Gerçekçi görseller [Poly Haven](https://polyhaven.com)'ın ücretsiz (CC0) içeriklerinden hazırlandı:
-kar ve kaya fotoğraf dokuları (snow_02, rock_face), 360° gökyüzü fotoğrafları (horn-koppe_snow, snowy_hillside,
+kar ve kaya fotoğraf dokuları (snow_02, rock_face), 360° gökyüzü fotoğrafları (kaynakları tools/gok, renklendiren tools/gok_renk.py: horn-koppe_snow, snowy_hillside,
 kiara_8_sunset, snow_field_puresky, snowy_field), kayalık, ahşap ve taş duvar dokuları (weathered_brown_planks, stone_wall), taranmış kaya modeli (rock_07, telefon için sadeleştirildi)
 ve genç ladin ağacı modeli (fir_sapling_medium; karlı görünümle dört açıdan çekilip gür ağaç görsellerine dönüştürüldü).
 Kapı ve pano yazıları: [Montserrat](https://github.com/JulietaUla/Montserrat) Black Italic (SIL OFL 1.1, `vendor/MONTSERRAT-OFL.txt`); harf çizgileri `tools/glyphs.py` ile `js/glyphs.js`'e çevrildi.
