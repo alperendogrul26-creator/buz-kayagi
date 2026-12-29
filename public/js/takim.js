@@ -34,14 +34,15 @@ async function paketOku(ad) {
 }
 
 // uzak hâl: birbirine ekranda bir pikselden yakın köşeler birleşir (perf.js addLodIndex ile aynı ölçü, parça başına)
-const HUCRE = [1.85 / 120, 1.85 / 72];
+// 3. ve 4. hâl: 30 ve 44 metreden uzaktaki rakip ile gölge için (gölge haritasının bir noktası 3 cm). [hücre, doku koordinatı bölmesi]
+const HUCRE = [[1.85 / 120, 11], [1.85 / 72, 11], [1.85 / 40, 12], [1.85 / 28, 13]], KAD = HUCRE.length + 1;
 function kademeler(p) {
   if (p.kademe.length > 1) return p.kademe;
   const I = p.kademe[0];
-  for (const h of HUCRE) {
+  for (const [h, ub] of HUCRE) {
     const temsil = new Map(), es = new Uint16Array(p.v), L = [];
     for (let i = 0; i < p.v; i++) {
-      const k = [0, 1, 2].map((j) => Math.round((p.a[j] + p.pos[i * 3 + j] / 65535 * p.b[j]) / h)).join() + ',' + (p.uv[i * 2] >> 11) + ',' + (p.uv[i * 2 + 1] >> 11);
+      const k = [0, 1, 2].map((j) => Math.round((p.a[j] + p.pos[i * 3 + j] / 65535 * p.b[j]) / h)).join() + ',' + (p.uv[i * 2] >> ub) + ',' + (p.uv[i * 2 + 1] >> ub);
       if (!temsil.has(k)) temsil.set(k, i);
       es[i] = temsil.get(k);
     }
@@ -79,8 +80,8 @@ function parcalar(G) {
 function birlestir(paket, liste) {
   const P = liste.map(([ad, yer]) => ({ p: paket.parca.get(ad), yer })).filter((q) => q.p);
   const n = P.reduce((s, q) => s + q.p.v, 0), pos = new Float32Array(n * 3), nor = new Int16Array(n * 4), uv = new Float32Array(n * 2), ji = new Uint8Array(n * 4), jw = new Uint8Array(n * 4);
-  const adet = [0, 1, 2].map((k) => P.reduce((s, q) => s + kademeler(q.p)[k].length, 0)), idx = new (n > 65535 ? Uint32Array : Uint16Array)(adet[0] + adet[1] + adet[2]);
-  const bas = [0, adet[0], adet[0] + adet[1]], w = [...bas];
+  const adet = Array.from({ length: KAD }, (_, k) => P.reduce((s, q) => s + kademeler(q.p)[k].length, 0)), idx = new (n > 65535 ? Uint32Array : Uint16Array)(adet.reduce((s, x) => s + x, 0));
+  const bas = adet.map((_, k) => adet.slice(0, k).reduce((s, x) => s + x, 0)), w = [...bas];
   let o = 0;
   for (const { p, yer } of P) {
     const [bx, by, bw, bh] = BOLGE[yer], duz = yer.startsWith('d_'), don = yer === 'saft'; // baton deseni dokuda yatık durur
@@ -92,7 +93,7 @@ function birlestir(paket, liste) {
       uv[j * 2] = (bx + PAY + u * (bw - 2 * PAY)) / EN; uv[j * 2 + 1] = (by + PAY + v * (bh - 2 * PAY)) / BOY;
       if (p.kemik >= 0) { ji[j * 4] = p.kemik; jw[j * 4] = 255; } else for (let k = 0; k < 4; k++) { ji[j * 4 + k] = p.ji[i * 4 + k]; jw[j * 4 + k] = p.jw[i * 4 + k]; }
     }
-    for (let k = 0; k < 3; k++) { const L = p.kademe[k]; for (let i = 0; i < L.length; i++) idx[w[k]++] = L[i] + o; }
+    for (let k = 0; k < KAD; k++) { const L = p.kademe[k]; for (let i = 0; i < L.length; i++) idx[w[k]++] = L[i] + o; }
     o += p.v;
   }
   const g = new THREE.BufferGeometry();
@@ -367,7 +368,7 @@ export function createTakimSkier(A, color, look, o = {}) {
     body.bind(iskelet, new THREE.Matrix4());
     // ekranda da gölge alanında da olmayan kayakçı çizilmez: her duruşu ve taklayı içine alan küre
     body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); body.frustumCulled = true;
-    useLod(body, geo.userData.lod, tam ? [18, 36] : [11, 30], o.magaza ? 0 : tam ? 1 : 2);
+    useLod(body, geo.userData.lod, tam ? [18, 36, 60, 90] : [11, 18, 30, 44], o.magaza ? 0 : tam ? 3 : 4);
     if (eski) { body.customDepthMaterial = eski.customDepthMaterial; body.layers.mask = eski.layers.mask; group.remove(eski); eski.geometry.dispose(); }
     group.add(body);
     for (const t of tuyler) { t.removeFromParent(); t.geometry.dispose(); t.material.dispose(); }

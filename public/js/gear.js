@@ -377,7 +377,7 @@ export function buildFences(g, track, hAt, addCells, sway) {
   const pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   const im = new THREE.InstancedMesh(paintedMerge([[stem, 0x2b3445], [tip, 0xff5e14], [cap, 0xf7faff], [pile, 0xf1f6ff]]), pm, posts.length);
   posts.forEach((p, k) => { q.setFromAxisAngle(UP, k * 2.4); im.setMatrixAt(k, m4.compose(V.set(p.x, hAt(p.x, p.z), p.z), q, S1)); });
-  im.name = 'citDirek'; im.castShadow = true; addCells(g, im);
+  im.name = 'citDirek'; im.castShadow = true; addCells(g, im, 125, 220); // 220 metreden uzaktaki direk ekranda çeyrek piksel genişliğinde: çizilmez
   // keskin virajların dışında yüksek güvenlik ağı
   const hiMat = netMaterial(alpha, 0xc4351f, sway, 0.8), runs = [];
   let run = null;
@@ -485,25 +485,26 @@ function coinArt(c, S, bg, fg) {
   for (let i = 0; i < 6; i++) { c.save(); c.rotate(i / 6 * 6.2832); c.lineWidth = R * 0.085; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -R * 0.54); c.moveTo(0, -R * 0.33); c.lineTo(R * 0.16, -R * 0.47); c.moveTo(0, -R * 0.33); c.lineTo(-R * 0.16, -R * 0.47); c.moveTo(0, -R * 0.17); c.lineTo(R * 0.11, -R * 0.27); c.moveTo(0, -R * 0.17); c.lineTo(-R * 0.11, -R * 0.27); c.stroke(); c.restore(); }
   c.setTransform(1, 0, 0, 1, 0, 0); c.filter = 'none';
 }
-export function coinGeometry() { // yüzü içeride, kabarık çerçeveli disk
-  const SEG = 24, P = [], N = [], U = [], I = [];
-  const ring = [[0.47, 0.045, 0, 1], [0.505, 0.082, -0.35, 0.94], [0.56, 0.082, 0.3, 0.95], [0.6, 0.045, 0.95, 0.3]];
+// sade: uzaktaki altın için 12 kenarlı, çerçevesi tek halka olan hâli (96 üçgen; tam hâli 384). Tam hâlinin içinde kalır.
+export function coinGeometry(sade = false) { // yüzü içeride, kabarık çerçeveli disk
+  const SEG = sade ? 12 : 24, P = [], N = [], U = [], I = [], KR = sade ? 0.59 : 0.6, KZ = sade ? 0.04 : 0.045;
+  const ring = sade ? [[0.47, 0.04, 0, 1], [0.59, 0.04, 0.6, 0.8]] : [[0.47, 0.045, 0, 1], [0.505, 0.082, -0.35, 0.94], [0.56, 0.082, 0.3, 0.95], [0.6, 0.045, 0.95, 0.3]];
   for (const s of [1, -1]) {
-    const o = P.length / 3; P.push(0, 0, 0.045 * s); N.push(0, 0, s); U.push(0.5, 0.5);
+    const o = P.length / 3; P.push(0, 0, KZ * s); N.push(0, 0, s); U.push(0.5, 0.5);
     for (let k = 0; k <= SEG; k++) { const a = k / SEG * 6.2832, x = Math.cos(a), y = Math.sin(a); for (const [r, z, nr, nz] of ring) { P.push(x * r, y * r, z * s); N.push(x * nr, y * nr, nz * s); U.push(0.5 + x * r / 1.2 * s, 0.5 + y * r / 1.2); } }
     const M = ring.length;
     for (let k = 0; k < SEG; k++) { const a = o + 1 + k * M, b = a + M, f = (x, y, z) => (s > 0 ? I.push(x, y, z) : I.push(x, z, y)); f(o, a, b); for (let j = 0; j < M - 1; j++) { f(a + j, a + j + 1, b + j); f(b + j, a + j + 1, b + j + 1); } }
   }
   const e = P.length / 3; // kenar yüzü
-  for (let k = 0; k <= SEG; k++) { const a = k / SEG * 6.2832, x = Math.cos(a), y = Math.sin(a); for (const z of [0.045, -0.045]) { P.push(x * 0.6, y * 0.6, z); N.push(x, y, 0); U.push(0.02, 0.02); } }
+  for (let k = 0; k <= SEG; k++) { const a = k / SEG * 6.2832, x = Math.cos(a), y = Math.sin(a); for (const z of [KZ, -KZ]) { P.push(x * KR, y * KR, z); N.push(x, y, 0); U.push(0.02, 0.02); } }
   for (let k = 0; k < SEG; k++) { const a = e + k * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   return g;
 }
-export function coinMaterial(uT, uBase) {
-  const map = canvas(256, 256, (c, S) => { coinArt(c, S, '#e0a017', '#fff0a8'); });
-  const nor = normalFromCanvas(256, (c, S) => coinArt(c, S, '#000', '#fff'));
+export function coinMaterial(uT, uBase, ortak) { // ortak: dokuları paylaşılacak öbür altın malzemesi
+  const map = ortak ? ortak.map : canvas(256, 256, (c, S) => { coinArt(c, S, '#e0a017', '#fff0a8'); });
+  const nor = ortak ? ortak.normalMap : normalFromCanvas(256, (c, S) => coinArt(c, S, '#000', '#fff'));
   const mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, normalScale: new THREE.Vector2(1.1, 1.1), color: 0xffd45e, metalness: 1, roughness: 0.24, emissive: 0xc27a00, emissiveIntensity: 0.62 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = uT; sh.uniforms.uBase = uBase;
