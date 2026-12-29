@@ -24,7 +24,7 @@ table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3p
 const S = [ // [ad, klasör, ek]
   ['Canlı', 'a', ''], ['1. adım: pistler, rakipler, ses', 'b', ''], ['2. adım: yeni arayüz', 'c', ''], ['3. adım: harita kimliği, ağaçlar', 'd', ''],
   ['Deneme (bugünkü)', 'e', ''], ['Deneme, yazılar kapalı', 'e', 'yazisiz'], ['Deneme, ses kapalı', 'e', 'sessiz']];
-const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), EL = Q.has('el'), AD = EL ? 'kareolcum_el_v1' : 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
+const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), EL = Q.has('el'), AD = EL ? 'kareolcum_el_v2' : 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
 // karışık sıra, ikinci tur ters: telefonun ısınması bütün sürümlere eşit yansır
 const KARMA = [4, 0, 2, 6, 1, 3, 5], SIRA = []; for (let t = 0; t < TUR; t++) SIRA.push(...(t % 2 ? KARMA.slice().reverse() : KARMA));
 if (EL) SIRA.splice(0, 99, 4, 0, 0, 4); // elle: deneme, canlı, canlı, deneme

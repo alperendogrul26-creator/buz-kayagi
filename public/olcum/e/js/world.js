@@ -330,7 +330,7 @@ export class World {
     if (this.scene.fog) this.scene.fog.density = (this.quality === 'low' ? 0.0009 : 0.00095) * (this.track.map.id === 'firtina' && yeni('karyagisi') ? 1.5 : 1);
     fogValley.x = yeni('vadisis') ? 0.45 : 0;
     const id = SKIES[this.track.map.id], g = this.mapGroup;
-    if (id) A.promise.then(() => A.sky(id)).then((tex) => { if (tex && this.mapGroup === g) this.scene.background = tex; });
+    if (id) A.promise.then(() => A.sky(id)).then((tex) => { if (tex && this.mapGroup === g) this._gokKup(tex); });
   }
 
   // Temas gölgesi (ortam gölgesi): ağaç ve kayaların dibinde yumuşak koyulaşma.
@@ -1052,6 +1052,23 @@ export class World {
     this.scene.environmentIntensity = 0.75;
   }
 
+  // Gökyüzü fotoğrafını küpe çevirir, fotoğrafın ekran kartı kopyasını bırakır. three.js bunu kendisi yapınca küpün altı
+  // yüzüne de derinlik tamponu ayırıyor ve gezilen her haritanın gökyüzünü bellekte tutuyordu (harita başına ~270 MB; şimdi 54 MB, tek).
+  _gokKup(tex) {
+    const boy = Math.min(Math.round(tex.image.height * 0.75), this.renderer.capabilities.maxCubemapSize); // kare merkezinde fotoğrafla aynı sıklık
+    if (!this.gokRT || this.gokRT.width !== boy) { if (this.gokRT) this.gokRT.dispose(); this.gokRT = new THREE.WebGLCubeRenderTarget(boy, { depthBuffer: false }); this.gokRT.tex = null; }
+    if (this.gokRT.tex !== tex) { this.gokRT.fromEquirectangularTexture(this.renderer, tex); this.gokRT.tex = tex; tex.dispose(); }
+    this.scene.background = this.gokRT.texture;
+  }
+
+  // Yansıma için küçük kopya: gölgelendirici en parlak yüzeyde bile 256'lık katmandan yukarısını okumaz (4096'lık fotoğraftan 192 MB'lık harita çıkıyordu)
+  _gokKucuk(tex) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(tex.image, 0, 0, 1024, 512);
+    const t = this.gokKucuk = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.mapping = tex.mapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    return t;
+  }
+
   // 360° gökyüzü fotoğrafı: arka plan, çevre ışığı, sis rengi ve güneş yönü
   _applySky(track) {
     const id = SKIES[track.map.id], g = this.mapGroup;
@@ -1059,13 +1076,12 @@ export class World {
       if (this.mapGroup !== g) return;
       if (!tex) { await this._mapReady(g); return; }
       const info = (this.assets.skyInfo || {})[id] || {};
-      this.scene.background = tex;
-      this.scene.backgroundIntensity = 1;
-      this.sky.visible = false;
       if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
       if (this.envRT) this.envRT.dispose();
       if (this._yavas) { try { await tex.image.decode(); } catch (e) { /* çizilirken açılır */ } if (this.mapGroup !== g) return; }
-      this.envRT = this.pmrem.fromEquirectangular(tex);
+      this._gokKup(tex); this.scene.backgroundIntensity = 1; this.sky.visible = false;
+      this.envRT = this.pmrem.fromEquirectangular(this._gokKucuk(tex));
+      this.gokKucuk.dispose();
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.9;
       if (info.horizon) {
