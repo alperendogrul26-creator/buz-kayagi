@@ -192,6 +192,63 @@ function mergeStatic(g) {
   }
 }
 
+// ---------------- eşya kutuları ----------------
+// Her kutu beş ayrı çizimdi (halka, ışın, zemin diski, parıltı, simge): karede 80 çizim. Aynı ağı ve malzemeyi paylaşan parçalar
+// tek çok kopyalı çizimde toplanır; yerleri her karede asıl parçaların dünya matrisinden alınır, asıl parçalar çizilmez.
+// Saydam çizim sırası eskisine yakın kalsın diye toplu ağ en yakın görünen kopyanın yerine oturtulur (three.js sırayı ağın yerine
+// göre kurar; en yakın kutu, önündeki ve arkasındaki öbür saydamlarla eskisi gibi sıralanır), kopyalar uzaktan yakına dizilir.
+// Aynı kutunun parçaları eşit uzaklıkta kalınca sıra oluşturulma sırasıdır: disk, halka, simge, parıltı, ışın (eskisiyle aynı).
+let KARE = null;
+function spriteKopya(m) {
+  const x = m.clone();
+  x.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('vec4 mvPosition = modelViewMatrix[ 3 ];', 'vec4 mvPosition = modelViewMatrix * instanceMatrix[ 3 ];')
+      .replace('vec2 scale = vec2( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ) );', 'vec2 scale = vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );');
+  };
+  x.customProgramCacheKey = () => 'kutuSprite';
+  return x;
+}
+const KUTU = { disc: 3, ring: 2.5, icon: 2.5, glow: 4.5, beam: 9 }; // görüş küresi yarıçapı
+export class KutuBatch {
+  constructor(g, kutular) { // kutular: [{ grp, ring, beam, disc, glow, icon }]
+    this.sets = [];
+    const groups = new Map();
+    for (const k of kutular) for (const ad in KUTU) {
+      const o = k[ad]; if (!o) continue;
+      const key = ad + o.material.uuid;
+      if (!groups.has(key)) groups.set(key, { ad, l: [] });
+      groups.get(key).l.push({ o, kok: ad === 'disc' ? o : k.grp, d: 0 });
+    }
+    for (const { ad, l } of groups.values()) {
+      const a = l[0].o, im = new THREE.InstancedMesh(a.isSprite ? (KARE ||= new THREE.PlaneGeometry(1, 1)) : a.geometry, a.isSprite ? spriteKopya(a.material) : a.material, l.length);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = 'gucKutusu'; im.frustumCulled = false; im.matrixAutoUpdate = false; im.renderOrder = a.renderOrder; im.count = 0;
+      im.castShadow = false; im.receiveShadow = a.receiveShadow === true; if (a.isSprite) im.center = a.center;
+      for (const e of l) e.o.layers.mask = 0;
+      g.add(im); this.sets.push({ im, l, r: KUTU[ad], say: im.material.transparent, gor: [] });
+    }
+  }
+  // sahnenin dünya konumları güncellendikten sonra çağrılır
+  update(fr, goz) {
+    for (const s of this.sets) {
+      const L = s.gor; L.length = 0;
+      for (const e of s.l) {
+        if (!e.kok.visible) continue;
+        const m = e.o.matrixWorld.elements; _ks.center.set(m[12], m[13], m[14]); _ks.radius = s.r;
+        if (!fr.intersectsSphere(_ks)) continue;
+        e.d = _ks.center.distanceToSquared(goz); L.push(e);
+      }
+      s.im.count = L.length; if (!L.length) continue;
+      if (s.say && L.length > 1) L.sort((a, b) => b.d - a.d);
+      // ağın yeri = en yakın kopya; kopyalar ona göre yazılır (harita öbeği dönmez, ölçeklenmez: yalnız öteleme çıkarılır)
+      const A = s.im.instanceMatrix, a = A.array, y = L[L.length - 1].o.matrixWorld.elements, x0 = y[12], y0 = y[13], z0 = y[14], w = s.im.matrixWorld.elements;
+      w[12] = x0; w[13] = y0; w[14] = z0;
+      for (let i = 0, k = 12; i < L.length; i++, k += 16) { a.set(L[i].o.matrixWorld.elements, k - 12); a[k] -= x0; a[k + 1] -= y0; a[k + 2] -= z0; }
+      { A.clearUpdateRanges(); A.addUpdateRange(0, L.length * 16); A.needsUpdate = true; }
+    }
+  }
+}
+const _ks = new THREE.Sphere();
+
 // ---------------- kayakçı takımları ----------------
 // Kayak, bağlama ve batonlar her kayakçıda aynı biçimdedir: hepsi tek çok kopyalı çizimde toplanır, renk kopyaya yazılır.
 // Hayalet olan ya da gizlenen kayakçının parçaları kendi ağıyla çizilmeye devam eder.
