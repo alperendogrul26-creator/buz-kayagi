@@ -2883,6 +2883,17 @@ export class World {
       // darbe ve iniş çökmesi bir karede değil, birkaç karede yumuşakça gelir: tek karelik sıçrama takılma gibi görünür
       this.darbeK = (this.darbeK || 0) * Math.exp(-dt * 5); this.darbeS = yum(this.darbeS, this.darbeK, 22);
       const dist = 3.3 - this.darbeS * 0.9 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
+      // viraj kamerası: gelen dönemece önceden bakar, dışından dolanır ve içine yatar. Pistin yönünden hesaplanır, tuş basışıyla titremez;
+      // havada, taklada, çarpınca ve geri sayımda kapanır. virajK: 0 kapalı, 1 tam
+      this.yerS = yum(this.yerS, focus.air || focus.trick || focus.crash || front || focus.ready || focus.kutla > 0 ? 0 : 1, focus.air || focus.crash ? 7 : 3);
+      const vK = (this.virajK ?? 1) * this.yerS * THREE.MathUtils.smoothstep(focus.speed, 5, 18);
+      let don = 0;
+      if (focus.yol != null && this.track) {
+        const S = this.track.samples, yon = (d) => { const f = Math.max(0, Math.min(S.length - 1.001, d / 2)), i = f | 0, a = S[i], b = S[i + 1], t = f - i; return Math.atan2(a.tx + (b.tx - a.tx) * t, a.tz + (b.tz - a.tz) * t); };
+        don = angDiff(yon(focus.yol + 16 + focus.speed * 0.75), yon(focus.yol + 2));
+      }
+      this.bakS = yum(this.bakS, Math.max(-0.22, Math.min(0.22, don * 0.42)) * vK, 2.6);
+      const bx = Math.sin(this.camYaw + this.bakS), bz = Math.cos(this.camYaw + this.bakS), ox = Math.sin(this.camYaw + this.bakS * 0.4), oz = Math.cos(this.camYaw + this.bakS * 0.4);
       const pg = hAt(focus.x, focus.z);
       // havadayken kamera kayakçıyla birlikte yükselir (biraz geride kalarak uçuşu gösterir)
       const airY0 = focus.y != null ? Math.max(0, focus.y - pg) : 0;
@@ -2892,7 +2903,7 @@ export class World {
       this.camDus = (this.camDus || 0) + (dus - (this.camDus || 0)) * Math.min(1, dt * 10);
       this.camAir = Math.max(0, airY0 - this.camDus);
       const py = pg + this.camAir;
-      const tx = focus.x - fx * dist + fz * yana, tz = focus.z - fz * dist - fx * yana;
+      const tx = focus.x - ox * dist + oz * yana, tz = focus.z - oz * dist - ox * yana;
       // havada kalış ve iniş: inişte kamera hafifçe çöker, yayla geri gelir
       if (focus.air) this.airT += dt;
       else { if (this.airT > 0.3) this.landK = Math.min(0.6, (this.airT - 0.15) * 0.9); this.airT = 0; } // küçük sekmede kamera çökmez
@@ -2906,7 +2917,7 @@ export class World {
       cp.x += (tx - cp.x) * k; cp.z += (tz - cp.z) * k; this.yHiz = yum(this.yHiz ?? 25, focus.air ? 8 : 25, focus.air ? 12 : 4); // inişte takip hızı birden değişmez: kamera bir karede aşağı atlamaz
       cp.y += (ty - cp.y) * (1 - Math.exp(-dt * this.yHiz));
       if (this.camShake > 0) this.camShake = Math.max(0, this.camShake - dt * 2.5);
-      const lx = focus.x + fx * 9, lz = focus.z + fz * 9;
+      const lx = focus.x + bx * 9, lz = focus.z + bz * 9;
       {
         let hx = lx, hy = THREE.MathUtils.lerp(Math.min(py, hAt(lx, lz) + this.camAir * 0.6), pg, gs) + 1.0, hz = lz;
         // bakış yüksekliği kameraya göre yumuşar: rampa ucunda ilerideki zemin birden alçalınca görüntü bir karede eğilmez
@@ -2917,7 +2928,9 @@ export class World {
       }
       // keskin dönüşte ve driftte hafif yatış (virajın içine)
       const yawVel = dt > 0 ? angDiff(this.camYaw, prevYaw) / dt : 0;
-      const rollT = Math.max(-0.075, Math.min(0.075, yawVel * 0.028 + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -0.02 * this.driftS));
+      const yat = (l, dv, dr) => Math.max(-l, Math.min(l, yawVel * dv + (focus.yaw || 0) * 0.01 + (focus.drift || 0) * -dr * this.driftS));
+      // en çok ~8 derece: dönüş hızı + gelen virajın payı (viraj kamerası kapalıyken eskisi gibi en çok ~4 derece)
+      const rollT = yat(0.075, 0.028, 0.02) * (1 - vK) + Math.max(-0.14, Math.min(0.14, yat(0.11, 0.045, 0.035) + this.bakS * 0.4)) * vK;
       this.camRoll += (rollT - this.camRoll) * Math.min(1, dt * 4);
       this.camera.rotateZ(this.camRoll + this.darbeS * 0.06);
       // hız hissi: hızlandıkça görüş açısı genişler, nitroda daha da; hızla hafif titreşim
