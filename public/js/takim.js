@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { useLod } from './perf.js';
 import { createRig, createSkierAnim, P0 } from './skieranim.js';
+
+// an: world.render her karede artırır; erken: iskelet verisi karenin başında yüklensin (kapalıyken three.js'in olağan yolu)
+export const iskeletSaat = { an: 0, erken: true };
 import { CAM, gorunum } from './esya.js';
 
 const KOK = 'assets/takim/', SURUM = new URL(import.meta.url).search; // yayındaki ?v= damgası: telefon yeni kodla eski eşya dosyasını karıştırmaz
@@ -301,6 +304,17 @@ export function createTakimSkier(A, color, look, o = {}) {
   const alet = ['SkiL', 'SkiR', 'PoleL', 'PoleR'].map((ad) => { const b = new THREE.Bone(); b.name = ad; group.add(b); kemik.push(b); return b; });
   group.add(model); group.updateMatrixWorld(true);
   const iskelet = new THREE.Skeleton(kemik), tam = !!(o.ben || o.magaza);
+  // İskelet verisi karenin başında, çizim başlamadan ekran kartına gider (erkenYukle, world.render çağırır); three.js'in
+  // çizimin ortasındaki güncellemesi o karede bir şey yapmaz. Çizimin ortasında doku yüklemek telefonda çizimi bölebilir ya da
+  // önceki karenin bitmesini bekletebilir. Doku iki tane, sırayla: yazılan doku bir önceki karede kullanılmamış olur.
+  const guncelle = iskelet.update.bind(iskelet); let dokular = null, sira2 = 0, erkenAn = -1;
+  iskelet.update = () => { if (erkenAn !== iskeletSaat.an) guncelle(); };
+  const erkenYukle = (R) => {
+    if (!body || silindi || !iskeletSaat.erken) return;
+    if (!dokular) { if (!iskelet.boneTexture) iskelet.computeBoneTexture(); const a = iskelet.boneTexture; dokular = [a, new THREE.DataTexture(iskelet.boneMatrices, a.image.width, a.image.height, THREE.RGBAFormat, THREE.FloatType)]; }
+    group.updateWorldMatrix(true, false); group.updateMatrixWorld(true);
+    iskelet.boneTexture = dokular[sira2 ^= 1]; guncelle(); erkenAn = iskeletSaat.an; R.initTexture(iskelet.boneTexture);
+  };
   // [renk dokusu, yüzey dokusu] çözünürlüğü: desen ve kıvrım gölgesi renk dokusunda, o daha yüksek
   const yuksek = !A.az && !o.dusuk && !o.orta, sinir = A.renderer.capabilities.maxTextureSize / EN;
   const [rk, yk] = (o.magaza ? (A.az ? [1, 1] : yuksek ? [2, 1.5] : [1.5, 1.5]) : o.ben ? (yuksek ? [1.5, 1] : A.az || o.dusuk ? [0.75, 0.75] : [1, 1]) : yuksek ? [0.75, 0.5] : A.az ? [0.375, 0.375] : [0.5, 0.5]).map((x) => Math.min(x, sinir));
@@ -403,14 +417,14 @@ export function createTakimSkier(A, color, look, o = {}) {
     }
   }
   return {
-    group, mats: [mat], anim, rig, giy, hazir, kemik: B,
+    group, mats: [mat], anim, rig, giy, hazir, kemik: B, erkenYukle,
     hayalet(h) { for (const t of tuyler) t.visible = !h; }, // saydamken tüy katmanları üst üste binip opak görünmesin
     update(s, dt, time, gy = 0, airH = 0) {
       const P = anim.step(s, dt, time, gy, airH);
       rig.solve(P, airH < 0.12, anim.hold, dt);
       place(P);
     },
-    dispose() { silindi = true; renk.dispose(); yuzey.dispose(); iskelet.dispose(); mat.dispose(); for (const t of tuyler) { t.geometry.dispose(); t.material.dispose(); } },
+    dispose() { silindi = true; renk.dispose(); yuzey.dispose(); if (dokular) for (const d of dokular) d.dispose(); iskelet.dispose(); mat.dispose(); for (const t of tuyler) { t.geometry.dispose(); t.material.dispose(); } },
   };
 }
 
