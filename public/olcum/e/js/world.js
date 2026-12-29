@@ -14,6 +14,7 @@ import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
+import { Gosterge } from './gosterge.js';
 import { iz, K } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
@@ -2325,7 +2326,7 @@ export class World {
     pts.frustumCulled = false;
     this.scene.add(pts);
     this.kar = new KarPuskurtme(null); this.scene.add(this.kar.mesh);
-    this.cizgi = new Cizgiler(); this.renderer.compile(this.cizgi.scene, this.cizgi.cam); // gölgelendirici yarışın ortasında değil, şimdi derlenir
+    this.cizgi = new Cizgiler(); this.renderer.compile(this.cizgi.scene, this.cizgi.cam); this.gost = new Gosterge(); this.renderer.compile(this.gost.scene, this.gost.cam); // gölgelendirici yarışın ortasında değil, şimdi derlenir
     this._karI = new THREE.Color(); this._karG = new THREE.Color(0.35, 0.45, 0.6);
     this.assets.promise.then(() => { this.kar.uni.uMap.value = this.assets.karTozu; });
   }
@@ -2977,8 +2978,8 @@ export class World {
     else this._cizgiCiz(dt, this.time);
     this._gonder();
   }
-  // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
-  _cizgiCiz(dt, t) { iz('ciz:cizgi'); const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, t, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }
+  // hız ve rüzgâr çizgileri, sonra göstergeler; yalnız yarışta, bitmiş görüntünün üstüne
+  _cizgiCiz(dt, t) { iz('ciz:cizgi'); const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, t, e.clientWidth || innerWidth, e.clientHeight || innerHeight); this.gost.ciz(this.renderer, dt); }
 
   // Sıralı düzende hazır sahneyi ekrana verir (tek geçiş). sakla: aynı görüntü bir sonraki yenilenişte de verilebilsin.
   sunum(sakla) {

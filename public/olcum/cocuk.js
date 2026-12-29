@@ -17,14 +17,14 @@
   const ctx = V !== 'sessiz' && parent !== window && parent.sesAl ? parent.sesAl() : null;
   window.AudioContext = window.webkitAudioContext = ctx ? function () { return ctx; } : undefined;
   if (V === 'yazisiz') addEventListener('DOMContentLoaded', () => { const e = document.createElement('style'); e.textContent = '#hud{display:none!important}'; document.head.appendChild(e); });
-  // Aç-kapa testi (EL): yarış 4 saniyelik bölümlere ayrılır; her bölümde sıralı düzen (main.js boru) ve göstergeler ya açık ya kapalıdır.
-  // bit 1 sıralı düzen açık, 2 göstergeler durmuş. Dört hâl her dörtlüde birer kez, sırası karışık.
+  // Aç-kapa testi (EL): yarış 4 saniyelik bölümlere ayrılır; her bölümde sıralı düzen (main.js boru) ve tuvalde çizilen göstergeler (main.js gost) ya açık ya kapalıdır.
+  // bit 1 sıralı düzen açık, 2 göstergeler oyunun tuvalinde (kapalıyken eski hâli: sayfada yazı). Dört hâl her dörtlüde birer kez, sırası karışık.
   const BOL = 4000, RAS = (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n, SATIR = [];
   for (let k = 0; k < 10; k++) { const d = [0, 1, 2, 3]; for (let i = 3; i > 0; i--) { const j = RAS(i + 1); [d[i], d[j]] = [d[j], d[i]]; } SATIR.push(...d); }
   const B = { no: -1, bit: 0, t0: 0, L: [] };
   const bolum = (G, no) => {
-    const b = B.bit = SATIR[no % SATIR.length], dn = G.world.dn ||= {}; B.no = no; B.t0 = performance.now(); B.L.push([b, 0, 0, 0, 0, 0]);
-    G.boru.acik = !!(b & 1); dn.donuk = !!(b & 2);
+    const b = B.bit = SATIR[no % SATIR.length]; B.no = no; B.t0 = performance.now(); B.L.push([b, 0, 0, 0, 0, 0]);
+    G.boru.acik = !!(b & 1); G.gost.acik = !!(b & 2);
   };
   const yolla = (o) => parent.postMessage({ oto: 1, ...o }, '*');
   addEventListener('error', (e) => { if (e.message) yolla({ hata: String(e.message).slice(0, 160) }); });
@@ -59,7 +59,7 @@
     D.bitti = true; const A = D.ara.slice().sort((a, b) => a - b), top = A.reduce((x, y) => x + y, 0), sn = Object.entries(D.sn).slice(1, -1).map((x) => x[1]);
     const W = G.world, R = W.renderer;
     yolla({ sonuc: { kare: D.n, kacan: +(100 * D.kac.length / D.n).toFixed(2), ort: +(top / D.n).toFixed(2), p95: Math.round(A[Math.floor(D.n * 0.95)]), enUzun: Math.round(A[D.n - 1]), enDusuk: sn.length ? Math.min(...sn) : 0, js: +(D.js / D.n).toFixed(2), pr: R.getPixelRatio(), boyut: R.domElement.width + 'x' + R.domElement.height, ses: ctx ? ctx.state : 'yok',
-      durum: Object.fromEntries(Object.entries(D.durum).map(([k, v]) => [k, v[0] + '/' + v[1]])), gecik: +(100 * D.gecik / D.n).toFixed(2), gec: +(D.gec / D.n).toFixed(2), ...(D.kac.length ? { kJs: +(D.kJs / D.kac.length).toFixed(1), kGec: +(D.kGec / D.kac.length).toFixed(1) } : {}), ...(EL ? { surum: '24dcd1e', bol: B.L.map((o) => { o[5] = o[1] ? +(o[5] / o[1]).toFixed(1) : 0; return o.join(); }), iz: D.iz, coz: D.prSay, dokunus: T0.say, kontrol: G.settings && G.settings.control } : { yer: D.kac.slice(0, 120) }) } });
+      durum: Object.fromEntries(Object.entries(D.durum).map(([k, v]) => [k, v[0] + '/' + v[1]])), gecik: +(100 * D.gecik / D.n).toFixed(2), gec: +(D.gec / D.n).toFixed(2), ...(D.kac.length ? { kJs: +(D.kJs / D.kac.length).toFixed(1), kGec: +(D.kGec / D.kac.length).toFixed(1) } : {}), ...(EL ? { surum: 'bdb578a', bol: B.L.map((o) => { o[5] = o[1] ? +(o[5] / o[1]).toFixed(1) : 0; return o.join(); }), iz: D.iz, coz: D.prSay, dokunus: T0.say, kontrol: G.settings && G.settings.control } : { yer: D.kac.slice(0, 120) }) } });
   }
   // üst sayfa bu sürümü kaldırmadan önce ekran kartı belleğini bıraktırır
   const TUVAL = new Set(), gc = HTMLCanvasElement.prototype.getContext;
