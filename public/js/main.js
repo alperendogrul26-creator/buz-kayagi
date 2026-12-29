@@ -1948,7 +1948,7 @@ function kare(now) {
     const s = me.st, ip = me.local ? ipos(me) : s;
     if (K.on) K.b = (s.draftT > 0 ? 1 : 0) | (s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0 ? 2 : 0) | (s.air ? 4 : 0) | (steps > 1 ? 8 : 0) | (steps === 0 ? 16 : 0);
     iz('ciz');
-    world.render(dt, { ready: startIn > 0, intro, kutla: race.myFinished ? (now - race.bitisT) / 1000 : 0, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, trick: s.trick >= 0 || (!!s.air && !!world.takS && world.takS > 0.3), drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
+    world.render(dt, { yol: s.trackD, ready: startIn > 0, intro, kutla: race.myFinished ? (now - race.bitisT) / 1000 : 0, x: ip.x, z: ip.z, heading: ip.heading, vdir: ip.vdir, speed: s.speed, boost: s.boostT > 0 || s.itemBoostT > 0 || s.turboT > 0, crash: s.crashT > 0, trick: s.trick >= 0 || (!!s.air && !!world.takS && world.takS > 0.3), drift: s.drifting ? s.driftDir : 0, air: !!s.air, yaw: s.yawRate || 0, y: ip.y != null ? ip.y - 1 : null });
     iz('ses');
     sesler(s, dt, now);
     if (race.iz && !s.finished && now > race.startAt) race.iz.adim(now - race.startAt, s);
