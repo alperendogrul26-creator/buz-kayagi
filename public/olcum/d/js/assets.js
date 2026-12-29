@@ -137,7 +137,7 @@ export class Assets {
       this._t('trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'),
-      this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
+      this._t('../olcum/fir_branch_eski.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
       this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false), this._t('kar_tozu.webp', false, false),
     ]);

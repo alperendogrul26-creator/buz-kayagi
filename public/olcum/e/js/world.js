@@ -181,16 +181,17 @@ const LODD = 85; // Yüksek: 3D ağaç öbeği bu uzaklıktan sonra görsel kart
 const RELIEF = 9; // Yüksek: kaya yüzündeki girinti çıkıntının büyüklüğü (m)
 
 // Haritanın havası: uzaktaki pusun rengi (ne kadarı gökyüzü fotoğrafının ufkundan ayrılır) ve pozlama.
+// env, gunes, gunesI, gok, gokI: gündüz haritalarının kendi ışığı. Çevre ışığı az, güneş güçlü: gölge ile ışık ayrılır, kar bembeyaz düz durmaz.
 // kar: pistteki karın gölgedeki ve güneşteki rengi (doğrusal, ekrandan ölçüldü); savrulan kar aynı tonda olsun diye. Zemin rengi ya da ışık değişirse yeniden ölçülmeli
 const HAVA = {
-  kartal: { pus: 0x8fc4f4, k: 0.65, isik: 1.24, kar: [0.278, 0.402, 0.588, 0.582, 0.698, 0.845] },
-  orman: { pus: 0x9cc4e8, k: 0.75, isik: 1.24, kar: [0.369, 0.444, 0.565, 0.642, 0.705, 0.79] },
+  kartal: { pus: 0x74b0f0, k: 1, isik: 1.24, env: 0.42, gunes: 0xffeccd, gunesI: 4.4, gok: 0x9cc4ff, gokI: 0.16, kar: [0.158, 0.233, 0.35, 0.662, 0.725, 0.769] },
+  orman: { pus: 0x93bccb, k: 1, isik: 1.14, env: 0.4, gunes: 0xfff0d6, gunesI: 3.5, gok: 0x8fc0f0, gokI: 0.45, kar: [0.212, 0.277, 0.386, 0.66, 0.735, 0.801] },
   zirve: { pus: 0xffb795, k: 0.6, isik: 1.08, kar: [0.234, 0.317, 0.452, 0.492, 0.431, 0.498] },
   yilan: { pus: 0x1c2b4c, k: 0.7, isik: 1.3, kar: [0.24, 0.29, 0.4, 0.6, 0.66, 0.78] }, // gece
-  buzul: { pus: 0x8fd0ee, k: 0.65, isik: 1.14, kar: [0.283, 0.422, 0.613, 0.601, 0.732, 0.884] },
-  park: { pus: 0x94c8f6, k: 0.65, isik: 1.24, kar: [0.478, 0.576, 0.683, 0.61, 0.729, 0.861] },
+  buzul: { pus: 0x80c8ea, k: 1, isik: 1.1, env: 0.42, gunes: 0xfff1dc, gunesI: 4.1, gok: 0x90d0ff, gokI: 0.16, kar: [0.157, 0.244, 0.362, 0.751, 0.851, 0.936] },
+  park: { pus: 0x78befa, k: 1, isik: 1.12, env: 0.3, gunes: 0xfff4e0, gunesI: 3.8, gok: 0x7fb8ff, gokI: 0.6, kar: [0.169, 0.239, 0.367, 0.749, 0.849, 0.953] },
   kanyon: { pus: 0xe88a6a, k: 0.7, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
-  firtina: { pus: 0xa2bcd8, k: 0.75, isik: 1.16, kar: [0.363, 0.436, 0.556, 0.575, 0.644, 0.74] },
+  firtina: { pus: 0x6e88a6, k: 1, isik: 0.98, env: 0.36, gunes: 0xdfe8ff, gunesI: 1.9, gok: 0x86a8d8, gokI: 0.45, kar: [0.19, 0.242, 0.339, 0.301, 0.38, 0.535] },
 };
 
 export class World {
@@ -1066,23 +1067,24 @@ export class World {
   _gokKucuk(tex) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(tex.image, 0, 0, 1024, 512);
-    const t = this.gokKucuk = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.mapping = tex.mapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.mapping = tex.mapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     return t;
   }
 
   // 360° gökyüzü fotoğrafı: arka plan, çevre ışığı, sis rengi ve güneş yönü
   _applySky(track) {
     const id = SKIES[track.map.id], g = this.mapGroup;
-    return this.assets.promise.then(() => (id ? this.assets.sky(id) : null)).then(async (tex) => {
-      if (this.mapGroup !== g) return;
+    return this.assets.promise.then(() => (id ? Promise.all([this.assets.sky(id), this.assets.gokIsik(id)]) : [null, null])).then(async ([tex, isik]) => {
+      if (this.mapGroup !== g) { if (isik) isik.dispose(); return; }
       if (!tex) { await this._mapReady(g); return; }
       const info = (this.assets.skyInfo || {})[id] || {};
       if (!this.pmrem) this.pmrem = new THREE.PMREMGenerator(this.renderer);
-      if (this.envRT) this.envRT.dispose();
       if (this._yavas) { try { await tex.image.decode(); } catch (e) { /* çizilirken açılır */ } if (this.mapGroup !== g) return; }
       this._gokKup(tex); this.scene.backgroundIntensity = 1; this.sky.visible = false;
-      this.envRT = this.pmrem.fromEquirectangular(this._gokKucuk(tex));
-      this.gokKucuk.dispose();
+      const kucuk = isik || this._gokKucuk(tex);
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromEquirectangular(kucuk);
+      kucuk.dispose();
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = 0.9;
       if (info.horizon) {
@@ -1115,7 +1117,7 @@ export class World {
       {
         const dusk = strong && mood === 'sunset', A = this.assets;
         if (A.treeMat) A.treeMat.color.setRGB(...(gece ? [0.5, 0.56, 0.7] : dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
-        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.62, 0.8, 0.82] : gece ? [0.62, 0.62, 0.5] : [0.9, 0.95, 0.9]));
+        if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.62, 0.8, 0.82] : gece ? [0.62, 0.62, 0.5] : [0.86, 0.97, 0.95]));
       }
       this.hemi.color.set(M.sky); this.hemi.groundColor.set(M.gnd);
       if (M.el) { const hz2 = Math.hypot(this.sunDir.x, this.sunDir.z) || 1; this.sunDir.set(this.sunDir.x / hz2 * Math.sqrt(1 - M.el * M.el), M.el, this.sunDir.z / hz2 * Math.sqrt(1 - M.el * M.el)); }
@@ -1124,6 +1126,7 @@ export class World {
       const K = (H || HAVA.kartal).kar; this._karG.setRGB(K[0], K[1], K[2]); this._karI.setRGB(K[3] - K[0], K[4] - K[1], K[5] - K[2]);
       if (H) { // gökyüzü fotoğrafının ufku çoğu haritada gri/kahverengi: pus haritanın kendi havasına çekilir
         this.renderer.toneMappingExposure = H.isik;
+        if (H.env) { this.scene.environmentIntensity = H.env; this.sun.color.set(H.gunes); this.sun.intensity = H.gunesI; this.hemi.color.set(H.gok); this.hemi.intensity = H.gokI; }
         const u = this.rangeUni ? this.rangeUni.uHz.value : this.scene.fog.color; u.lerp(new THREE.Color(H.pus), H.k); this.scene.fog.color.copy(u);
       }
       if (this.rangeUni) this.rangeUni.uSunC.value.set(M.sun).lerp(new THREE.Color(1, 1, 1), 0.4);

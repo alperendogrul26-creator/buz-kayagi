@@ -171,12 +171,20 @@ function ledClock(g, p, track, A, updaters) {
   kit.box('paint', w + 0.24, h + 0.24, 0.34, 0, Y, -0.2, 0x16181d).snowSlab(w + 0.2, 0.4, 0.2, 0, Y + h / 2 + 0.11, -0.2, 5);
   for (const s of [-1, 1]) { truss(kit, [s * 1.9, gy - 1.5, -0.45], [s * 1.9, Y + h / 2, -0.45], 0.3, 0xa9b2bb, 0.6); kit.bar('metal', [s * 1.9, Y - 0.6, -0.6], [s * 1.9, gy - 0.2, -2.6], 0.06, 0xa9b2bb); }
   for (const m of kit.build(A, 'sureEkrani')) g.add(m);
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 174; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
-  const grid = document.createElement('canvas'); grid.width = 512; grid.height = 174; { const k = grid.getContext('2d'); k.fillStyle = 'rgba(0,0,0,.42)'; for (let i = 0; i < 512; i += 5) k.fillRect(i, 0, 1.4, 174); for (let i = 0; i < 174; i += 5) k.fillRect(0, i, 512, 1.4); } // LED noktaları
+  // Zemin, başlık ve bütün rakamlar dokuya bir kez basılır; süre değişince yalnız dörtgenlerin yeri değişir. Tuvali saniyede
+  // on kez yeniden çizip ekran kartına göndermek bitişe yaklaşırken telefonu bekletiyordu.
+  const HARF = '0123456789:.', EN = 512, BY = 450, HU = 70, cv = document.createElement('canvas'); cv.width = EN; cv.height = BY; const c = cv.getContext('2d'), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+  c.fillStyle = '#06080b'; c.fillRect(0, 0, EN, BY); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace';
+  const hucre = (k) => [k % 7 * HU, 175 + Math.floor(k / 7) * 145]; for (let k = 0; k < HARF.length; k++) { const [x0, y0] = hucre(k); c.fillText(HARF[k], x0 + HU / 2, y0 + 54); }
+  c.fillStyle = '#59d0ff'; drawText(c, tabela('SÜRE'), 256, 32, 18, 'center', 0.15); c.fillStyle = 'rgba(0,0,0,.42)'; for (let i = 0; i < EN; i += 5) c.fillRect(i, 0, 1.4, BY); for (let i = 0; i < BY; i += 5) c.fillRect(0, i, EN, 1.4); // LED noktaları
+  const DN = 10, geo = new THREE.BufferGeometry(), P = new THREE.BufferAttribute(new Float32Array(DN * 12), 3), U = new THREE.BufferAttribute(new Float32Array(DN * 8), 2), I = []; for (let k = 0; k < DN; k++) I.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
+  geo.setAttribute('position', P); geo.setAttribute('uv', U); geo.setIndex(I);
+  // ekranın (x0,y0)-(x1,y1) pikselleri dokunun (u,v) köşesinden okunur
+  const yaz = (k, x0, y0, x1, y1, u, v) => { for (const [q, x, y] of [[0, x0, y1], [1, x1, y1], [2, x1, y0], [3, x0, y0]]) { P.setXYZ(k * 4 + q, (x / EN - 0.5) * w, (0.5 - y / 174) * h, 0); U.setXY(k * 4 + q, (u + x - x0) / EN, 1 - (v + y - y0) / BY); } };
   let last = ''; const st = { ms: 0 };
-  const draw = (txt) => { last = txt; c.fillStyle = '#06080b'; c.fillRect(0, 0, 512, 174); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffb020'; c.font = '900 118px ui-monospace, Menlo, Consolas, monospace'; c.fillText(txt, 256, 104); c.fillStyle = '#59d0ff'; drawText(c, tabela('SÜRE'), 256, 32, 18, 'center', 0.15); c.drawImage(grid, 0, 0); t.needsUpdate = true; };
-  draw('0:00.0');
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.set(wx, p.y0 + Y, wz); m.rotation.y = yaw; m.name = 'sureEkrani'; g.add(m);
+  const draw = (txt) => { last = txt; const n = Math.min(7, txt.length), sol = Math.floor((EN - n * HU) / 10) * 5; yaz(0, 0, 0, EN, 50, 0, 0); yaz(1, 0, 50, sol, 174, 0, 50); for (let k = 0; k < 7; k++) { const x0 = sol + Math.min(k, n) * HU, x1 = k < n ? x0 + HU : x0; yaz(2 + k, x0, 50, x1, 174, ...hucre(Math.max(0, HARF.indexOf(txt[k] || '0')))); } yaz(9, sol + n * HU, 50, EN, 174, sol + n * HU, 50); P.needsUpdate = U.needsUpdate = true; };
+  draw('0:00.0'); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.hypot(w, h) / 2);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.set(wx, p.y0 + Y, wz); m.rotation.y = yaw; m.name = 'sureEkrani'; g.add(m);
   updaters.push((dt, time, cam) => { if (!cam || (cam.x - wx) ** 2 + (cam.z - wz) ** 2 > 150 * 150) return; const ds = Math.floor(st.ms / 100), txt = `${Math.floor(ds / 600)}:${String(Math.floor(ds / 10) % 60).padStart(2, '0')}.${ds % 10}`; if (txt !== last) draw(txt); });
   return st;
 }
