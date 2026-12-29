@@ -171,12 +171,13 @@ function eachInstance(im) {
 
 // Aynı malzemeli, yerinden oynamayan yapı parçaları (direk, ev, tribün) bölge bölge tek ağda birleşir: daha az çizim çağrısı
 function mergeStatic(g) {
+  const BH = 600; // 300 m hücreyle lift direkleri karede 30 çizimdi (dört malzeme x hücre); 600 ile 16, üçgen yalnız %15 fazla
   const groups = new Map();
   for (const m of g.children) {
     if (!m.isMesh || m.isInstancedMesh || !BIRLES.has(m.name) || Array.isArray(m.material) || m.material.transparent || m.children.length || !m.visible) continue;
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     m.updateMatrix(); const c = _v.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrix);
-    const k = [m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, !!m.geometry.index, Object.keys(m.geometry.attributes).sort(), Math.floor(c.x / 300), Math.floor(c.z / 300)].join();
+    const k = [m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, !!m.geometry.index, Object.keys(m.geometry.attributes).sort(), Math.floor(c.x / BH), Math.floor(c.z / BH)].join();
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
@@ -315,9 +316,9 @@ function shown(o, root) { for (let q = o; q; q = q.parent) { if (!q.visible) ret
 // Harita kurulup gökyüzü ve gölge pişirmesi bittikten sonra bir kez çağrılır.
 export function* optimizeSteps(g) {
   const one = (name) => g.getObjectsByProperty('name', name).filter((m) => m.isMesh && m.geometry.index);
-  for (const m of one('arazi')) splitMesh(m, (x, y, z) => Math.floor(x / 240) + ',' + Math.floor(z / 240));
+  for (const m of one('arazi')) splitMesh(m, (x, y, z) => Math.floor(x / 480) + ',' + Math.floor(z / 480)); // 240 m hücreyle karede 38 çizimdi; 480 ile 12 çizim, üçgen yalnız %17 fazla
   yield;
-  for (const m of one('karYigini')) splitMesh(m, (x, y, z) => Math.floor(x / 160) + ',' + Math.floor(z / 160));
+  for (const m of one('karYigini')) splitMesh(m, (x, y, z) => Math.floor(x / 320) + ',' + Math.floor(z / 320));
   yield;
   for (const m of one('siradag')) splitMesh(m, (x, y, z) => Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 3)));
   yield;
@@ -341,7 +342,7 @@ export function* optimizeSteps(g) {
   return out;
 }
 const SABIT = new Set(['arazi', 'karYigini', 'cit', 'dagEvi', 'liftDirek', 'panoCerceve', 'reklamPano', 'tribun', 'istasyon', 'boya']);
-const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari']);
+const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'engelKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari']);
 const BIRLES = new Set(['liftDirek', 'dagEvi', 'istasyon', 'tribun', 'panoCerceve']);
 
 // ---------------- malzeme sınıfları ----------------
