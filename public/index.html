@@ -23,7 +23,7 @@
         const G = window.__game, W = G && G.world, q = W && W.quality, r = G && G.race, fps = Math.round(n * 1000 / (t - t0));
         if (r && r !== old) { old = r; worst = 0; }
         if (r && !r.myFinished && performance.now() - r.startAt > 3000) worst = Math.min(worst || 999, fps);
-        b.textContent = 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
+        b.textContent = 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + (W && W.lowMem ? ' · TASARRUF' : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
         JS.ms = JS.n = 0; n = 0; t0 = t; } requestAnimationFrame(f); };
       requestAnimationFrame(f);
     });
