@@ -136,6 +136,7 @@ export function kayitGoster(O) {
     '', cev('ZAMANINDA GELEN KARE (ms)'), ...bol(O.zamaninda), '', cev('GECİKEN KARE (ms)') + ` (${O.gec.kare})`, ...bol(O.gec)];
   const sag = [cev('DENEMELER (geciken %, tur tur)'), ...O.deneme.map((v) => `  %${String(v.gecYuzde).padStart(2)}  [${v.tur.join(' ')}]  ${f(v.ara)} ms  ${cev(v.ad)}${v.gpu ? `  ${cev('ekran kartı')} ${f(v.gpu.ort)} / p95 ${f(v.gpu.p95)} / ${f(v.gpu.enCok)}` : ''}`),
     '', `${cev('koridorda')}: ${f(O.koridor.ara)} ms (${O.koridor.kare})   boost: ${f(O.boost.ara)} ms (${O.boost.kare})   ${cev('düz')}: ${f(O.duz.ara)} ms (${O.duz.kare})`,
+    ...(O.yukleme ? ['', `${cev('ağaç verisi yüklenen karelerde geciken')}: %${O.yukleme.var.gecYuzde} (${O.yukleme.var.kare})   ${cev('yüklemesiz')}: %${O.yukleme.yok.gecYuzde} (${O.yukleme.yok.kare})`] : []),
     '', cev('EN UZUN KARELER'), ...O.uzun.slice(0, 6).map((u) => '  ' + Object.entries(u).map(([k, v]) => `${k} ${typeof v === 'number' && k !== 'b' ? f(v) : v}`).join('  '))];
   d.innerHTML = `<div style="margin-bottom:8px;display:flex;gap:10px"><button id="tsKopya" style="font:700 13px system-ui;padding:8px 14px">${cev('Kopyala')}</button><button id="tsKapat" style="font:700 13px system-ui;padding:8px 14px">${cev('Kapat')}</button><span style="align-self:center;opacity:.7">${cev('Kopyala deyip sohbete yapıştır.')}</span></div>
     <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap"><pre style="margin:0;font:inherit">${sol.join('\n')}</pre><pre style="margin:0;font:inherit">${sag.join('\n')}</pre></div>`;

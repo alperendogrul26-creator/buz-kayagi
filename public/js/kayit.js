@@ -29,7 +29,7 @@ export function bitir() {
 export function baslat(V, blok, tur, bitti) { Object.assign(K, { on: true, F: [], S: {}, b: 0, V, blok, n: V.length * blok * tur, v: 0, k: 0, atla: Math.min(150, blok * 2), bitti, ad: 'kare', son: performance.now(), rafSon: 0 }); }
 
 const ISIN = 14; // deneme değişince ilk kareler sayılmaz (çözünürlük değişimi, gölgenin yeniden çizilmesi)
-// b: 1 rüzgâr koridoru, 2 boost, 4 havada, 8 karede birden çok fizik adımı, 16 fizik adımı yok
+// b: 1 rüzgâr koridoru, 2 boost, 4 havada, 8 karede birden çok fizik adımı, 16 fizik adımı yok, 32 kopya tamponu yeniden yüklendi (16 KB+)
 export function ozet(ek) {
   const F = K.F, n = F.length; if (!n) return null;
   const y = (v) => Math.round(v * 100) / 100, top = (L, f) => L.reduce((s, x) => s + f(x), 0);
@@ -45,6 +45,9 @@ export function ozet(ek) {
       const o = { ad: V.ad, kare: L.length, ara: L.length ? y(top(L, (f) => f.g) / L.length) : 0, gecYuzde: L.length ? Math.round(100 * L.filter((f) => f.g > 20).length / L.length) : 0, tur, cagri: L.length ? y(top(L, (f) => top(Object.entries(f.S), ([k, v]) => (k === 'bosta' ? 0 : v))) / L.length) : 0 };
       if (L.length && L.some((f) => f.S['ciz:gpu'] != null)) { const q = L.map((f) => f.S['ciz:gpu'] || 0).sort((a, b) => a - b); o.gpu = { ort: y(top(q, (x) => x) / q.length), p95: y(q[Math.floor(q.length * 0.95)]), enCok: y(q[q.length - 1]) }; }
       return o; }),
+    // kopya tamponunun yeniden yüklendiği kareler (bütün denemelerde): o karenin ve bir sonrakinin gecikme oranı, yüklemesiz karelere karşı
+    yukleme: (() => { const L = F.filter((f) => f.k >= ISIN), yz = (T) => ({ kare: T.length, gecYuzde: T.length ? Math.round(1000 * T.filter((f) => f.g > 20).length / T.length) / 10 : 0 }), i = new Set(); F.forEach((f, k) => { if (f.b & 32) { i.add(f); if (F[k + 1]) i.add(F[k + 1]); } });
+      return { var: yz(L.filter((f) => i.has(f))), yok: yz(L.filter((f) => !i.has(f))) }; })(),
     // en uzun 8 olağan kare: hangi bölüm uzamış
     uzun: [...O0].sort((a, b) => b.g - a.g).slice(0, 8).map((f) => ({ g: y(f.g), b: f.b, ...Object.fromEntries(Object.entries(f.S).filter(([, v]) => v >= 1).map(([k, v]) => [k, y(v)])) })) };
 }

@@ -23,6 +23,7 @@ import { watchUpdates } from './update.js';
 import { cev, dil, dilSec } from './dil.js';
 import { Tempo } from './tempo.js';
 import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
+import { yukleme } from './perf.js';
 import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
@@ -882,14 +883,12 @@ $('durKayit').onclick = () => {
   const V = [
     { ad: 'olağan' },
     { ad: 'yazılar gizli', ac: () => { hud.style.visibility = 'hidden'; const r = rozet(); if (r) r.style.visibility = 'hidden'; }, kapat: () => { hud.style.visibility = ''; const r = rozet(); if (r) r.style.visibility = ''; } },
-    { ad: 'çözünürlük x1.5', ac: () => world._setPR(Math.min(pr0, 1.5)), kapat: () => world._setPR(pr0) },
+    { ad: 'ağaç verisi her değişimde yeniden yüklenir (eski yol)', ac: () => { yukleme.hep = false; }, kapat: () => { yukleme.hep = true; } },
     { ad: 'bekleyerek', ac: () => { world._kip = 'bekle'; }, kapat: () => { world._kip = null; } },
-    { ad: 'eski düzen', ac: () => { world._kip = 'yok'; hudHer = true; }, kapat: () => { world._kip = null; hudHer = false; } },
-    { ad: 'yazılar her karede', ac: () => { hudHer = true; }, kapat: () => { hudHer = false; } },
   ];
   devamEt();
-  baslat(V, window.__kayitBlok || 75, 4, async () => {
-    sm.render = ciz0; world._teshis = world._kayit = false; world._kip = null; hudHer = false;
+  baslat(V, window.__kayitBlok || 110, 4, async () => {
+    sm.render = ciz0; world._teshis = world._kayit = false; world._kip = null; hudHer = false; yukleme.hep = true;
     const st = race && race.entries.get(myId) && race.entries.get(myId).st;
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
     const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
