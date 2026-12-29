@@ -1220,7 +1220,7 @@ export class World {
   }
 
   resize() {
-    this._sizeDirty = false;
+    this._sizeDirty = false; this._tuvalBos = true; // boyut değişince tuval silinir
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     if (this.composer) {
@@ -2968,13 +2968,24 @@ export class World {
       if (K.on && !sk.isMe && id !== '__preview') { const p = sk.root.position; _v.set(p.x, p.y + 1, p.z); if (_v.distanceToSquared(this.camera.position) < 1600 && _fr.containsPoint(_v)) K.r++; }
     }
     iz('ciz:sahne');
+    // sıralı düzen (main.js frame): sahne şimdi ekran dışına çizilir, ekrana sonraki yenilenişte sunum() verir
+    if (this.boru && this.composer) { this.composer.sahne(); this.renderer.getContext().flush(); this._sunulacak = { dt, t: this.time }; return; }
+    this._sunulacak = null;
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
-    iz('ciz:cizgi');
-    // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
     if (focus && (focus.preview || focus.menu || focus.kursu)) this.cizgi.ayar(0, false);
-    else { const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, this.time, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }
+    else this._cizgiCiz(dt, this.time);
     this._gonder();
+  }
+  // hız ve rüzgâr çizgileri yalnız yarışta, bitmiş görüntünün üstüne
+  _cizgiCiz(dt, t) { iz('ciz:cizgi'); const e = this.renderer.domElement; this.cizgi.ciz(this.renderer, dt, t, e.clientWidth || innerWidth, e.clientHeight || innerHeight); }
+
+  // Sıralı düzende hazır sahneyi ekrana verir (tek geçiş). sakla: aynı görüntü bir sonraki yenilenişte de verilebilsin.
+  sunum(sakla) {
+    const s = this._sunulacak; if (!s || !this.composer) return false;
+    this.composer.son(); this._cizgiCiz(s.dt, s.t); this._gonder(); this._tuvalBos = false;
+    if (sakla) s.dt = 0; else this._sunulacak = null;
+    return true;
   }
 
   // Kare biter bitmez çizim ekran kartına gönderilir. Tarayıcı bunu kendisi ancak yazılar ve göstergeler de işlendikten
