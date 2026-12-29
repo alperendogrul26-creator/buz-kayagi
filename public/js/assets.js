@@ -145,7 +145,7 @@ export class Assets {
     if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
     // parçalı kayakçı; ağ hatasında bir kez daha denenir
     const takim = this._say(loadTakim(this.renderer, lowMem()).catch(() => new Promise((r) => setTimeout(r, 900)).then(() => loadTakim(this.renderer, lowMem()))).catch(() => null));
-    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, firBranch, firBark, rockSet, cliffDiff, cliffNor, karTozu] = await Promise.all([
+    const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, firBranch, firBark, rockSet, cliffDiff, cliffNor, karTozu, pistIz] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t('trees.webp', true, false),
@@ -154,16 +154,17 @@ export class Assets {
       this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
       this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false), this._t('kar_tozu.webp', false, false),
+      gfxQuality() !== 'low' ? this._t('pist_iz.jpg', false) : null,
     ]);
     this.takim = await takim;
-    Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu });
+    Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu, pistIz });
     if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
     // Yön süzmesi (eğik yüzeyde okuma başına ek örnek) ekran kartında en pahalı doku ayarı: telefonda hepsi kapatılınca karede ~1 ms kazanılmıştı.
     // Zemin ekranın yarısı ve hep eğik: kar renginde 2, kabartısında 4 (tırmık izleri buradan), pürüzünde 1 yeter; taş ve ahşapta 4.
     // 8'e göre fark 1,4 milyon pikselde 100-170 piksel. Ağaç dokuları 8'de kalır (saydam kenarlarda fark görünür).
     const yon = (t, a) => { if (t) t.anisotropy = Math.min(a, t.anisotropy); };
-    yon(snowDiff, 2); yon(snowNor, 4); yon(snowRough, 1); yon(rockDiff, 4); yon(rockNor, 4);
+    yon(snowDiff, 2); yon(snowNor, 4); yon(snowRough, 1); yon(rockDiff, 4); yon(rockNor, 4); yon(pistIz, 4);
     if (this.kitTex) for (const k in this.kitTex) Promise.resolve(this.kitTex[k]).then((t) => yon(t, 4));
     if (cliffNor) cliffNor.anisotropy = 2;
     if (cliffDiff) cliffDiff.anisotropy = gfxQuality() === 'high' ? 8 : 2; // yandan bakılan yakın yüz bulanık kalmasın (yalnız kaya pikselinde okunur)
@@ -357,7 +358,7 @@ export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
 
 // Arazi: fotoğraf kar dokusu + eğimli yerlerde kaya + uzak tekrarı kıran ton farkı + güneşte kar pırıltısı
 export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
-  const hi = q !== 'low' && !!a.cliffDiff;
+  const hi = q !== 'low' && !!a.cliffDiff, iz = hi && !!a.pistIz && !!opt.iz;
   const mat = new THREE.MeshStandardMaterial({
     map: a.snowDiff, normalMap: a.snowNor, roughnessMap: a.snowRough,
     normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1, metalness: 0, vertexColors: true,
@@ -367,8 +368,10 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
   // büyük ölçekli güneş/gölge (aSun, harita açılırken hesaplanır) ve yavaşça geçen bulut gölgeleri
   if (hi && opt.sun) { mat.defines.TERRAIN_SUN = ''; if (opt.cloud) mat.defines.TERRAIN_CLOUD = ''; }
   if (hi && opt.far) mat.defines.TERRAIN_FAR = '';
-  mat.customProgramCacheKey = () => 'terrain' + q + (opt.far ? 'u' : '') + (opt.sun ? 's' : '') + (opt.cloud ? 'b' : '');
+  if (iz) mat.defines.TERRAIN_IZ = '';
+  mat.customProgramCacheKey = () => 'terrain' + q + (iz ? 'z' : '') + (opt.far ? 'u' : '') + (opt.sun ? 's' : '') + (opt.cloud ? 'b' : '');
   mat.onBeforeCompile = (sh) => {
+    if (iz) sh.uniforms.izMap = { value: a.pistIz };
     sh.uniforms.rockMap = { value: a.rockDiff };
     sh.uniforms.rockNor = { value: a.rockNor };
     sh.uniforms.cliffMap = { value: a.cliffDiff || a.rockDiff };
@@ -387,16 +390,20 @@ export function terrainMaterial(a, sunDir, half = 20, q = 'low', opt = {}) {
     }
     addWorldVaryings(sh);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float rockW;\nattribute float plat;\nvarying float vRockX;\nvarying float vLat;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\nattribute vec4 nz;\n#endif')
+      .replace('#include <common>', '#include <common>\nattribute float rockW;\nattribute float plat;\nvarying float vRockX;\nvarying float vLat;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\nattribute vec4 nz;\n#endif\n#ifdef TERRAIN_IZ\nattribute vec2 yol; attribute vec4 asin; varying vec2 vYol; varying vec4 vAsin;\n#endif')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vRockX = rockW;
 vLat = plat;
 #ifdef TERRAIN_HI
+  #ifdef TERRAIN_IZ
+    vYol = yol; vAsin = asin;
+  #endif
   vNz = nz; // yavaş değişen gürültüler harita kurulurken bir kez hesaplanır (world.js)
 #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D cliffMap;\nuniform sampler2D cliffNor;\nuniform vec3 sunDirX;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\n#endif\nuniform float uHalf;\nuniform vec3 uKaya;\nvarying float vRockX;\nvarying float vLat;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D cliffMap;\nuniform sampler2D cliffNor;\nuniform vec3 sunDirX;\n#ifdef TERRAIN_HI\nvarying vec4 vNz;\n#endif\nuniform float uHalf;\nuniform vec3 uKaya;\nvarying float vRockX;\nvarying float vLat;\n#ifdef TERRAIN_IZ\nuniform sampler2D izMap; varying vec2 vYol; varying vec4 vAsin;\n#endif')
       .replace('#include <map_fragment>', `#include <map_fragment>
+        float pistW = 1.0 - smoothstep(uHalf - 0.6, uHalf + 1.5, vLat), ribW = 1.0;
         #ifdef TERRAIN_HI
           float macroX = 0.93 + (vNz.y - 0.5) * 0.22; // aynı ton farkı, iki doku okuması daha az
         #else
@@ -449,6 +456,20 @@ vLat = plat;
           vec3 rockC = texture2D(rockMap, vMapUv * 0.45).rgb;
         #endif
         diffuseColor.rgb = mix(diffuseColor.rgb, rockC * uKaya * 1.05, rockF);
+        #ifdef TERRAIN_IZ
+          // kayılmış kar (tools/pist_iz.py): küçük izler ve aynı dokunun üç kat irisinden gelen dalgalı oluklar. vAsin: x çok kayılan yer, y kazınmış buz, z savrulup yığılan kar
+          vec2 izE = vec2(0.0); float izK = 0.0, buz = 0.0;
+          if (pistW > 0.0) {
+            vec2 iu = vec2(vYol.x / 8.0, vYol.y / 32.0);
+            vec3 i1 = texture2D(izMap, iu).xyz - vec3(0.5, 0.5, 0.62), i2 = texture2D(izMap, iu * vec2(0.17, 0.22) + 0.21).xyz - vec3(0.5, 0.5, 0.62);
+            float k1 = pistW * (0.06 + 0.9 * vAsin.x + 0.35 * vAsin.z), k2 = pistW * (0.25 + 0.6 * vAsin.x + 0.3 * vAsin.z);
+            izE = i1.xy * vec2(1.55, 1.35) * k1 + i2.xy * vec2(2.1, 1.8) * k2; izE /= 1.0 + 1.1 * length(izE); izK = clamp(i1.z * 1.1 * k1 + i2.z * 0.9 * k2, -0.5, 0.35);
+            buz = pistW * vAsin.y * smoothstep(0.12, -0.2, i2.z + i1.z * 0.5); ribW = 1.0 - smoothstep(0.15, 0.6, vAsin.x + i2.z * 0.8) * 0.92;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vColor * vec3(0.83, 0.85, 0.87), pistW * 0.85); // fotoğraftaki koyu çatlaklar pistte kir gibi duruyordu
+            diffuseColor.rgb *= 1.0 + izK * vec3(0.66, 0.46, 0.24); // çukur maviye döner, sırt açılır
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.66, 0.8), buz * 0.6);
+          }
+        #endif
         // ratrak izi: pistte boylamasına ince oluklar (kadife) ve 4 m'lik geçiş bantları
         {
           float onP = 1.0 - smoothstep(uHalf - 0.6, uHalf + 1.5, vLat);
@@ -456,10 +477,13 @@ vLat = plat;
           float rib = 0.5 + 0.5 * cos(vLat * 6.2832 * 5.0);
           rib = mix(rib, 0.5, clamp(w * 1.5, 0.0, 1.0));
           float band = step(0.5, fract(vLat / 4.2));
-          diffuseColor.rgb *= 1.0 - onP * (0.07 * rib + 0.025 * band);
+          diffuseColor.rgb *= 1.0 - onP * ribW * (0.07 * rib + 0.025 * band);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.9, rockF);`)
+        roughnessFactor = mix(roughnessFactor, 0.9, rockF);
+        #ifdef TERRAIN_IZ
+          roughnessFactor = mix(roughnessFactor, 0.36, buz * 0.8);
+        #endif`)
       .replace('#include <normal_fragment_maps>', `
         vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
         #ifdef TERRAIN_HI
@@ -470,6 +494,9 @@ vLat = plat;
         #endif
         mapN = normalize(mix(mapN, rockN, rockF));
         mapN.xy *= normalScale;
+        #ifdef TERRAIN_IZ
+          mapN.xy *= 1.0 - 0.65 * pistW;
+        #endif
         normal = normalize(tbn * mapN);
         #ifdef TERRAIN_HI
         {
@@ -494,9 +521,16 @@ vLat = plat;
               float fb = fract(vLat / 4.2), seam = 1.0 - smoothstep(0.0, 0.05, min(fb, 1.0 - fb));
               onP2 *= smoothstep(45.0, 32.0, dC);
               float slope = sin(vLat * 6.2832 * 5.0) * 0.32 * fade + (fb < 0.5 ? 1.0 : -1.0) * seam * 0.25;
-              normal = normalize(normal + gL * slope * onP2);
+              normal = normalize(normal + gL * slope * onP2 * ribW);
             }
           }
+          #ifdef TERRAIN_IZ
+          if (pistW > 0.0) { // izlerin eğimi: gE pistin enine, gB iniş yönüne bakan birim yön
+            vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx); float sg = sign(dot(dpx, r1));
+            vec3 gE = (dFdx(vYol.x) * r1 + dFdy(vYol.x) * r2) * sg, gB = (dFdx(vYol.y) * r1 + dFdy(vYol.y) * r2) * sg;
+            normal = normalize(normal - gE * inversesqrt(max(dot(gE, gE), 1e-12)) * izE.x - gB * inversesqrt(max(dot(gB, gB), 1e-12)) * izE.y);
+          }
+          #endif
         }
         #endif
         // rüzgâr dalgaları (sastrugi): pist dışındaki toz karda rüzgârın oyduğu kıvrımlı sırtlar

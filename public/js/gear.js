@@ -107,8 +107,15 @@ export function paintMaterial(A) {
 
 const BLUE = new THREE.Color(0x2f7cf0), ORANGE = new THREE.Color(0xff5a10);
 
+// çitin piste bakan yanında yığılan kar: [pist kenarından uzaklık, en çok yükseklik (m), ton]. Kar yığını ve üstündeki mavi boya aynı sayıları kullanır
+export const CIT_KARI = [[-2.6, -0.03, 0.9], [-1.7, 0.07, 0.86], [-1.1, 0.2, 1.02], [-0.6, 0.27, 1.04], [-0.1, 0.27, 0.98], [0.4, 0.38, 0.9]];
+export function citKari(i, side, j) {
+  const [, y] = CIT_KARI[j]; // boyunca yer yer kabarır, yer yer neredeyse kaybolur; üstü topak topak
+  return y <= 0 ? y : y * (0.3 + 0.95 * vnoise(i * 0.31, side * 5.9)) * (0.72 + 0.56 * vnoise(i * 1.3 + j * 7.7, side * 3.3 + j * 2.1));
+}
+
 // pist kenar çizgileri + yön okları
-export function buildPaint(track, hAt, mat) {
+export function buildPaint(track, hAt, mat, yigin = false) {
   const { samples, N, half } = track, out = [];
   for (const side of [-1, 1]) {
     const pt = new Paint(hAt), rows = [];
@@ -117,7 +124,9 @@ export function buildPaint(track, hAt, mat) {
       const s = samples[i], cx = s.x + s.nx * side * (half - 0.25), cz = s.z + s.nz * side * (half - 0.25);
       if (lx !== null && (cx - lx) * s.tx + (cz - lz) * s.tz < 0.5) continue;
       lx = cx; lz = cz;
-      rows.push([-0.52, -0.2, 0.2, 0.52].map((o, j) => { const x = cx + s.nx * o, z = cz + s.nz * o; return [x, hAt(x, z) + 0.17, z, j === 0 || j === 3 ? 0 : 1]; }));
+      if (yigin) { // yığının köşeleriyle aynı yerde: boya kabarık karın üstüne püskürtülmüş gibi durur
+        rows.push([1, 2, 3].map((j) => { const o = side * CIT_KARI[j][0], x = s.x + s.nx * (side * half + o), z = s.z + s.nz * (side * half + o); return [x, hAt(x, z) + citKari(i, side, j) + 0.06, z, j === 2 ? 1 : 0]; }));
+      } else rows.push([-0.52, -0.2, 0.2, 0.52].map((o, j) => { const x = cx + s.nx * o, z = cz + s.nz * o; return [x, hAt(x, z) + 0.17, z, j === 0 || j === 3 ? 0 : 1]; }));
     }
     pt.band(rows, BLUE); out.push(pt.mesh(mat));
   }
