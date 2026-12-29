@@ -2075,10 +2075,11 @@ export class World {
     sk.root.rotation.set(sk.pitch, st.heading + (st.spin || 0) * (sk.spinK ?? 1), sk.roll, 'YXZ');
     // serbest stil hareketi: ağırlık merkezi etrafında dönüş
     this._trick(sk, st, airH, dt);
-    this._trail(sk, st.x, yg, st.z, st.heading, !st.crash && !st.ghost && st.speed > 3 && airH < 0.15, st.drift ? 1 : 0);
+    const sade = this.dn && this.dn.kar && !sk.isMe; // deneme anahtarı: rakipler kar savurmaz, iz bırakmaz
+    this._trail(sk, st.x, yg, st.z, st.heading, !sade && !st.crash && !st.ghost && st.speed > 3 && airH < 0.15, st.drift ? 1 : 0);
     // kayakların savurduğu kar (_kayakKari) ve inişte yere çarpan kar
     const camD2 = (st.x - this.camera.position.x) ** 2 + (st.z - this.camera.position.z) ** 2;
-    if (!st.ghost && camD2 < 4900 && (this.quality !== 'low' || Math.random() < 0.5)) {
+    if (!sade && !st.ghost && camD2 < 4900 && (this.quality !== 'low' || Math.random() < 0.5)) {
       const fx2 = Math.sin(st.heading), fz2 = Math.cos(st.heading);
       const grounded = airH < 0.15;
       if (grounded && st.speed > 6 && !st.crash && !st.fin) this._kayakKari(st, dt, fx2, fz2, camD2);
@@ -2917,6 +2918,7 @@ export class World {
     this._stepFx(dt);
     if (this.coinT) this.coinT.value = this.time;
     this.scene.updateMatrixWorld();
+    if (this._rakipGizli || (this.dn && this.dn.rakip)) for (const sk of this.skiers.values()) if (!sk.isMe) sk.root.visible = false; // kayıt denemesi ya da deneme anahtarı; updateSkier sonraki karede geri açar
     if (this.gear) this.gear.update();
     this.camera.updateMatrixWorld();
     if (focus && focus.intro == null) firGoz.value.set(focus.x, (focus.y != null ? Math.max(focus.y, this._h(focus.x, focus.z)) : this._h(focus.x, focus.z)) + 0.9, focus.z, 1).applyMatrix4(this.camera.matrixWorldInverse).w = 1 + (this.kazaS || 0);
@@ -2928,7 +2930,7 @@ export class World {
     // iskelet verisi çizim başlamadan yüklenir (takim.js erkenYukle); kayıt açıkken 40 m içinde görünen rakip sayılır
     iskeletSaat.an++;
     for (const [id, sk] of this.skiers) {
-      if (this._rakipGizli && !sk.isMe) sk.root.visible = false; // kayıt denemesi; updateSkier sonraki karede geri açar
+      if (this.dn && !sk.isMe && !!sk._dnGolge !== !!this.dn.golge) { sk._dnGolge = !!this.dn.golge; sk.root.traverse((o) => { if (o.isMesh) { if (o.userData.dnGolge === undefined) o.userData.dnGolge = o.castShadow; o.castShadow = sk._dnGolge ? false : o.userData.dnGolge; } }); }
       if (!sk.root.visible) continue;
       if (sk.real && sk.real.erkenYukle) sk.real.erkenYukle(this.renderer);
       if (K.on && !sk.isMe && id !== '__preview') { const p = sk.root.position; _v.set(p.x, p.y + 1, p.z); if (_v.distanceToSquared(this.camera.position) < 1600 && _fr.containsPoint(_v)) K.r++; }

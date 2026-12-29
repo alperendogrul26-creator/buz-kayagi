@@ -876,6 +876,17 @@ $('durDevam').onclick = devamEt;
 if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durOlc').classList.remove('hidden');
 // "Ölçerek devam et": yarış sürer, 15 saniye boyunca her karenin süresi bölümlerine ayrılıp kaydedilir, sonra sonuç gösterilir
 if (location.pathname.includes('/deneme') || location.search.includes('olc')) $('durKayit').classList.remove('hidden');
+// Deneme anahtarları: yarış boyunca açık kalır; hangi parçanın telefonu yorduğunu oynayarak ayırmak için
+if (location.pathname.includes('/deneme') || location.search.includes('olc')) {
+  const dn = world.dn = { rakip: false, kar: false, golge: false, yazi: false }, kutu = $('durDeneme');
+  const uygula = () => { $('hud').style.visibility = dn.yazi ? 'hidden' : ''; };
+  for (const [k, ad] of [['rakip', 'Rakipler görünmez'], ['kar', 'Rakipler kar savurmaz'], ['golge', 'Rakipler gölgesiz'], ['yazi', 'Ekran yazıları gizli']]) {
+    const b = document.createElement('button'); b.className = 'ghostBtn'; b.style.cssText = 'min-height:34px;padding:4px 10px;font-size:13px';
+    const yaz = () => { b.textContent = (dn[k] ? '✓ ' : '') + cev(ad); b.style.background = dn[k] ? 'rgba(0,160,80,.7)' : ''; };
+    b.onclick = () => { dn[k] = !dn[k]; yaz(); uygula(); }; yaz(); kutu.appendChild(b);
+  }
+  kutu.classList.remove('hidden');
+}
 $('durKayit').onclick = () => {
   const R = world.renderer, sm = R.shadowMap, ciz0 = sm.render, hud = $('hud'), rozet = () => document.getElementById('denemeBilgi');
   sm.render = function (a, b, c) { iz('ciz:golge'); ciz0.call(sm, a, b, c); iz('ciz:sahne'); };
@@ -1121,8 +1132,10 @@ function collectCoins(st) {
   updateGoldHud();
 }
 function updateGoldHud() {
-  $('goldNum').textContent = profile.gold + (race ? race.gold : 0);
-  $('goldRace').textContent = race && race.gold ? `(+${race.gold})` : '';
+  // yalnız değişince yazılır: her karede aynı yazıyı yeniden yazmak tarayıcıya her karede yerleşim ve boyama yaptırır
+  const a1 = String(profile.gold + (race ? race.gold : 0)), a2 = race && race.gold ? `(+${race.gold})` : '', e1 = $('goldNum'), e2 = $('goldRace');
+  if (e1.textContent !== a1) e1.textContent = a1;
+  if (e2.textContent !== a2) e2.textContent = a2;
 }
 let trickNameT = 0;
 function showTrickName(txt, kazanc) {
