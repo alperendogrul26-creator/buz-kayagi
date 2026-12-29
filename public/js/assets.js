@@ -50,18 +50,24 @@ export function autoReport(s) {
 // bu cihaz bir sonraki açılıştan itibaren kendiliğinden bellek tasarrufuna geçer.
 // Uygulamayı elle kapatmak çökme sayılmaz (kapatılırken sayfaya haber gelmeyebilir): çökmede sayfa kendiliğinden
 // yeniden yüklenir, yani ya yükleme türü "reload" olur ya da son nabızdan hemen sonra açılır.
-const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem', NABIZ = 'buzkayagi_nabiz', OLCUT = 'buzkayagi_lowmem_olcut';
+// Tek belirti yetmez: uygulamayı kapatıp hemen açmak da aynı görünür (güçlü telefonda tasarrufu boşuna açıyordu; tasarrufta
+// yarış öncesi hazırlık atlandığı için oyun takılıyordu). Tasarruf ancak 10 dakika içinde ikinci belirtide açılır.
+const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem', NABIZ = 'buzkayagi_nabiz', OLCUT = 'buzkayagi_lowmem_olcut', SUPHE = 'buzkayagi_cokme_suphe';
 try {
-  // eski ölçüt elle kapatmayı da çökme sayıyordu: o ölçütle açılmış tasarruf bir kez kaldırılır
-  if (localStorage.getItem(OLCUT) !== '2') { localStorage.setItem(OLCUT, '2'); localStorage.removeItem(SAFE); if (localStorage.getItem(AUTO) === '{"lv":0}') localStorage.removeItem(AUTO); }
+  // eski ölçütler elle kapatmayı (2'den önce) ya da kapatıp hemen açmayı (3'ten önce) çökme sayıyordu: öyle açılmış tasarruf bir kez kaldırılır
+  if (localStorage.getItem(OLCUT) !== '3') { localStorage.setItem(OLCUT, '3'); localStorage.removeItem(SAFE); localStorage.removeItem(SUPHE); if (localStorage.getItem(AUTO) === '{"lv":0}') localStorage.removeItem(AUTO); }
   const gezinme = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const cokme = (gezinme && gezinme.type === 'reload') || Date.now() - (+localStorage.getItem(NABIZ) || 0) < 3000;
   const nabiz = () => { if (document.visibilityState === 'visible') localStorage.setItem(NABIZ, Date.now()); };
   setInterval(nabiz, 1000);
   if (localStorage.getItem(BOOT) === '1' && cokme) {
-    // tasarruf açıkken yine çöktüyse otomatik ayar en düşüğe iner
-    if (localStorage.getItem(SAFE) === '1') localStorage.setItem(AUTO, JSON.stringify({ lv: 0 }));
-    localStorage.setItem(SAFE, '1');
+    const simdi = Date.now(), onceki = +localStorage.getItem(SUPHE) || 0;
+    localStorage.setItem(SUPHE, simdi);
+    if (simdi - onceki < 600000) {
+      // tasarruf açıkken yine çöktüyse otomatik ayar en düşüğe iner
+      if (localStorage.getItem(SAFE) === '1') localStorage.setItem(AUTO, JSON.stringify({ lv: 0 }));
+      localStorage.setItem(SAFE, '1');
+    }
   }
   localStorage.setItem(BOOT, '1');
   addEventListener('pagehide', () => localStorage.setItem(BOOT, '0'));

@@ -28,6 +28,7 @@ export function watchUpdates(isIdle) {
     } catch (e) { return; }
     // jenerik oynayıp bittiyse yenilenen sayfada baştan oynamasın
     try { if (!document.getElementById('jenerik')) sessionStorage.setItem('buzkayagi_jenerik', '1'); } catch (e) { /* kayıt kapalı */ }
+    try { localStorage.setItem('buzkayagi_boot', '0'); } catch (e) { /* kayıt kapalı */ } // bilerek yenileniyor: çökme koruması (assets.js) bunu çökme saymasın
     location.replace(`${location.pathname}?v=${live}${location.hash}`);
   };
   check();
