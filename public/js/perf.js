@@ -46,6 +46,11 @@ function sunNear(sun, s) {
 }
 
 // Aynı ağ ve malzemeyi kullanan çok kopyalı parçaları tek çizimde toplar; yalnız görüş içindeki öbekler tampona yazılır.
+// Ağaç kartlarında (8 üçgen, toplu ağ başına 1800 kopya) görüş her değiştiğinde tamponun tamamı ekran kartına yeniden
+// yüklenirdi (118 KB'a kadar, hızlı gidişte birkaç karede bir). Onlarda her öbeğin tampondaki yeri artık
+// sabittir ve hepsi çizilir: tampon bir kez yüklenir, görüş dışındaki kopya yalnız köşe hesabına girer (haritanın bütün ağaç
+// kartları 43 bin üçgen). Gizlenen öbeğin (yakına gelince 3D ağaca dönen kartlar) yalnız kendi aralığı sıfırlanır (~2 KB).
+export const yukleme = { hep: true };
 class CullBatch {
   constructor(g, parts) {
     const p0 = parts[0], cap = parts.reduce((n, p) => n + p.count, 0), color = !!p0.instanceColor;
@@ -55,6 +60,7 @@ class CullBatch {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.receiveShadow = p0.receiveShadow; m.name = p0.name; m.frustumCulled = false; m.count = 0; m.visible = false;
     m.userData.batch = this;
+    this.hepOlur = cap >= 300 && !p0.castShadow && (p0.geometry.index ? p0.geometry.index.count : p0.geometry.attributes.position.count) / 3 <= 20; // yalnız ağaç kartları (8 üçgen)
     // gölge atanlar: tamponun başında gölge kutusuna girenler durur, gölge geçişi yalnız onları çizer
     this.n = this.nS = 0;
     if (m.castShadow = p0.castShadow) {
@@ -65,12 +71,30 @@ class CullBatch {
     for (const p of parts) g.remove(p);
     g.add(m);
   }
-  update(fr, sun) {
-    let changed = false;
+  update(fr, sun) { // dönen: ekran kartına yüklenecek bayt
+    const hep = this.hepOlur && yukleme.hep, m = this.mesh, M = m.instanceMatrix, C = m.instanceColor;
+    const gecis = hep !== this.hepti; this.hepti = hep;
+    if (hep) {
+      let bayt = 0, off = 0;
+      if (gecis) { M.clearUpdateRanges(); if (C) C.clearUpdateRanges(); }
+      for (const c of this.cells) {
+        const on = c.src.visible ? 1 : 0, k = c.src.count;
+        if (gecis || on !== c.on) {
+          c.on = on;
+          if (on) M.array.set(c.src.instanceMatrix.array.subarray(0, k * 16), off * 16); else M.array.fill(0, off * 16, (off + k) * 16); // sıfır ölçek: görünmez
+          if (gecis && C) C.array.set(c.src.instanceColor.array.subarray(0, k * 3), off * 3);
+          if (!gecis) { M.addUpdateRange(off * 16, k * 16); bayt += k * 64; }
+          M.needsUpdate = true;
+        }
+        off += k;
+      }
+      if (gecis) { bayt = off * (C ? 76 : 64); if (C) C.needsUpdate = true; m.count = this.n = this.nS = off; m.visible = off > 0; } // tamamı bir kez
+      return bayt;
+    }
+    let changed = gecis;
     const cast = this.mesh.castShadow;
     for (const c of this.cells) { const on = !c.src.visible ? 0 : cast && sunNear(sun, c.sphere) ? 2 : fr.intersectsSphere(c.sphere) ? 1 : 0; if (on !== c.on) { c.on = on; changed = true; } }
-    if (!changed) return;
-    const m = this.mesh, M = m.instanceMatrix, C = m.instanceColor;
+    if (!changed) return 0;
     let n = 0;
     for (const k of [2, 1]) {
       for (const c of this.cells) if (c.on === k) {
@@ -82,6 +106,7 @@ class CullBatch {
     }
     m.count = this.n = n; m.visible = n > 0;
     for (const [a, k] of [[M, 16], [C, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+    return n * (C ? 76 : 64);
   }
 }
 

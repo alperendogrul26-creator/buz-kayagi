@@ -14,7 +14,7 @@ import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
-import { iz } from './kayit.js';
+import { iz, K } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
@@ -2923,7 +2923,7 @@ export class World {
     else firGoz.value.w = 0;
     iz('ciz:ayikla');
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-    if (this.batches) for (const b of this.batches) b.update(_fr, this.sun);
+    if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun); if (K.on && bayt >= 16384) K.b |= 32; }
     if (this.coinMesh) this.coins.update(_fr, this.camera.position);
     iz('ciz:sahne');
     if (this.composer) this.composer.render();
