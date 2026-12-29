@@ -99,25 +99,33 @@ export function buildDeadTree(seed, H = 10) {
   return g;
 }
 
-// ağaç ve kaya dibindeki kar halkası: içte çukur, çevrede kabarık kenar, dışta yerle bir (yarıçap 1 birim)
-export function buildSnowCollar(pit = 0.12) {
-  const PR = [[0.6, -pit], [0.86, 0.08], [1.02, 0.13], [1.2, 0.085], [1.42, 0.025], [1.7, -0.05]], K = 14, P = [], U = [], I = [];
+// ağaç ve kaya dibinde biriken kar (yarıçap 1 birim = engelin gövdesi). Yerel -z yokuş yukarı: orada yüksek ve dik,
+// arkada (aşağı tarafta) alçak ve uzun kuyruk. Orta kısmı engelin içinde kalır, dışı saydamlaşarak piste karışır
+export function buildSnowPile() {
+  const PR = [[0, 0.3], [0.55, 0.32], [0.9, 0.33], [1.08, 0.3], [1.25, 0.15], [1.45, 0.04], [1.75, 0]], AL = [1, 1, 1, 1, 0.9, 0.5, 0], K = 22, P = [], U = [], I = [], C = [];
+  // engele değen yer mavimsi gölgede, tepe parlak
+  const RK = [[0.6, 0.72, 0.9], [0.6, 0.72, 0.9], [0.8, 0.88, 1], [1.12, 1.1, 1.08], [0.92, 0.96, 1.02], [0.74, 0.84, 0.97], [0.85, 0.92, 1]];
   for (let k = 0; k <= K; k++) {
-    const t = (k % K) / K * 6.2832, w = 1 + 0.12 * Math.sin(t * 3 + 1) + 0.07 * Math.sin(t * 5), hh = 1 + 0.35 * Math.sin(t * 2 + 0.6);
-    for (const [q, y] of PR) { P.push(Math.cos(t) * q * w, y > 0 ? y * hh : y, Math.sin(t) * q * w); U.push(Math.cos(t) * q * 0.4, Math.sin(t) * q * 0.4); }
+    const t = (k % K) / K * 6.2832, sn = Math.sin(t), yuk = Math.max(0, -sn), alt = Math.max(0, sn);
+    const w = 1 + 0.09 * Math.sin(t * 3 + 1) + 0.06 * Math.sin(t * 7), uz = 0.12 * yuk + 0.45 * alt * alt, hh = (1 + 0.4 * yuk - 0.25 * alt) * (1 + 0.16 * Math.sin(t * 4 + 0.6) + 0.1 * Math.sin(t * 9));
+    PR.forEach(([q, y], j) => {
+      const r = q * (1 + (w - 1 + uz) * Math.min(1, Math.max(0, (q - 0.6) / 0.8))), kaba = Math.sin((k % K) * 12.9898 + j * 78.233) * 43758.5453, top = 1 + (j > 1 && j < 6 ? (kaba - Math.floor(kaba) - 0.5) * 0.5 : 0); // topak topak
+      P.push(Math.cos(t) * r, y > 0 ? y * (j ? hh * top : 1) : y, sn * r); U.push(Math.cos(t) * r * 0.4, sn * r * 0.4); C.push(...RK[j], AL[j]);
+    });
   }
-  // dış kenar saydamlaşarak kara karışır (köşe rengi alfası)
-  const C = [], AL = [1, 1, 1, 0.8, 0.3, 0];
-  for (let k = 0; k <= K; k++) for (const a of AL) C.push(1, 1, 1, a);
   const M = PR.length;
-  for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a = k * M + j, b = a + M; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  for (let k = 0; k < K; k++) for (let j = 0; j < M - 1; j++) { const a = k * M + j, b = a + M; if (j) I.push(a, b, a + 1); I.push(b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
   g.setIndex(I); g.computeVertexNormals();
-  if (g.attributes.normal.getY(M + 3) < 0) { I.reverse(); g.setIndex(I); g.computeVertexNormals(); }
-  // dış kenarın normali düz: halka çevresindeki karla aynı ışığı alır, kenar çizgisi görünmez
+  if (g.attributes.normal.getY(M + 1) < 0) { I.reverse(); g.setIndex(I); g.computeVertexNormals(); }
   const nr = g.attributes.normal;
-  for (let k = 0; k <= K; k++) for (const j of [M - 2, M - 1]) nr.setXYZ(k * M + j, 0, 1, 0);
+  for (let j = 0; j < M; j++) { // dikişteki iki köşenin normali aynı
+    const x = nr.getX(j) + nr.getX(K * M + j), y = nr.getY(j) + nr.getY(K * M + j), z = nr.getZ(j) + nr.getZ(K * M + j), l = Math.hypot(x, y, z) || 1;
+    for (const k of [0, K]) nr.setXYZ(k * M + j, x / l, y / l, z / l);
+  }
+  // dış kenarın normali düz: yığın çevresindeki karla aynı ışığı alır, kenar çizgisi görünmez
+  for (let k = 0; k <= K; k++) nr.setXYZ(k * M + M - 1, 0, 1, 0);
   return g;
 }
 
