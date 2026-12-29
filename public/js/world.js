@@ -736,7 +736,9 @@ export class World {
           im.setMatrixAt(k, m4);
         });
         im.castShadow = true; im.receiveShadow = true;
-        g.add(im);
+        // pistteki kayalar haritanın tamamında tek ağdı: görüş dışındakiler de hem sahnede hem gölgede çiziliyordu (karede 75 bin üçgen).
+        // 40 m'lik öbeklere ayrılır, perf.js bunları tek çizimde yalnız görünenleriyle toplar
+        if (kind === 'ice') g.add(im); else { im.name = 'engelKaya'; this._addCells(g, im, 40); }
         // yassı kaya: önünde zıplama işareti (sarı ok)
         if (kind === 'slab') {
           const tex = this.jumpTex ||= canvasTex(128, 128, (c, w, h) => {

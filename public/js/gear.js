@@ -366,8 +366,9 @@ export function buildFences(g, track, hAt, addCells, sway) {
   for (const side of [-1, 1]) {
     const pts = line(side, 0.4);
     pts.forEach((p, k) => { if (k % 3 === 0) posts.push(p); });
-    // 90 noktalık (~180 m) parçalar: görüş dışındaki çit çizilmez
-    for (let k = 0; k < pts.length - 1; k += 90) { const m = new THREE.Mesh(netStrip(pts.slice(k, k + 91), hAt, 1.4, 3), mat); m.castShadow = true; m.customDepthMaterial = depth; m.renderOrder = 2; m.name = 'cit'; g.add(m); }
+    // 240 noktalık (~480 m) parçalar: görüş dışındaki çit çizilmez (90 noktayla karede 23 çizimdi; file çok az üçgen, çizim sayısı pahalı)
+    const N = 240;
+    for (let k = 0; k < pts.length - 1; k += N) { const m = new THREE.Mesh(netStrip(pts.slice(k, k + N + 1), hAt, 1.4, 3), mat); m.castShadow = true; m.customDepthMaterial = depth; m.renderOrder = 2; m.name = 'cit'; g.add(m); }
   }
   // direk: ince gövde, ucunda turuncu bant, tepede kar, dipte birikmiş kar
   const stem = new THREE.CylinderGeometry(0.042, 0.05, 1.55, 6, 1, true); stem.translate(0, 0.77, 0);
