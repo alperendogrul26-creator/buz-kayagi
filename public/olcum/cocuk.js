@@ -23,6 +23,7 @@
   const raf = window.requestAnimationFrame.bind(window);
   const ben = (G, r) => { const e = r.entries.get(G.myId); return e && e.st; };
   window.requestAnimationFrame = (g) => raf((t) => {
+    if (D.kapali) return;
     const G = window.__game, T = G && G.tempo, c = T && T.cizilen, a = performance.now(); g(t);
     if (!T || g.name !== 'frame' || T.cizilen === c) return;
     const js = performance.now() - a, r = G.race;
@@ -46,7 +47,13 @@
       durum: Object.fromEntries(Object.entries(D.durum).map(([k, v]) => [k, v[0] + '/' + v[1]])), yer: D.kac.slice(0, 120) } });
   }
   // üst sayfa bu sürümü kaldırmadan önce ekran kartı belleğini bıraktırır
-  window.otoKapat = () => { try { const R = __game.world.renderer; R.setAnimationLoop(null); R.forceContextLoss(); R.dispose(); } catch (e) { /* hazır değildi */ } };
+  const TUVAL = new Set(), gc = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (...a) { TUVAL.add(this); return gc.apply(this, a); };
+  window.otoKapat = () => {
+    D.kapali = true;
+    try { const R = __game.world.renderer; R.setAnimationLoop(null); R.forceContextLoss(); R.dispose(); } catch (e) { /* hazır değildi */ }
+    for (const c of TUVAL) { try { c.width = c.height = 0; } catch (e) { /* aktarılmış tuval */ } } TUVAL.clear();
+  };
   let asama = 0, t0 = performance.now();
   const z = setInterval(() => {
     const G = window.__game; if (!G) return;

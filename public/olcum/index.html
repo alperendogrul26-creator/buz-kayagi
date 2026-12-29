@@ -14,7 +14,7 @@ table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3p
 </style></head><body>
 <div id="kutu">
   <h1>Kare ölçümü</h1>
-  <p id="acik">Telefonu yan çevir, şarja takma, sesi istersen kıs. Başlat'a dokun ve telefonu masaya bırak. Oyun yaklaşık 12 dakika kendi kendine kısa yarışlar yapar, bitince sonuç burada çıkar. Bu sırada başka uygulamaya geçme.</p>
+  <p id="acik">Telefonu yan çevir, şarja takma, sesi istersen kıs. Başlat'a dokun ve telefonu masaya bırak. Oyun yaklaşık 12 dakika kendi kendine kısa yarışlar yapar, bitince sonuç burada çıkar. Bu sırada başka uygulamaya geçme. Her yarışın sonucu hemen saklanır; sayfa kapanırsa kaldığı yerden devam edebilirsin.</p>
   <button id="basla">Başlat</button><button id="kopya" class="gizli">Kopyala</button><button id="bastan" class="ikinci gizli">Baştan başla</button><button id="geri" class="ikinci">Oyuna dön</button>
   <p id="uyari" style="color:#ffb4a8"></p><div id="tablo"></div>
 </div>
@@ -23,14 +23,19 @@ table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3p
 const S = [ // [ad, klasör, ek]
   ['Canlı', 'a', ''], ['1. adım: pistler, rakipler, ses', 'b', ''], ['2. adım: yeni arayüz', 'c', ''], ['3. adım: harita kimliği, ağaçlar', 'd', ''],
   ['Deneme (bugünkü)', 'e', ''], ['Deneme, yazılar kapalı', 'e', 'yazisiz'], ['Deneme, ses kapalı', 'e', 'sessiz']];
-const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), AD = 'oto_sonuc_v1', $ = (i) => document.getElementById(i);
-// ikinci tur ters sırada: telefonun ısınması bütün sürümlere eşit yansır
-const SIRA = []; for (let t = 0; t < TUR; t++) for (let i = 0; i < S.length; i++) SIRA.push(t % 2 ? S.length - 1 - i : i);
+const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), AD = 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
+// karışık sıra, ikinci tur ters: telefonun ısınması bütün sürümlere eşit yansır
+const KARMA = [4, 0, 2, 6, 1, 3, 5], SIRA = []; for (let t = 0; t < TUR; t++) SIRA.push(...(t % 2 ? KARMA.slice().reverse() : KARMA));
 if (Q.get('sira')) SIRA.splice(0, 99, ...Q.get('sira').split(',').map(Number));
 let O = null; try { O = JSON.parse(localStorage.getItem(AD)); } catch (e) { /* yok */ }
-if (O && (Date.now() - O.at > 5400000 || O.sure !== String(SURE))) O = null;
+if (O && (Date.now() - O.at > 21600000 || O.sure !== String(SURE))) O = null;
 let ctx = null, kazan = null, kilit = null, calisiyor = false, cerceve = null;
-window.sesAl = () => { if (!ctx) return null; if (kazan) kazan.disconnect(); kazan = ctx.createGain(); kazan.connect(AudioContext_hedef); Object.defineProperty(ctx, 'destination', { get: () => kazan, configurable: true }); return ctx; };
+// kapanan yarışın müziği ve rüzgârı durdurulup bırakılır; yoksa çözülmüş ses dosyaları bellekte birikir
+const KAYNAK = new Set();
+const sesBirak = () => { for (const n of KAYNAK) { try { n.stop(); } catch (e) { /* başlamamış */ } try { n.disconnect(); if ('buffer' in n) n.buffer = null; } catch (e) { /* bırakılmış */ } } KAYNAK.clear(); if (kazan) kazan.disconnect(); kazan = null; };
+window.sesAl = () => { if (!ctx) return null; sesBirak(); if (ctx.state !== 'running') ctx.resume();
+  for (const ad of ['createBufferSource', 'createOscillator']) ctx[ad] = function () { const n = Object.getPrototypeOf(ctx)[ad].call(ctx); KAYNAK.add(n); n.addEventListener('ended', () => KAYNAK.delete(n)); return n; };
+  kazan = ctx.createGain(); kazan.connect(AudioContext_hedef); Object.defineProperty(ctx, 'destination', { get: () => kazan, configurable: true }); return ctx; };
 let AudioContext_hedef = null;
 const kaydet = () => localStorage.setItem(AD, JSON.stringify(O));
 const uyanik = async () => { try { if ('wakeLock' in navigator && !kilit) { kilit = await navigator.wakeLock.request('screen'); kilit.addEventListener('release', () => { kilit = null; }); } } catch (e) { $('uyari').textContent = 'Ekran kendiliğinden kapanabilir: Ayarlar > Ekran ve Parlaklık > Otomatik Kilit bölümünü bu ölçüm için uzat.'; } };
@@ -38,17 +43,17 @@ const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 function goster() {
   const n = O ? O.F.length : 0, bitti = n >= SIRA.length;
   $('basla').classList.toggle('gizli', bitti); $('basla').textContent = n ? `Kaldığı yerden devam et (${n}/${SIRA.length})` : 'Başlat';
-  $('kopya').classList.toggle('gizli', !bitti); $('bastan').classList.toggle('gizli', !n);
+  $('kopya').classList.toggle('gizli', !n); $('kopya').classList.toggle('ikinci', !bitti); $('bastan').classList.toggle('gizli', !n);
   $('acik').classList.toggle('gizli', bitti);
   if (!n) { $('tablo').innerHTML = ''; return; }
   $('tablo').innerHTML = '<table><tr><th>Sürüm</th><th>Kaçan kare</th><th>En düşük fps</th><th>Kod</th></tr>' + S.map(([ad], i) => { const L = O.F.filter((f) => f.s === i && f.kare); return L.length ? `<tr><td>${ad}</td><td>${L.map((f) => '%' + f.kacan).join(' ve ')}</td><td>${L.map((f) => f.enDusuk).join(' ve ')}</td><td>${L.map((f) => f.js).join(' ve ')} ms</td></tr>` : ''; }).join('') + '</table>';
-  if (bitti) $('uyari').textContent = 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.';
+  $('uyari').textContent = bitti ? 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.' : n >= S.length ? 'Ölçüm yarıda kaldı ama buraya kadarki sonuç yeterli: Kopyala deyip sohbete yapıştırabilirsin.' : 'Ölçüm yarıda kaldı. Sonuçlar duruyor, kaldığı yerden devam et.';
 }
 function birYaris(i) {
   return new Promise((bit) => {
     const [ad, k, ek] = S[i], f = cerceve = document.createElement('iframe'); let son = '', hata = '', olduMu = false, gizlendi = false;
     f.allow = 'autoplay; accelerometer; gyroscope';
-    const kapan = async (r) => { if (olduMu) return; olduMu = true; clearTimeout(z); removeEventListener('message', al); document.removeEventListener('visibilitychange', gor); try { f.contentWindow.otoKapat(); } catch (e) { /* yüklenmedi */ } await bekle(300); f.src = 'about:blank'; await bekle(500); f.remove(); await bekle(1200); bit({ ...r, ...(hata ? { hata } : {}), ...(gizlendi ? { gizlendi: 1 } : {}) }); };
+    const kapan = async (r) => { if (olduMu) return; olduMu = true; clearTimeout(z); removeEventListener('message', al); document.removeEventListener('visibilitychange', gor); try { f.contentWindow.otoKapat(); } catch (e) { /* yüklenmedi */ } sesBirak(); await bekle(300); f.src = 'about:blank'; await bekle(500); f.remove(); cerceve = null; await bekle(1500); bit({ ...r, ...(hata ? { hata } : {}), ...(gizlendi ? { gizlendi: 1 } : {}) }); };
     const al = (e) => { if (e.source !== f.contentWindow || !e.data || !e.data.oto) return; if (e.data.hata) hata = e.data.hata; if (e.data.durum) son = e.data.durum; if (e.data.sonuc) kapan(e.data.sonuc); };
     const gor = () => { if (document.hidden) gizlendi = true; else uyanik(); };
     addEventListener('message', al); document.addEventListener('visibilitychange', gor);
@@ -59,9 +64,10 @@ function birYaris(i) {
 async function calis() {
   if (calisiyor) return; calisiyor = true;
   if (!O) O = { at: Date.now(), sure: String(SURE), F: [], ekran: `${innerWidth}x${innerHeight} x${devicePixelRatio}`, tekBasina: !!navigator.standalone };
+  else { O.acilis = (O.acilis || 1) + 1; (O.kapandi ||= []).push(O.suan); } // sayfa kaç kez yeniden açıldı
   kaydet(); $('kutu').classList.add('gizli'); $('serit').classList.remove('gizli');
   while (O.F.length < SIRA.length) {
-    const i = SIRA[O.F.length]; let r = await birYaris(i);
+    const i = SIRA[O.F.length]; O.suan = O.F.length + ':' + i; kaydet(); let r = await birYaris(i);
     if (r.gizlendi && !O.tekrar) { O.tekrar = 1; continue; } // ekran kapandı ya da başka uygulamaya geçildi: bir kez yinelenir
     O.tekrar = 0; O.F.push({ s: i, ad: S[i][0], ...r }); kaydet();
   }
