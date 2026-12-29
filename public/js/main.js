@@ -894,14 +894,14 @@ $('durKayit').onclick = () => {
     sm.render = ciz0; world._teshis = world._kayit = false; world._kip = null; hudHer = false; yukleme.hep = true; iskeletSaat.erken = true; world._rakipGizli = false;
     const st = race && race.entries.get(myId) && race.entries.get(myId).st;
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
-    const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
+    const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, prTavan: world.maxPR, tasarruf: !!world.lowMem, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
     if (race && !race.myFinished) duraklat(true);
     (await import('./teshis.js')).kayitGoster(O);
   });
 };
 $('durOlc').onclick = async () => {
   const st = race && race.entries.get(myId) && race.entries.get(myId).st;
-  (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0 });
+  (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0, prTavan: world.maxPR, tasarruf: !!world.lowMem });
 };
 $('durAyar').onclick = openSettings;
 $('durTekrar').onclick = () => { const lv = soloMode; yarisKapat(); leaveSolo(); startSolo(lv); };
