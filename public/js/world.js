@@ -2884,9 +2884,9 @@ export class World {
       this.darbeK = (this.darbeK || 0) * Math.exp(-dt * 5); this.darbeS = yum(this.darbeS, this.darbeK, 22);
       const dist = 3.3 - this.darbeS * 0.9 + fast * 0.5 + this.boostS * 0.5 + this.driftS * 0.25 + gs * 0.7 + this.takS * 2.6 + this.kazaS * 1.6, yana = this.takS * 1.3 + this.kazaS * 2.2; // yakın takip: kayakçı ekranda büyük
       // viraj kamerası: gelen dönemece önceden bakar, dışından dolanır ve içine yatar. Pistin yönünden hesaplanır, tuş basışıyla titremez;
-      // havada, taklada, çarpınca ve geri sayımda kapanır. virajK: 0 kapalı, 1 tam (Alpi onaylayınca 1)
+      // havada, taklada, çarpınca ve geri sayımda kapanır. virajK: 0 kapalı, 1 tam
       this.yerS = yum(this.yerS, focus.air || focus.trick || focus.crash || front || focus.ready || focus.kutla > 0 ? 0 : 1, focus.air || focus.crash ? 7 : 3);
-      const vK = (this.virajK ?? 0) * this.yerS * THREE.MathUtils.smoothstep(focus.speed, 5, 18);
+      const vK = (this.virajK ?? 1) * this.yerS * THREE.MathUtils.smoothstep(focus.speed, 5, 18);
       let don = 0;
       if (focus.yol != null && this.track) {
         const S = this.track.samples, yon = (d) => { const f = Math.max(0, Math.min(S.length - 1.001, d / 2)), i = f | 0, a = S[i], b = S[i + 1], t = f - i; return Math.atan2(a.tx + (b.tx - a.tx) * t, a.tz + (b.tz - a.tz) * t); };
