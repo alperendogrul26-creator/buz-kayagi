@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0a1a3a">
+<title>Ski Cross kare ölçümü</title>
+<style>
+html,body{margin:0;height:100%;background:#0a1a3a;color:#fff;font:500 16px/1.45 system-ui,sans-serif;overflow:hidden}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0a1a3a}
+#kutu{position:fixed;inset:0;overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));box-sizing:border-box}
+h1{font-size:21px;margin:0 0 8px}p{margin:0 0 10px;max-width:640px}
+button{font:700 17px system-ui;padding:12px 24px;border:0;border-radius:10px;background:#ffc93c;color:#0a1a3a;margin:4px 10px 10px 0}button.ikinci{background:#33508a;color:#fff}
+#serit{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom));z-index:5;background:rgba(10,30,60,.75);padding:1px 10px;border-radius:8px;font:600 11px system-ui;pointer-events:none;white-space:nowrap}
+table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3px 12px 3px 0;text-align:left}.gizli{display:none}
+</style></head><body>
+<div id="kutu">
+  <h1>Kare ölçümü</h1>
+  <p id="acik">Telefonu yan çevir, şarja takma, sesi istersen kıs. Başlat'a dokun ve telefonu masaya bırak. Oyun yaklaşık 12 dakika kendi kendine kısa yarışlar yapar, bitince sonuç burada çıkar. Bu sırada başka uygulamaya geçme.</p>
+  <button id="basla">Başlat</button><button id="kopya" class="gizli">Kopyala</button><button id="bastan" class="ikinci gizli">Baştan başla</button><button id="geri" class="ikinci">Oyuna dön</button>
+  <p id="uyari" style="color:#ffb4a8"></p><div id="tablo"></div>
+</div>
+<div id="serit" class="gizli"></div>
+<script>
+const S = [ // [ad, klasör, ek]
+  ['Canlı', 'a', ''], ['1. adım: pistler, rakipler, ses', 'b', ''], ['2. adım: yeni arayüz', 'c', ''], ['3. adım: harita kimliği, ağaçlar', 'd', ''],
+  ['Deneme (bugünkü)', 'e', ''], ['Deneme, yazılar kapalı', 'e', 'yazisiz'], ['Deneme, ses kapalı', 'e', 'sessiz']];
+const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), AD = 'oto_sonuc_v1', $ = (i) => document.getElementById(i);
+// ikinci tur ters sırada: telefonun ısınması bütün sürümlere eşit yansır
+const SIRA = []; for (let t = 0; t < TUR; t++) for (let i = 0; i < S.length; i++) SIRA.push(t % 2 ? S.length - 1 - i : i);
+if (Q.get('sira')) SIRA.splice(0, 99, ...Q.get('sira').split(',').map(Number));
+let O = null; try { O = JSON.parse(localStorage.getItem(AD)); } catch (e) { /* yok */ }
+if (O && (Date.now() - O.at > 5400000 || O.sure !== String(SURE))) O = null;
+let ctx = null, kazan = null, kilit = null, calisiyor = false, cerceve = null;
+window.sesAl = () => { if (!ctx) return null; if (kazan) kazan.disconnect(); kazan = ctx.createGain(); kazan.connect(AudioContext_hedef); Object.defineProperty(ctx, 'destination', { get: () => kazan, configurable: true }); return ctx; };
+let AudioContext_hedef = null;
+const kaydet = () => localStorage.setItem(AD, JSON.stringify(O));
+const uyanik = async () => { try { if ('wakeLock' in navigator && !kilit) { kilit = await navigator.wakeLock.request('screen'); kilit.addEventListener('release', () => { kilit = null; }); } } catch (e) { $('uyari').textContent = 'Ekran kendiliğinden kapanabilir: Ayarlar > Ekran ve Parlaklık > Otomatik Kilit bölümünü bu ölçüm için uzat.'; } };
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+function goster() {
+  const n = O ? O.F.length : 0, bitti = n >= SIRA.length;
+  $('basla').classList.toggle('gizli', bitti); $('basla').textContent = n ? `Kaldığı yerden devam et (${n}/${SIRA.length})` : 'Başlat';
+  $('kopya').classList.toggle('gizli', !bitti); $('bastan').classList.toggle('gizli', !n);
+  $('acik').classList.toggle('gizli', bitti);
+  if (!n) { $('tablo').innerHTML = ''; return; }
+  $('tablo').innerHTML = '<table><tr><th>Sürüm</th><th>Kaçan kare</th><th>En düşük fps</th><th>Kod</th></tr>' + S.map(([ad], i) => { const L = O.F.filter((f) => f.s === i && f.kare); return L.length ? `<tr><td>${ad}</td><td>${L.map((f) => '%' + f.kacan).join(' ve ')}</td><td>${L.map((f) => f.enDusuk).join(' ve ')}</td><td>${L.map((f) => f.js).join(' ve ')} ms</td></tr>` : ''; }).join('') + '</table>';
+  if (bitti) $('uyari').textContent = 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.';
+}
+function birYaris(i) {
+  return new Promise((bit) => {
+    const [ad, k, ek] = S[i], f = cerceve = document.createElement('iframe'); let son = '', hata = '', olduMu = false, gizlendi = false;
+    f.allow = 'autoplay; accelerometer; gyroscope';
+    const kapan = async (r) => { if (olduMu) return; olduMu = true; clearTimeout(z); removeEventListener('message', al); document.removeEventListener('visibilitychange', gor); try { f.contentWindow.otoKapat(); } catch (e) { /* yüklenmedi */ } await bekle(300); f.src = 'about:blank'; await bekle(500); f.remove(); await bekle(1200); bit({ ...r, ...(hata ? { hata } : {}), ...(gizlendi ? { gizlendi: 1 } : {}) }); };
+    const al = (e) => { if (e.source !== f.contentWindow || !e.data || !e.data.oto) return; if (e.data.hata) hata = e.data.hata; if (e.data.durum) son = e.data.durum; if (e.data.sonuc) kapan(e.data.sonuc); };
+    const gor = () => { if (document.hidden) gizlendi = true; else uyanik(); };
+    addEventListener('message', al); document.addEventListener('visibilitychange', gor);
+    const z = setTimeout(() => kapan({ kare: 0, takildi: son || 'açılmadı' }), +SURE * 1000 + 90000);
+    $('serit').textContent = `${O.F.length + 1} / ${SIRA.length} · ${ad}`; f.src = `${k}/index.html?v=${ek}&sure=${SURE}&o=${O.at}`; document.body.appendChild(f);
+  });
+}
+async function calis() {
+  if (calisiyor) return; calisiyor = true;
+  if (!O) O = { at: Date.now(), sure: String(SURE), F: [], ekran: `${innerWidth}x${innerHeight} x${devicePixelRatio}`, tekBasina: !!navigator.standalone };
+  kaydet(); $('kutu').classList.add('gizli'); $('serit').classList.remove('gizli');
+  while (O.F.length < SIRA.length) {
+    const i = SIRA[O.F.length]; let r = await birYaris(i);
+    if (r.gizlendi && !O.tekrar) { O.tekrar = 1; continue; } // ekran kapandı ya da başka uygulamaya geçildi: bir kez yinelenir
+    O.tekrar = 0; O.F.push({ s: i, ad: S[i][0], ...r }); kaydet();
+  }
+  calisiyor = false; $('kutu').classList.remove('gizli'); $('serit').classList.add('gizli'); if (kilit) kilit.release(); goster();
+}
+$('basla').onclick = () => {
+  if (innerHeight > innerWidth && 'ontouchstart' in window) { $('uyari').textContent = 'Önce telefonu yan çevir, sonra Başlat’a dokun.'; return; }
+  $('uyari').textContent = '';
+  if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { ctx = new AC(); AudioContext_hedef = ctx.destination; ctx.resume(); } }
+  uyanik(); calis();
+};
+$('kopya').onclick = async (e) => { try { await navigator.clipboard.writeText(JSON.stringify(O)); e.target.textContent = 'Kopyalandı'; } catch (x) { e.target.textContent = 'Kopyalanamadı, ekran görüntüsü al'; } };
+$('bastan').onclick = () => { O = null; localStorage.removeItem(AD); $('uyari').textContent = ''; goster(); };
+$('geri').onclick = () => { location.href = '../'; };
+goster();
+</script></body></html>
