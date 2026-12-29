@@ -13,12 +13,19 @@ export function kareBas(now) {
   if (!K.on) return;
   const t = performance.now();
   // yarışa dönüşün ilk saniyeleri sayılmaz: ilk deneme hep olağan oyun olduğu için ona haksızlık olurdu
-  if (K.rafSon) { if (K.atla > 0) K.atla--; else { K.S[K.ad] = (K.S[K.ad] || 0) + (t - K.son); K.F.push({ g: now - K.rafSon, b: K.b, r: K.r, v: K.v, k: K.k++, S: K.S }); } }
-  K.S = {}; K.b = 0; K.r = 0; K.rafSon = now; K.ad = 'kare'; K.son = t;
+  if (K.rafSon) { if (K.atla > 0) K.atla--; else { K.S[K.ad] = (K.S[K.ad] || 0) + (t - K.son); K.F.push({ g: now - K.rafSon, b: K.b, r: K.r, v: K.v, t: K.t, k: K.k++, S: K.S }); } }
+  K.S = {}; K.b = 0; K.r = 0; K.rafSon = now; K.ad = 'bas'; K.son = t;
   if (K.F.length >= K.n) return bitir();
   // sıradaki deneme: aynı yarışta, aynı dakikada bir özellik kısa süre kapatılır; fark gerçek koşulda görülür
-  const v = Math.floor(K.F.length / K.blok) % K.V.length;
+  const o = Math.floor(K.F.length / K.blok), n = K.V.length, v = sira(o, n);
+  K.t = Math.floor(o / n);
   if (v !== K.v) { K.V[K.v].kapat && K.V[K.v].kapat(); K.v = v; K.k = 0; K.V[v].ac && K.V[v].ac(); }
+}
+// Denemelerin sırası her turda değişir: her deneme her turda başka bir denemenin ardından gelir (sıra sabitken olağan oyun
+// hep "bekleyerek" denemesinin ardından ölçülüyor, ona haksızlık oluyordu). İlk blok olağan oyundur.
+function sira(o, n) {
+  const t = Math.floor(o / n), i = o % n, z = i === 0 ? 0 : i % 2 ? (i + 1) / 2 : n - i / 2; // 0 1 5 2 4 3: ardışık farklar hep ayrı
+  return (z + t) % n;
 }
 export function bitir() {
   if (!K.on) return;
@@ -26,7 +33,7 @@ export function bitir() {
   const f = K.bitti; K.bitti = null; f && f();
 }
 // V: [{ ad, ac, kapat }] denemeler (ilki olağan oyun); her biri blok kare sürer, tur kez dönülür
-export function baslat(V, blok, tur, bitti) { Object.assign(K, { on: true, F: [], S: {}, b: 0, r: 0, V, blok, n: V.length * blok * tur, v: 0, k: 0, atla: Math.min(150, blok * 2), bitti, ad: 'kare', son: performance.now(), rafSon: 0 }); }
+export function baslat(V, blok, tur, bitti) { Object.assign(K, { on: true, F: [], S: {}, b: 0, r: 0, V, blok, n: V.length * blok * tur, v: 0, t: 0, k: 0, atla: Math.min(150, blok * 2), bitti, ad: 'bas', son: performance.now(), rafSon: 0 }); }
 
 const ISIN = 14; // deneme değişince ilk kareler sayılmaz (çözünürlük değişimi, gölgenin yeniden çizilmesi)
 // r: 40 m içinde görünen rakip sayısı
@@ -42,8 +49,8 @@ export function ozet(ek) {
     olagan: ort(O0), gec: ort(O0.filter((f) => f.g > 20)), zamaninda: ort(O0.filter((f) => f.g <= 20)), koridor: ort(O0.filter((f) => f.b & 1)), boost: ort(O0.filter((f) => f.b & 2)), duz: ort(O0.filter((f) => !(f.b & 3))),
     // denemeler: geciken kare yüzdesi (tur tur) ve ortalama kare arası
     deneme: K.V.map((V, i) => { const L = F.filter((f) => f.v === i && f.k >= ISIN), tur = [];
-      for (let t = 0; t * K.blok * K.V.length < n; t++) { const a = (t * K.V.length + i) * K.blok, T = F.slice(a, a + K.blok).filter((f) => f.v === i && f.k >= ISIN); if (T.length > 10) tur.push(Math.round(100 * T.filter((f) => f.g > 20).length / T.length)); }
-      const o = { ad: V.ad, kare: L.length, ara: L.length ? y(top(L, (f) => f.g) / L.length) : 0, gecYuzde: L.length ? Math.round(100 * L.filter((f) => f.g > 20).length / L.length) : 0, tur, cagri: L.length ? y(top(L, (f) => top(Object.entries(f.S), ([k, v]) => (k === 'bosta' ? 0 : v))) / L.length) : 0 };
+      for (let t = 0; t * K.blok * K.V.length < n; t++) { const T = L.filter((f) => f.t === t); if (T.length > 10) tur.push(Math.round(100 * T.filter((f) => f.g > 20).length / T.length)); }
+      const o = { ad: V.ad, kare: L.length, ara: L.length ? y(top(L, (f) => f.g) / L.length) : 0, gecYuzde: L.length ? Math.round(100 * L.filter((f) => f.g > 20).length / L.length) : 0, kacan: L.length ? Math.round(1000 * L.filter((f) => f.g > 27).length / L.length) / 10 : 0, tur, cagri: L.length ? y(top(L, (f) => top(Object.entries(f.S), ([k, v]) => (k === 'bosta' ? 0 : v))) / L.length) : 0 };
       if (L.length && L.some((f) => f.S['ciz:gpu'] != null)) { const q = L.map((f) => f.S['ciz:gpu'] || 0).sort((a, b) => a - b); o.gpu = { ort: y(top(q, (x) => x) / q.length), p95: y(q[Math.floor(q.length * 0.95)]), enCok: y(q[q.length - 1]) }; }
       return o; }),
     // kopya tamponunun yeniden yüklendiği kareler (bütün denemelerde): o karenin ve bir sonrakinin gecikme oranı, yüklemesiz karelere karşı
