@@ -28,6 +28,7 @@ import { iskeletSaat } from './takim.js';
 import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const COLORS = ['#e63946', '#1d7bf2', '#2bb673', '#f4a100', '#9b5de5', '#ff6fb5', '#00b8c4', '#ff7a1a'];
 const ITEM_COLOR = { speed: 0xffc531, ghost: 0x9fe8ff, bullet: 0xff4d4d };
 const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
@@ -1133,6 +1134,7 @@ function collectCoins(st) {
   updateGoldHud();
 }
 function updateGoldHud() {
+  if (gost.an && race) return; // oyunun tuvalinde çiziliyor
   // yalnız değişince yazılır: her karede aynı yazıyı yeniden yazmak tarayıcıya her karede yerleşim ve boyama yaptırır
   const a1 = String(profile.gold + (race ? race.gold : 0)), a2 = race && race.gold ? `(+${race.gold})` : '', e1 = $('goldNum'), e2 = $('goldRace');
   if (e1.textContent !== a1) e1.textContent = a1;
@@ -1531,6 +1533,7 @@ function standings() {
 // HUD'a yalnız değer değişince yazılır: aynı yazıyı her karede yeniden yazmak tarayıcıya boşuna iş çıkarır
 const yaz = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
 const stil = (el, ad, v) => { const k = '_' + ad; if (el[k] !== v) { el[k] = v; el.style[ad] = v; } };
+const notYaz = (h) => { if (race.notH !== h) { race.notH = h; $('finishNote').innerHTML = h; } };
 function setRing(id, v) {
   const el = $(id);
   stil(el, 'strokeDasharray', `${(v * 100).toFixed(0)} 200`);
@@ -1550,14 +1553,74 @@ let hudAir = false;
 // Sürekli değişen göstergeler (süre, hız, halkalar, mini harita) üç karede bir, aynı karede yazılır: aradaki iki karede
 // tarayıcının yeniden işleyeceği yazı kalmaz (iPhone ölçümü: yazılar gizliyken geciken kare yarıya iniyor).
 let hudHer = false, hudTik = true;
+// Göstergeler iPhone'da oyunun kendi tuvaline çizilir (js/gosterge.js); tuval ekrana göre çok kabaysa yazı bulanıklaşacağı için
+// sayfadaki yazılara dönülür. ?gost=0 / ?gost=1 elle seçer.
+const GOST = /[?&]gost=1/.test(location.search) || (!/[?&]gost=0/.test(location.search) && IOS);
+const gost = { acik: GOST, an: false }, harfler = () => [...new Set(cev('BİTİŞE {0} m') + cev('BİTTİ') + '0123456789')].join('');
+const GR = { iz1: [255, 140, 40, 242], iz2: [235, 245, 255, 242], zemin: [12, 24, 40, 140], cember: [255, 255, 255, 179], beyaz: [255, 255, 255, 255], siyah: [17, 17, 17, 255], kutu: [255, 210, 26, 255], sari: [255, 196, 0, 255], ray: [7, 20, 42, 128], bekle: [255, 255, 255, 217], mavi: [76, 195, 255, 255], dolu: [255, 194, 74, 255], cubuk: [8, 20, 46, 115], golge: [5, 18, 40, 97], iyi: [109, 240, 168, 255], kotu: [255, 139, 155, 255] }, posRenk = [255, 255, 255, 255];
+const hexRenk = {}, hx = (h) => hexRenk[h] ||= [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 255];
+function gostAyar() {
+  const G = world.gost, R = world.renderer, e = R.domElement, hud = $('hud'), c = hud.className, an = !!G && gost.acik && !!world.composer && R.getPixelRatio() >= Math.min(1.5, window.devicePixelRatio || 1) && !/\bhidden\b/.test(c);
+  if (an !== gost.an) { gost.an = an; hud.classList.toggle('cizili', an); if (!an) updateGoldHud(); }
+  if (!G) return false;
+  G.acik = an; if (!an) return false;
+  G.yerles(e.clientWidth || innerWidth, e.clientHeight || innerHeight, R.getPixelRatio(), race.harf ||= harfler(), race.adlar && race.adlar.length === race.entries.size ? race.adlar : (race.adlar = [...race.entries.values()].map((q) => oyuncuAdi(q.ro.id, q.ro.name))));
+  if (G.doku.version !== G.yuklu) { G.yuklu = G.doku.version; R.initTexture(G.doku); } // harf dokusu göstergeler görünmeden önce yüklenir
+  const yok = /\bintro\b/.test(c) || hud.style.visibility === 'hidden', bit = /\bbitti\b/.test(c), h = yok || bit ? 0 : 1;
+  if (h !== G.hedef || yok) G.gorun(h, yok ? 0 : bit ? 0.3 : 0.18);
+  return true;
+}
+let readyT = 0;
+// süre, hız, mesafe, ilerleme çubuğu, altın ve boost halkası
+function gostYaz(st, kmh, hizli, tms, fill, pend, now) {
+  const G = world.gost, Y = G.yer; G.basla();
+  G.yazi('timer', fmtTime(tms), Y.timer.x + Y.timer.w / 2, Y.timer.y, 0.5);
+  G.yazi('hiz', String(kmh), Y.spdNum.x + Y.spdNum.w / 2, Y.spdNum.y, 0.5, hizli ? GR.sari : null);
+  G.yazi('lap', st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD))), Y.lap.x, Y.lap.y);
+  // sıra: değişince büyüyüp yeşil ya da kırmızı yanar; sıralama kutusu birkaç saniye görünür
+  if (race.sira) {
+    const t = Math.min(1, (now - (race.posT || -1e9)) / 500), k = 1 - Math.pow(1 - t, 1.65), b = race.posIyi ? 1.5 : 1.3, c = race.posIyi ? GR.iyi : GR.kotu; posRenk[0] = c[0] + (255 - c[0]) * k; posRenk[1] = c[1] + (255 - c[1]) * k; posRenk[2] = c[2] + (255 - c[2]) * k;
+    G.buyut(b + (1 - b) * k, Y.pos.x, Y.pos.y + Y.pos.h / 2); const en = G.yazi('pos', String(race.sira), Y.pos.x, Y.pos.y, 0, posRenk); G.yazi('ek', '/' + race.siraN, Y.pos.x + en, Y.ek.y, 0, posRenk); G.buyut(1);
+    const hz = race.siraGor ? 1 : 0, o = race.siraOp = Math.max(0, Math.min(1, (race.siraOp || 0) + (hz ? 1 : -1) * Math.min(0.1, (now - (race.siraAn || now)) / 1000) / 0.3)); race.siraAn = now;
+    if (o > 0 && race.siraL) { const q = Y.sira, al = (r) => [r[0], r[1], r[2], r[3] * o], w = q.ad + Math.max(...race.siraL.map((x) => G.ad(x.name, 0, 0))) + q.sag;
+      race.siraL.forEach((x, i) => { const y = q.y + i * q.adim, ben = x.id === myId, r = al(ben ? q.yazi : GR.beyaz); G.kutu(q.x, y, w, q.h, al(ben ? q.ben : q.zemin)); G.yazi('siraNo', String(race.siraA + i + 1), q.x + q.no, y + q.noY, 0, r); G.kutu(q.x + q.kare, y + q.kareY, q.kareEn, q.kareEn, al(hx(x.color))); G.ad(x.name, q.x + q.ad, y + q.adY, r); }); }
+  }
+  const p = Y.prog, e = 3 * 0.21256, x = p.x + e, w = p.w - 2 * e, y = p.y, b = p.y + p.h, d = w * Math.min(1, Math.max(0, st.trackD / track.finishD)); // -12 derece eğik çubuk
+  G.duz([x + e, y, x + w + e, y, x + w - e, b, x - e, b], GR.cubuk); G.duz([x + e, y, x + d + e, y, x + d - e, b, x - e, b], GR.sari);
+  const a = G.yazi('altin', String(profile.gold + race.gold), Y.goldNum.x, Y.goldNum.y); if (race.gold) G.yazi('kazanc', `(+${race.gold})`, Y.goldNum.x + a + 5, Y.goldNum.y + (Y.goldNum.h - Y.goldRace.sat) / 2);
+  const h = Y.halka; if (st.bar >= 1) { if (!readyT) readyT = now; } else readyT = 0;
+  const f = readyT ? ((now - readyT) / 700) % 2 : 0, u = f > 1 ? 2 - f : f, o = 1 + 0.06 * u * u * (3 - 2 * u), r = h.r * o, k = h.k * o; // dolu düğmenin nabzıyla birlikte
+  const gb = G.golgeB * o; G.maske(h.x - gb, h.y - gb, h.x + gb, h.y + gb, G.golgeD, GR.golge); G.yay(h.x, h.y, r, k, 1, GR.ray); if (pend > 0.01) G.yay(h.x, h.y, r, k, pend, GR.bekle); if (fill > 0.01) G.yay(h.x, h.y, r, k, fill, st.bar >= 1 ? GR.dolu : GR.mavi);
+}
+// mini harita: drawMinimap'in aynısı, oyunun tuvaline
+function gostHarita(me) {
+  const G = world.gost, M = G.yer.minimap, R = M.w / 2, cx = M.x + R, cy = M.y + R, menzil = 170, k = R / menzil, ch = Math.cos(me.heading), sh = Math.sin(me.heading), sm = track.samples;
+  const X = (x, z) => cx + ((z - me.z) * sh - (x - me.x) * ch) * k, Y = (x, z) => cy - ((x - me.x) * sh + (z - me.z) * ch) * k;
+  G.daire(cx, cy, R - 0.5, GR.zemin);
+  // yol: 6 m aralıkla (haritada 2 piksel); aralık sabit noktalara oturur, yoksa kenar ilerledikçe titrer
+  const ci = Math.max(0, Math.min(track.N - 1, Math.round(me.trackD / 2) || 0)), span = Math.ceil(menzil * 1.5 / 2), a = Math.max(0, Math.ceil((ci - span) / 3) * 3), b = Math.min(track.N - 1, ci + span), P = [];
+  for (let i = a; i <= b; i += 3) P.push(X(sm[i].x, sm[i].z), Y(sm[i].x, sm[i].z));
+  const n = P.length / 2, N = [];
+  for (let i = 0; i < n; i++) { const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1), dx = P[i1 * 2] - P[i0 * 2], dy = P[i1 * 2 + 1] - P[i0 * 2 + 1], l = Math.hypot(dx, dy) || 1; N.push(-dy / l, dx / l); }
+  for (const [en, r] of [[(track.half + 1) * k, GR.iz1], [track.half * k, GR.iz2]]) for (let i = 0; i + 1 < n; i++) { const j = i * 2; if (Math.hypot(P[j] - cx, P[j + 1] - cy) > R + 12 && Math.hypot(P[j + 2] - cx, P[j + 3] - cy) > R + 12) continue; G.serit(P[j], P[j + 1], N[j], N[j + 1], P[j + 2], P[j + 3], N[j + 2], N[j + 3], en, r, 4); if (!i && !a) G.uc(P[0], P[1], -N[1], N[0], en, r, 4); if (i === n - 2 && b === track.N - 1) G.uc(P[j + 2], P[j + 3], N[j + 3], -N[j + 2], en, r, 4); }
+  const fs = sm[Math.min(track.N - 1, Math.round(track.finishD / 2))];
+  if (Math.abs(fs.d - me.trackD) < menzil * 1.5) { // kesikli bitiş çizgisi
+    const x1 = X(fs.x + fs.nx * track.half, fs.z + fs.nz * track.half), y1 = Y(fs.x + fs.nx * track.half, fs.z + fs.nz * track.half), x2 = X(fs.x - fs.nx * track.half, fs.z - fs.nz * track.half), y2 = Y(fs.x - fs.nx * track.half, fs.z - fs.nz * track.half), l = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / l, uy = (y2 - y1) / l, en = Math.max(0.75, k);
+    for (let t = 0; t < l; t += 3) { const s = Math.min(l, t + 1.5), nx = -uy * en, ny = ux * en; G.duz([x1 + ux * t + nx, y1 + uy * t + ny, x1 + ux * s + nx, y1 + uy * s + ny, x1 + ux * s - nx, y1 + uy * s - ny, x1 + ux * t - nx, y1 + uy * t - ny], GR.siyah, 4); }
+  }
+  for (const bx of track.boxes) { if (!bx.active || Math.abs(bx.d - me.trackD) > menzil * 1.5) continue; const x = X(bx.x, bx.z), y = Y(bx.x, bx.z); if (Math.hypot(x - cx, y - cy) < R + 4) G.duz([x - 2.5, y - 2.5, x + 2.5, y - 2.5, x + 2.5, y + 2.5, x - 2.5, y + 2.5], GR.kutu, 4); }
+  for (const e of race.entries.values()) { if (e.ro.id === myId) continue; const v = e.local ? e.st : e.view, x = X(v.x, v.z), y = Y(v.x, v.z); if (Math.hypot(x - cx, y - cy) > R + 6) continue; G.daire(x, y, 4, hx(e.ro.color), 4); G.yay(x, y, 4, 0.75, 1, GR.beyaz, 4); }
+  const meE = race.entries.get(myId); G.maske(cx - 12, cy - 12, cx + 12, cy + 12, G.okDis, GR.beyaz); G.maske(cx - 12, cy - 12, cx + 12, cy + 12, G.okIc, meE ? hx(meE.ro.color) : GR.beyaz);
+  G.yay(cx, cy, R - 1.5, 1, 1, GR.cember);
+}
 function updateHud(dt, now) {
   const me = race.entries.get(myId);
   if (!me) return;
-  const st = me.st, donuk = !!(world.dn && world.dn.donuk), tik = hudTik = !donuk && (hudHer || tempo.cizilen % 3 === 0); // donuk: ölçüm sayfası göstergeleri durdurur
+  const st = me.st, donuk = !!(world.dn && world.dn.donuk), ciz = gostAyar(), an = performance.now(), tik = hudTik = !donuk && (hudHer || tempo.cizilen % 3 === 0 || (ciz && an - (race.posT || -1e9) < 600)); // donuk: ölçüm sayfası göstergeleri durdurur
   // hız göstergesi ve hız çizgileri
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
-  if (tik) yaz('spdNum', String(kmh));
+  if (tik && !ciz) yaz('spdNum', String(kmh));
   if (race.mission) {
     const pg = missionProgress(race.mission, race, st);
     const txt = missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : ''), durum = race.mission.type === 'clean' && race.crashes ? 'kotu' : pg && race.mission.type !== 'clean' && pg[0] >= pg[1] ? 'iyi' : '';
@@ -1569,7 +1632,7 @@ function updateHud(dt, now) {
   const inAir = st.wasAir && st.trick < 0;
   $('hud').classList.toggle('takla', st.trick >= 0);
   if (inAir !== hudAir) { hudAir = inAir; $('jumpBtn').classList.toggle('air', inAir); $('jumpLabel').textContent = cev(inAir ? 'TAKLA' : 'ZIPLA'); }
-  $('speedo').classList.toggle('boost', boosting);
+  if (!ciz) $('speedo').classList.toggle('boost', boosting);
   // hız çizgileri ve rüzgâr koridoru çizgileri sahneyle birlikte çizilir (world.cizgi): ekranı kaplayan ayrı katman yok
   world.cizgi.ayar(Math.max(0, Math.min(1, (st.speed - 42) / 28)) * 0.45 + (boosting ? 0.4 : 0), st.draftT > 0 || st.boostT > 0 || st.itemBoostT > 0);
   // geri sayım
@@ -1587,16 +1650,17 @@ function updateHud(dt, now) {
   } else yaz('countdown', '');
 
   const tms = Math.max(0, st.finished ? st.finishTime : now - race.startAt);
-  if (tik) yaz('timer', fmtTime(tms));
+  if (tik && !ciz) yaz('timer', fmtTime(tms));
   world.clockMs = tms; // bitişteki süre ekranı
   // boost barı
   const fill = Math.min(1, st.bar);
   const pend = Math.min(1, st.bar + st.driftPending);
-  if (tik) { setRing('boostFill', fill); setRing('boostPending', pend); }
+  if (tik && ciz) gostYaz(st, kmh, boosting, tms, fill, pend, an);
+  else if (tik) { setRing('boostFill', fill); setRing('boostPending', pend); }
   $('boostFill').classList.toggle('full', st.bar >= 1);
   $('boostBtn').classList.toggle('ready', st.bar >= 1);
   setItem(st.item);
-  if (tik) stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
+  if (tik && !btnMode()) stil($('steerDot'), 'transform', `translateX(${(st.steer * 80).toFixed(1)}px)`);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
 
   hudT -= dt;
@@ -1604,20 +1668,22 @@ function updateHud(dt, now) {
     hudT = 0.2;
     const list = standings();
     const myRank = list.findIndex((x) => x.id === myId) + 1;
-    const ph = `${myRank}<sup>/${list.length}</sup>`; if (race.posH !== ph) { race.posH = ph; $('pos').innerHTML = ph; }
-    yaz('lap', st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD))));
-    stil($('progFill'), 'transform', `scaleX(${Math.min(1, st.trackD / track.finishD).toFixed(3)})`);
+    race.siraN = list.length;
+    const ph = `${myRank}<sup>/${list.length}</sup>`; if (!ciz && race.posH !== ph) { race.posH = ph; $('pos').innerHTML = ph; }
+    if (!ciz) yaz('lap', st.finished ? cev('BİTTİ') : cev('BİTİŞE {0} m', Math.max(0, Math.round(track.finishD - st.trackD))));
+    if (!ciz) stil($('progFill'), 'transform', `scaleX(${Math.min(1, st.trackD / track.finishD).toFixed(3)})`);
     // sıralama yalnız sıra değişince birkaç saniye görünür: oyuncunun önündeki, kendisi ve arkasındaki
-    if (myRank !== race.sira) { if (race.sira && list.length > 1) { race.siraT = now; const iyi = myRank < race.sira; $('pos').animate([{ transform: `scale(${iyi ? 1.5 : 1.3})`, color: iyi ? '#6df0a8' : '#ff8b9b' }, { transform: 'scale(1)', color: '#fff' }], { duration: 500, easing: 'ease-out' }); } race.sira = myRank; }
+    if (myRank !== race.sira) { if (race.sira && list.length > 1) { race.siraT = now; const iyi = race.posIyi = myRank < race.sira; race.posT = an; if (!ciz) $('pos').animate([{ transform: `scale(${iyi ? 1.5 : 1.3})`, color: iyi ? '#6df0a8' : '#ff8b9b' }, { transform: 'scale(1)', color: '#fff' }], { duration: 500, easing: 'ease-out' }); } race.sira = myRank; }
     const gor = list.length > 1 && (left > 0 || now - (race.siraT || 0) < 2600);
-    $('standings').classList.toggle('gor', gor);
-    if (gor) { const a = Math.max(0, Math.min(list.length - 3, myRank - 2)), sh = list.slice(a, a + 3).map((x, i) => `<div class="${x.id === myId ? 'me' : ''}"><b>${a + i + 1}</b><i style="background:${x.color}"></i>${escapeHtml(x.name)}</div>`).join(''); if (race.sirH !== sh) { race.sirH = sh; $('standings').innerHTML = sh; } }
+    race.siraGor = gor; if (!ciz) $('standings').classList.toggle('gor', gor);
+    if (gor) { const a = race.siraA = Math.max(0, Math.min(list.length - 3, myRank - 2)); race.siraL = list.slice(a, a + 3); }
+    if (gor && !ciz) { const a = race.siraA, sh = race.siraL.map((x, i) => `<div class="${x.id === myId ? 'me' : ''}"><b>${a + i + 1}</b><i style="background:${x.color}"></i>${escapeHtml(x.name)}</div>`).join(''); if (race.sirH !== sh) { race.sirH = sh; $('standings').innerHTML = sh; } }
     if (race.myFinished) {
       const fi = race.finishList.findIndex((f) => f.pid === myId);
-      $('finishNote').innerHTML = `${fi >= 0 && list.length > 1 ? cev('{0}. OLDUN', fi + 1) : cev('BİTİRDİN')}<small>${fmtTime(st.finishTime)}${soloMode ? '' : ' · ' + cev('diğerleri bekleniyor')}</small>`;
+      notYaz(`${fi >= 0 && list.length > 1 ? cev('{0}. OLDUN', fi + 1) : cev('BİTİRDİN')}<small>${fmtTime(st.finishTime)}${soloMode ? '' : ' · ' + cev('diğerleri bekleniyor')}</small>`);
     } else if (race.finishDeadline) {
       const s = Math.max(0, Math.ceil((race.finishDeadline - now) / 1000));
-      $('finishNote').innerHTML = `<small>${cev('Yarışın bitmesine {0} sn', s)}</small>`;
+      notYaz(`<small>${cev('Yarışın bitmesine {0} sn', s)}</small>`);
     }
   }
 }
@@ -1630,6 +1696,7 @@ function drawMinimap(me) {
     mini.ctx = mini.cv.getContext('2d');
   }
   if (!hudTik) return; // 20 kare/sn yeterli; öteki göstergelerle aynı karede
+  if (gost.an) { gostHarita(me); world.gost.bitir(); return; }
   const cv = mini.cv, ctx = mini.ctx;
   const css = cv.clientWidth || 120;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1735,7 +1802,7 @@ function guvenliUst() {
 // hesap + çizim + yazılar art arda 16,7 ms'ye sığmazsa kare kaçar, küçük bir yoğunluk bile takılma olur. Burada ağır çizim
 // ekran dışına, ekrana verme işinden hemen SONRA yapılır; yenilenişte yalnız hazır görüntü verilir (yaklaşık 1 ms). Böylece
 // çizimin önünde bütün bir kare süresi olur. Bedeli: görüntü bir yenileniş (0,017 sn) sonra gelir. ?boru=0 / ?boru=1 elle seçer.
-const BORU = /[?&]boru=1/.test(location.search) || (!/[?&]boru=0/.test(location.search) && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)));
+const BORU = /[?&]boru=1/.test(location.search) || (!/[?&]boru=0/.test(location.search) && IOS);
 const boru = { acik: BORU, an: 0, ms: 0 }, kanal = new MessageChannel(); // an: sıradaki karenin anı (0: iş yok), ms: son işin süresi
 const boruUygun = () => boru.acik && !!race && race.frame >= 3 && !race.durdu && !race.bekliyor && !K.on && !world._teshis && !world.sahne && !!world.composer;
 kanal.port1.onmessage = () => {
@@ -1929,4 +1996,4 @@ watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && 
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
 onHazirla();
-window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]) };
+window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, gost, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]) };
