@@ -18,7 +18,7 @@ import { iz, K } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur } from './perf.js';
+import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur, addFarIndex } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tabela } from './dil.js';
 
@@ -761,6 +761,7 @@ export class World {
     // dekor: orman içinde yarı gömülü, üstü karla örtülü taranmış kayalar (yalnız görsel, rota dışında)
     if (A.rocks && A.rocks.length && this.decoRocks) {
       const R = A.rocks;
+      for (const r of R) { addFarIndex(r.geo, 9); r.geo.userData.uzakR = 41; } // uzaktaki kaya dörtte bir üçgenle çizilir (perf.js CullBatch)
       this.decoMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x9aa2b0, roughness: 0.9, metalness: 0 }), 0.9, 0.1, true));
       R.forEach((r, vi) => {
         const list = this.decoRocks.filter((_, k) => k % R.length === vi);
@@ -779,6 +780,7 @@ export class World {
     }
     if (A.rocks && A.rocks.length && this.cliffRocks && this.cliffRocks.length) {
       const R = A.rocks;
+      for (const r of R) { addFarIndex(r.geo, 9); r.geo.userData.uzakR = 41; }
       this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0xb4bac4, roughness: 0.92, metalness: 0 }), 0.85, 0.1, true));
       R.forEach((r, vi) => {
         const list = this.cliffRocks.filter((_, k) => k % R.length === vi);
@@ -1001,7 +1003,7 @@ export class World {
   // ---------------- Altınlar ----------------
   _buildCoins(g, track) {
     const coins = track.coins || [];
-    this.coinMesh = null;
+    this.coinMesh = this.coinsUzak = null;
     if (!coins.length) return;
     const hi = yeni('altin'), uT = { value: 0 }, uBase = { value: 0 };
     const geo = hi ? (this.coinGeo ||= coinGeometry()) : new THREE.CylinderGeometry(0.6, 0.6, 0.14, 22).rotateX(Math.PI / 2);
@@ -1018,13 +1020,20 @@ export class World {
     coins.forEach((c, i) => { m4.makeTranslation(c.x, c.y, c.z); im.setMatrixAt(i, m4); });
     im.castShadow = false;
     g.add(im); im.name = 'altin';
-    this.coins = new RangeBatch(im, uBase, 0.8);
+    this.coins = new RangeBatch(im, uBase, 0.8, hi ? 4 : 16); // yakın/uzak ayrımı dörderli öbeklerle: on altılı öbek iki altın dizisini birden kapsıyor
+    // 60 metreden uzaktaki altın (ekranda en çok 11 piksel) sade ağla çizilir; yakındakinin tam hâli onun üstünü örter
+    this.coinsUzak = null;
+    if (hi) {
+      const uBase2 = { value: 0 }, lo = new THREE.InstancedMesh(this.coinGeoSade ||= coinGeometry(true), coinMaterial(uT, uBase2, mat), coins.length);
+      lo.instanceMatrix.array.set(im.instanceMatrix.array); lo.castShadow = false; lo.name = 'altinUzak'; g.add(lo);
+      this.coinsUzak = new RangeBatch(lo, uBase2, 0.8);
+    }
     this.coinMesh = im; this.coinT = uT; this.coinData = coins;
   }
   hideCoin(i) {
     if (!this.coinMesh) return;
     const c = this.coinData[i];
-    this.coins.hide(i);
+    this.coins.hide(i); if (this.coinsUzak) this.coinsUzak.hide(i);
     this.emit(c.x, c.y - this._h(c.x, c.z), c.z, 6, { color: 0xffd24a, speed: 4, up: 3, life: 0.4 });
   }
 
@@ -1527,7 +1536,7 @@ export class World {
     });
     const fenceMat = new THREE.MeshLambertMaterial({ map: netTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
     const hiFence = acik('cit'), hiPaint = yeni('boya'), hiSign = yeni('levha');
-    if (hiFence) buildFences(g, track, hAt, (gg, im, sz) => this._addCells(gg, im, sz), this.quality === 'high');
+    if (hiFence) buildFences(g, track, hAt, (gg, im, sz, gor) => this._addCells(gg, im, sz, gor), this.quality === 'high');
     const postGeo2 = new THREE.CylinderGeometry(0.07, 0.07, 1.6, 5); postGeo2.translate(0, 0.8, 0);
     const postMat2 = new THREE.MeshLambertMaterial({ color: 0x334055 });
     const postSpots = [];
@@ -2925,8 +2934,8 @@ export class World {
     else firGoz.value.w = 0;
     iz('ciz:ayikla');
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-    if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun); if (K.on && bayt >= 16384) K.b |= 32; }
-    if (this.coinMesh) this.coins.update(_fr, this.camera.position);
+    if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun, this.camera.position); if (K.on && bayt >= 16384) K.b |= 32; }
+    if (this.coinMesh) { this.coins.update(_fr, this.camera.position, this.coinsUzak ? 60 : 330); if (this.coinsUzak) this.coinsUzak.update(_fr, this.camera.position); }
     // iskelet verisi çizim başlamadan yüklenir (takim.js erkenYukle); kayıt açıkken 40 m içinde görünen rakip sayılır
     iskeletSaat.an++;
     for (const [id, sk] of this.skiers) {

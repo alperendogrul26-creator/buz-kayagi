@@ -60,6 +60,17 @@ class CullBatch {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.receiveShadow = p0.receiveShadow; m.name = p0.name; m.frustumCulled = false; m.count = 0; m.visible = false;
     m.userData.batch = this;
+    // uzak hâl (addFarIndex): kameradan uzakR'den ötedeki hücreler aynı tamponların sade üçgen listesiyle, ikinci bir ağla çizilir
+    const U = p0.geometry.userData; this.far = null; this.uzakR = U.uzak && U.uzakR || 0; // uzakR: birim ölçek başına metre
+    if (this.uzakR) {
+      const g0 = p0.geometry, g2 = new THREE.BufferGeometry(); for (const k in g0.attributes) g2.setAttribute(k, g0.attributes[k]); g2.setIndex(g0.index); g2.setDrawRange(...U.uzak);
+      const f = this.far = new THREE.InstancedMesh(g2, p0.material, cap);
+      if (color) f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      f.instanceMatrix.setUsage(THREE.DynamicDrawUsage); f.receiveShadow = p0.receiveShadow; f.name = p0.name; f.frustumCulled = false; f.count = 0; f.visible = false; f.matrixAutoUpdate = false;
+      g.add(f);
+      // sade hâlin köşeleri en çok boyun 1/18'i kadar kayar; hücrenin en iri kopyasında bu ekranda ~1,5 pikseli geçmesin: eşik ölçekle büyür
+      for (const c of this.cells) { const A = c.src.instanceMatrix.array; let s = 0; for (let i = 0; i < c.src.count; i++) for (const o of [0, 4, 8]) s = Math.max(s, Math.hypot(A[i * 16 + o], A[i * 16 + o + 1], A[i * 16 + o + 2])); c.R = Math.max(60, this.uzakR * s); }
+    }
     this.hepOlur = cap >= 300 && !p0.castShadow && (p0.geometry.index ? p0.geometry.index.count : p0.geometry.attributes.position.count) / 3 <= 20; // yalnız ağaç kartları (8 üçgen)
     // gölge atanlar: tamponun başında gölge kutusuna girenler durur, gölge geçişi yalnız onları çizer
     this.n = this.nS = 0;
@@ -71,7 +82,7 @@ class CullBatch {
     for (const p of parts) g.remove(p);
     g.add(m);
   }
-  update(fr, sun) { // dönen: ekran kartına yüklenecek bayt
+  update(fr, sun, goz) { // dönen: ekran kartına yüklenecek bayt
     const hep = this.hepOlur && yukleme.hep, m = this.mesh, M = m.instanceMatrix, C = m.instanceColor;
     const gecis = hep !== this.hepti; this.hepti = hep;
     if (hep) {
@@ -93,9 +104,21 @@ class CullBatch {
     }
     let changed = gecis;
     const cast = this.mesh.castShadow;
-    for (const c of this.cells) { const on = !c.src.visible ? 0 : cast && sunNear(sun, c.sphere) ? 2 : fr.intersectsSphere(c.sphere) ? 1 : 0; if (on !== c.on) { c.on = on; changed = true; } }
+    const R = this.far && goz ? this.uzakR : 0;
+    for (const c of this.cells) {
+      let on = !c.src.visible ? 0 : cast && sunNear(sun, c.sphere) ? 2 : fr.intersectsSphere(c.sphere) ? 1 : 0;
+      // 3: uzak hâl. Sınırda gidip gelmesin diye yakına dönüş 0,92 R'de
+      if (on === 1 && R && c.sphere.center.distanceTo(goz) - c.sphere.radius > (c.on === 3 ? c.R * 0.92 : c.R)) on = 3;
+      if (on !== c.on) { c.on = on; changed = true; }
+    }
     if (!changed) return 0;
-    let n = 0;
+    let n = 0, bayt = 0;
+    if (this.far) {
+      const f = this.far, FM = f.instanceMatrix, FC = f.instanceColor; let k = 0;
+      for (const c of this.cells) if (c.on === 3) { FM.array.set(c.src.instanceMatrix.array, k * 16); if (FC) FC.array.set(c.src.instanceColor.array, k * 3); k += c.src.count; }
+      f.count = k; f.visible = k > 0; bayt = k * (FC ? 76 : 64);
+      for (const [a, w] of [[FM, 16], [FC, 3]]) if (a && k) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
+    }
     for (const k of [2, 1]) {
       for (const c of this.cells) if (c.on === k) {
         M.array.set(c.src.instanceMatrix.array, n * 16);
@@ -106,7 +129,7 @@ class CullBatch {
     }
     m.count = this.n = n; m.visible = n > 0;
     for (const [a, k] of [[M, 16], [C, 3]]) if (a && n) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
-    return n * (C ? 76 : 64);
+    return bayt + n * (C ? 76 : 64);
   }
 }
 
@@ -601,6 +624,19 @@ export function addLodIndex(geo, divs) {
   lists.forEach((l, k) => all.set(l, out[k][0]));
   geo.setIndex(new THREE.BufferAttribute(all, 1)); geo.setDrawRange(0, I.length);
   return (geo.userData.lod = out);
+}
+// Uzaktaki kaya gibi iri parçalar için: köşeler yalnız konuma göre birleşir (doku koordinatı kümenin ilk köşesinden).
+// Sade üçgen listesi aynı dizinin sonuna eklenir. Dönüş: [baş, adet]
+export function addFarIndex(geo, div) {
+  if (geo.userData.uzak) return geo.userData.uzak;
+  const P = geo.attributes.position, I = geo.index.array, rep = new Map(), map = new Uint32Array(P.count), L = [];
+  geo.computeBoundingBox();
+  const s = geo.boundingBox.getSize(new THREE.Vector3()), cell = Math.max(s.x, s.y, s.z) / div;
+  for (let i = 0; i < P.count; i++) { const k = Math.round(P.getX(i) / cell) + ',' + Math.round(P.getY(i) / cell) + ',' + Math.round(P.getZ(i) / cell); if (!rep.has(k)) rep.set(k, i); map[i] = rep.get(k); }
+  for (let t = 0; t < I.length; t += 3) { const a = map[I[t]], b = map[I[t + 1]], c = map[I[t + 2]]; if (a !== b && b !== c && a !== c) L.push(a, b, c); }
+  const all = new I.constructor(I.length + L.length); all.set(I); all.set(L, I.length);
+  geo.setIndex(new THREE.BufferAttribute(all, 1)); geo.setDrawRange(0, I.length);
+  return (geo.userData.uzak = [I.length, L.length]);
 }
 // Kameradan far[k] metreden uzaktaki ağ k+1. sade hâliyle çizilir. Gölge, gölge haritasının bir noktasından ince olan
 // `shadow` kademesinden daha ayrıntılı çizilmez.
