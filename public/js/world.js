@@ -1,13 +1,13 @@
 // 3D dünya: pist, çevre, kayakçılar, efektler ve kamera
 import * as THREE from 'three';
-import { buildSnowCollar, firWind, firGoz } from './fir.js';
+import { buildSnowPile, firWind, firGoz } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
 import { createTakimSkier, iskeletSaat } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
 import { acik, yeni } from './features.js';
-import { paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
+import { CIT_KARI, citKari, paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
@@ -193,6 +193,20 @@ const HAVA = {
   kanyon: { pus: 0xe88a6a, k: 0.7, isik: 1.08, kar: [0.236, 0.317, 0.447, 0.569, 0.462, 0.506] },
   firtina: { pus: 0x6e88a6, k: 1, isik: 0.98, env: 0.36, gunes: 0xdfe8ff, gunesI: 1.9, gok: 0x86a8d8, gokI: 0.45, kar: [0.19, 0.242, 0.339, 0.301, 0.38, 0.535] },
 };
+
+// Pistin nerede çok kayıldığı: x çok kayılan hat (virajda içe kayar), y virajda kazınmış buz, z dışa savrulup yığılan kar
+function asinma(track) {
+  const G = track.grid, h = track.half, A = new Uint8Array(G.nx * G.nz * 4), sig = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, B = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let k = 0; k < G.nx * G.nz; k++) {
+    if (G.LAT[k] > h + 9) continue;
+    const s = track.samples[G.IZ[k]], lat = G.YOL[k * 2], d = G.YOL[k * 2 + 1], v = sig(0.004, 0.016, Math.abs(s.kavis)), yon = Math.sign(s.kavis), hat = (vnoise(d * 0.012, 3.3) - 0.5) * h * 0.8 * (1 - v) + yon * v * h * 0.42;
+    const q = (lat - hat) / (h * 0.5), n = vnoise(d * 0.05, lat * 0.16 + 9);
+    A[k * 4] = B(Math.exp(-q * q) * (0.7 + 0.5 * n) + 0.18 * n);
+    A[k * 4 + 1] = B((0.25 + 0.75 * v) * Math.exp(-(((lat - hat) / (h * 0.3)) ** 2)) * sig(0.35, 0.7, vnoise(d * 0.03 + 40, lat * 0.12)));
+    A[k * 4 + 2] = B(Math.max(v * Math.exp(-(((lat + yon * h * 0.45) / (h * 0.32)) ** 2)), 0.55 * sig(h * 0.72, h * 0.95, Math.abs(lat))) * (0.6 + 0.6 * n));
+  }
+  return A;
+}
 
 export class World {
   constructor(canvas) {
@@ -519,9 +533,11 @@ export class World {
     // Orta/Yüksek: çit dibinde rüzgârın biriktirdiği ince kar, piste bakan dik yüzlü ve yuvarlak tepeli yığın;
     // dipte hafif mavimsi gölge (köşe rengi). Düşük: eski sade kesit.
     const hiB = this.quality !== 'low';
-    const OFF = hiB ? [-0.5, -0.1, 0.4, 0.8, 1.2, 1.7, 2.3, 3.0, 3.9, 5.0, 6.4] : [0.7, 1.2, 2.0, 3.0, 4.3, 6.2];
-    const PRO = hiB ? [0, 0.1, 0.22, 0.62, 0.92, 1.0, 0.9, 0.66, 0.38, 0.14, 0] : [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
-    const SH = hiB ? [0.9, 0.86, 0.84, 0.9, 0.98, 1.02, 1.02, 1.0, 0.98, 0.97, 0.97] : null;
+    // ilk altı nokta çitin piste bakan yanı: kayakların savurup çite yığdığı kar (yüksekliği citKari; mavi kenar boyası da onun üstüne oturur)
+    const IC = hiB ? CIT_KARI.length : 0;
+    const OFF = hiB ? [...CIT_KARI.map((c) => c[0]), 0.8, 1.2, 1.7, 2.4, 3.4, 4.8, 6.4] : [0.7, 1.2, 2.0, 3.0, 4.3, 6.2];
+    const PRO = hiB ? [...CIT_KARI.map((c) => c[1]), 0.64, 0.92, 1.0, 0.88, 0.54, 0.18, 0] : [0.1, 0.65, 0.97, 1.0, 0.5, 0.0];
+    const SH = hiB ? [...CIT_KARI.map((c) => c[2]), 0.9, 0.98, 1.02, 1.02, 1.0, 0.97, 0.97] : null;
     const P = [], U = [], I = [], C = [];
     for (const side of [-1, 1]) {
       const pts = [];
@@ -530,7 +546,7 @@ export class World {
         const last = pts[pts.length - 1];
         const px = sm.x + sm.nx * side * (half + 0.4), pz = sm.z + sm.nz * side * (half + 0.4);
         if (last && ((px - last.px) * sm.tx + (pz - last.pz) * sm.tz) < 0.8) continue;
-        pts.push({ sm, px, pz });
+        pts.push({ sm, px, pz, i });
       }
       let u = 0;
       pts.forEach((pt, k) => {
@@ -542,10 +558,10 @@ export class World {
         OFF.forEach((o, j) => {
           const x = sm.x + sm.nx * side * (half + o), z = sm.z + sm.nz * side * (half + o);
           // tümsekler yığın boyunca biraz düzensiz (kürek ve rüzgâr izi)
-          const lump = hiB && j > 1 && j < OFF.length - 1 ? (vnoise(u * 0.6, j * 1.7 + side) - 0.5) * 0.18 * PRO[j] : 0;
-          P.push(x, hAt(x, z) + PRO[j] * (j < 2 ? Math.min(hgt, 1.2) : hgt) + lump + (j === 0 || j === OFF.length - 1 ? -0.05 : 0), z);
+          const lump = hiB && j >= IC && j < OFF.length - 1 ? (vnoise(u * 0.6, j * 1.7 + side) - 0.5) * 0.18 * PRO[j] : 0;
+          P.push(x, hAt(x, z) + (j < IC ? citKari(pt.i, side, j) : PRO[j] * hgt) + lump + (j === OFF.length - 1 ? -0.05 : 0), z);
           U.push(x / 9, z / 9);
-          if (SH) C.push(SH[j] * 0.97, SH[j] * 0.985, SH[j]);
+          if (SH) C.push(SH[j] * 0.8, SH[j] * 0.83, SH[j] * 0.87); // tam beyaz güneşte düz görünür, kabartısı seçilmez
         });
         if (k < pts.length - 1) {
           const M = OFF.length;
@@ -842,23 +858,35 @@ export class World {
     im.dispose();
   }
 
-  // Kayaların ve yakın ağaçların dibinde kabarık kar halkası, pist kenarında kardan çıkan küçük taş uçları (yalnız görsel)
+  // Kayaların ve yakın ağaçların dibinde biriken kar yığını (yokuş yukarı tarafta yüksek), pist kenarında kardan çıkan küçük taş uçları (yalnız görsel)
   _placeSnowDetails(g, forest, obstTrees, rocks, hAt) {
     const A = this.assets, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), sc = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const settle = (x, z, rot) => { // yere yatık yönelim
       n.set(hAt(x - 1, z) - hAt(x + 1, z), 2, hAt(x, z - 1) - hAt(x, z + 1)).normalize();
       return q.setFromUnitVectors(up, n).multiply(qy.setFromAxisAngle(up, rot));
     };
-    this.collarMat ||= new THREE.MeshStandardMaterial({ map: A.snowDiff, normalMap: A.snowNor, roughness: 0.9, metalness: 0, vertexColors: true, transparent: true });
-    this.collarGeo ||= buildSnowCollar();
+    if (!this.collarMat) {
+      const m = this.collarMat = new THREE.MeshStandardMaterial({ map: A.snowDiff, normalMap: A.snowNor, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.9, metalness: 0, vertexColors: true, transparent: true });
+      // kenar düz bir çember gibi bitmez: iz dokusunun yüksekliğiyle parça parça dağılır, çukurları mavimsi kalır
+      if (A.pistIz) { m.defines = { ...m.defines, KAR_DIBI: 1 }; m.onBeforeCompile = (sh) => {
+        sh.uniforms.izMap = { value: A.pistIz };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D izMap;').replace('#include <color_fragment>', `#include <color_fragment>
+          float kd = texture2D( izMap, vMapUv.yx * vec2( 0.9, 0.31 ) ).b * 0.6 + texture2D( izMap, vMapUv * vec2( 1.7, 0.6 ) + 0.37 ).b * 0.4;
+          diffuseColor.rgb *= mix( vec3( 0.42, 0.53, 0.68 ), vec3( 0.71, 0.75, 0.81 ), smoothstep( 0.28, 0.66, kd ) );
+          diffuseColor.a = smoothstep( 0.0, 0.8, vColor.a * 1.35 - ( 1.0 - smoothstep( 0.3, 0.7, kd ) ) * 0.45 );`);
+      }; }
+    }
+    this.collarGeo ||= buildSnowPile();
     const spots = [];
-    for (const o of rocks) if (o.kind !== 'ice') spots.push([o.x, o.z, o.r * 1.0, 0.9, o.rot, 0.95]);
-    for (const t of obstTrees) spots.push([t.x, t.z, 0.8 * t.s, 1.3, t.rot, 0.95]);
-    for (const t of forest) if (t.near && t.off < 18 && t.kind !== 'young') spots.push([t.x, t.z, 1.0 * t.s, 1.8, t.rot, 1]);
+    // kaya: yığın yüksekliği kayanın dörtte birini geçmez, kahverengi üstü uzaktan seçilsin
+    for (const o of rocks) if (o.kind !== 'ice') spots.push([o.x, o.z, o.r * 1.02, (o.h || 1) * 0.6, 0.97]);
+    for (const t of obstTrees) spots.push([t.x, t.z, 1.35 * t.s, 1.5 * t.s, 0.97]);
+    for (const t of forest) if (t.near && t.off < 18 && t.kind !== 'young') spots.push([t.x, t.z, 1.7 * t.s, 2.1 * t.s, 1]);
     if (spots.length) {
       const im = new THREE.InstancedMesh(this.collarGeo, this.collarMat, spots.length), c = new THREE.Color();
-      spots.forEach(([x, z, s, h, rot, tone], k) => {
-        im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z), z), settle(x, z, rot), sc.set(s, h, s)));
+      spots.forEach(([x, z, s, h, tone], k) => {
+        settle(x, z, 0); // yığının yüksek yanı yokuş yukarı bakar
+        im.setMatrixAt(k, m4.compose(_v.set(x, hAt(x, z), z), settle(x, z, Math.atan2(n.x, n.z)), sc.set(s, h, s)));
         im.setColorAt(k, c.setRGB(tone, tone + (1 - tone) * 0.5, 1)); // pistteki sıkışmış karın hafif mavisi
       });
       im.receiveShadow = true; im.name = 'karHalkasi'; this._addCells(g, im, 125, 150);
@@ -1438,6 +1466,7 @@ export class World {
       if (kim.gece) { const v = geceIsigi(track, new Uint8Array(G.nx * G.nz)); for (let k = 0; k < v.length; k++) for (let c = 0; c < 3; c++) col[k * 3 + c] *= v[k] / 255; } // Düşük: ışık havuzları köşe renginde
     }
     tg.setAttribute('plat', new THREE.BufferAttribute(new Float32Array(G.LAT), 1));
+    if (this.quality !== 'low') { tg.setAttribute('yol', new THREE.BufferAttribute(new Float32Array(G.YOL), 2)); tg.setAttribute('asin', new THREE.BufferAttribute(asinma(track), 4, true)); }
     for (let k = 0; k < uv.length; k++) uv[k] *= 9 / 6; // fotoğraf dokusu: 6 m'de bir tekrar
     if (!this.snowNormal) this.snowNormal = yield* snowNormalTex();
     const fallbackMat = new THREE.MeshStandardMaterial({ map: snowTex, normalMap: this.snowNormal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.78, metalness: 0, vertexColors: true });
@@ -1445,7 +1474,7 @@ export class World {
     const A = this.assets;
     const useReal = () => {
       if (this.mapGroup !== g || !A.snowDiff) return;
-      const secenek = { sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya };
+      const secenek = { iz: true, sun: sunOn, cloud: cloudOn && !kim.gece, far: vista, kaya: kim.kaya };
       terrain.material = terrainMaterial(A, this.sunDir, half, this.quality, secenek);
       this._araziYap = (q) => terrainMaterial(A, this.sunDir, half, q, secenek); // "Bu anı ölç": aynı zemin daha yalın gölgelendiriciyle
     };
@@ -1604,7 +1633,7 @@ export class World {
     yield;
     // ----- yolun kenar çizgileri (karın üstüne boyalı mavi şerit) -----
     const lineMat = new THREE.MeshBasicMaterial({ color: 0x1f6fff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, fog: true });
-    if (hiPaint) for (const m of buildPaint(track, hAt, this._paintMat())) g.add(m);
+    if (hiPaint) for (const m of buildPaint(track, hAt, this._paintMat(), this.quality !== 'low')) g.add(m);
     else for (const side of [-1, 1]) {
       const lp = [], li = [];
       let n = 0, lastX = null, lastZ = null;

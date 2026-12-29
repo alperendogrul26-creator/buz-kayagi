@@ -478,6 +478,19 @@ export function* trackSteps(map) {
 // eğim dışındaki kısım: vadi duvarları, tümsekler ve uzakta sarp dağ sırtları
 // map.vadi: a, b yamacın eğimi ve kavisi; c, d sol yamacı yükseltip sağ yamacı aşağı indirir; sirt uzak sırtların boyu
 const VADI = { a: 0.28, b: 0.0035, c: 0, d: 0, sirt: 70 };
+// Pistin enine kesiti: ortası hafif çukur, kenara doğru kalkar; virajda dış kenar daha yüksektir. Çıkış ve bitiş düzlüğü düz kalır.
+// Fizik ve görüntü aynı yüksekliği görür: kenarda kayakçı hafifçe ortaya akar, viraja yaslanır.
+const CANAK = { boy: 0.105, yatis: 2.7, enCok: 0.075, dus: 55 }; // kenar yüksekliği = pist yarı eni x boy; yatış = viraj kavisi x yatis
+const yum01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function kesit(track) {
+  const { samples, N } = track; let c = samples.map((s) => s.curv);
+  for (let p = 0; p < 2; p++) { const W = 14, o = c; let t = 0; c = new Array(N); for (let k = -W; k <= W; k++) t += o[Math.max(0, k)]; for (let i = 0; i < N; i++) { c[i] = t / (2 * W + 1); t += o[Math.min(N - 1, i + W + 1)] - o[Math.max(0, i - W)]; } } // 30 m'lik yumuşatma: yatış birden başlamaz
+  for (let i = 0; i < N; i++) { const s = samples[i]; s.duz = yum01(track.startD + 12, track.startD + 70, s.d) * (1 - yum01(track.finishD - 85, track.finishD - 25, s.d)); s.yatis = Math.max(-CANAK.enCok, Math.min(CANAK.enCok, c[i] * CANAK.yatis)) * s.duz; s.kavis = c[i]; }
+}
+function canak(track, s, lat) {
+  const h = track.half, q = Math.max(-1, Math.min(1, lat / h)), ex = Math.max(0, Math.abs(lat) - h);
+  return CANAK.boy * h * Math.abs(q * q * q) * s.duz - s.yatis * q * h * (1 - yum01(8, CANAK.dus, ex));
+}
 function sideHeight(track, lat, x, z) {
   const v = track.map.vadi || VADI;
   const ex = Math.max(0, Math.abs(lat) - track.half);
@@ -539,10 +552,12 @@ function* buildHeights(track) {
   const nx = Math.ceil((maxX - minX) / C) + 1, nz = Math.ceil((maxZ - minZ) / C) + 1;
   const H = new Float32Array(nx * nz);
   const LAT = new Float32Array(nx * nz);
+  const YOL = new Float32Array(nx * nz * 2), IZ = new Uint16Array(nx * nz); // pist üstündeki yer (yana sapma, mesafe) ve en yakın rota örneği: zemin dokusu bunlarla döşenir
   const D = new Float32Array(nx * nz);
   const SIDE = new Float32Array(nx * nz);
   const yan = track.map.vadi && track.map.vadi.c ? new Float32Array(nx * nz) : null; // hangi yamaç: +1 sol, -1 sağ (viraj içlerinde yumuşatılır)
   let hint = 0;
+  kesit(track);
   for (let j = 0; j < nz; j++) {
     if (j % 16 === 0) yield;
     for (let i = 0; i < nx; i++) {
@@ -551,7 +566,8 @@ function* buildHeights(track) {
       hint = loc.i;
       const dd = loc.s.d + loc.along; // uçların ötesine de eğim devam etsin
       D[j * nx + i] = dd;
-      SIDE[j * nx + i] = sideHeight(track, loc.lat, x, z);
+      SIDE[j * nx + i] = sideHeight(track, loc.lat, x, z) + canak(track, loc.s, loc.lat);
+      YOL[(j * nx + i) * 2] = loc.lat; YOL[(j * nx + i) * 2 + 1] = dd; IZ[j * nx + i] = loc.i;
       LAT[j * nx + i] = Math.abs(loc.lat);
       if (yan) yan[j * nx + i] = loc.lat < 0 ? 1 : -1;
     }
@@ -568,7 +584,7 @@ function* buildHeights(track) {
   for (let k = 0; k < H.length; k++) H[k] = -D[k] * track.slope + SIDE[k];
   // donmuş göl: bitişten sonra inen arazi gölün düzlüğünde biter
   if (track.map.gol) { const y = track.golY = -(track.length + 34) * track.slope; for (let k = 0; k < H.length; k++) if (H[k] < y) H[k] = y; }
-  track.grid = { minX, minZ, C, nx, nz, H, LAT };
+  track.grid = { minX, minZ, C, nx, nz, H, LAT, YOL, IZ };
   track.heightAt = (x, z) => {
     let fx = (x - minX) / C, fz = (z - minZ) / C;
     fx = Math.max(0, Math.min(nx - 1.001, fx)); fz = Math.max(0, Math.min(nz - 1.001, fz));
