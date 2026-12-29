@@ -11,8 +11,8 @@
       S.setItem = function (k, v) { return set.call(this, this === L ? P + k : k, v); };
       S.removeItem = function (k) { return del.call(this, this === L ? P + k : k); };
     } catch (e) { /* özel gezinme */ } })();
-    const JS = { ms: 0, n: 0 }; // oyunun kendi işi kare başına kaç ms sürüyor
-    { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (g) => raf((t) => { const T = window.__game && window.__game.tempo, c = T && T.cizilen, a = performance.now(); g(t); const d = performance.now() - a; if (g.name === 'frame' && T && T.cizilen !== c) { JS.ms += d; JS.n++; } }); }
+    const JS = { ms: 0, n: 0, son: 0, y: 0, k: 0 }; // oyunun kendi işi kare başına kaç ms sürüyor; y: yarışta çizilen kare, k: kaçan (bir önceki kareden 27 ms'den geç gelen)
+    { const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (g) => raf((t) => { const T = window.__game && window.__game.tempo, c = T && T.cizilen, a = performance.now(); g(t); const d = performance.now() - a; if (g.name === 'frame' && T && T.cizilen !== c) { JS.ms += d; JS.n++; const r = window.__game.race; if (r && !r.myFinished && !r.durdu && t - r.startAt > 3000) { const ara = t - JS.son; if (ara < 400) { JS.y++; if (ara > 27) JS.k++; } } JS.son = t; } }); }
     addEventListener('load', () => { // kare hızı ve etkin grafik seviyesi
       const b = document.createElement('div'); b.id = 'denemeBilgi';
       b.style.cssText = 'position:fixed;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px system-ui;color:#fff;background:rgba(10,30,60,.6);padding:1px 8px;border-radius:8px;white-space:nowrap';
@@ -21,9 +21,9 @@
       // yarış içindeki en düşük fps de yazılır (3-2-1'den 3 sn sonra başlar)
       const f = (t) => { n = JS.n; if (t - t0 >= 1000) {
         const G = window.__game, W = G && G.world, q = W && W.quality, r = G && G.race, fps = Math.round(n * 1000 / (t - t0));
-        if (r && r !== old) { old = r; worst = 0; }
+        if (r && r !== old) { old = r; worst = JS.y = JS.k = 0; }
         if (r && !r.myFinished && performance.now() - r.startAt > 3000) worst = Math.min(worst || 999, fps);
-        b.textContent = 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + (W && W.lowMem ? ' · TASARRUF' : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
+        b.textContent = 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ', kaçan %' + (JS.y ? (100 * JS.k / JS.y).toFixed(1) : '-') + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + (W && W.lowMem ? ' · TASARRUF' : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
         JS.ms = JS.n = 0; n = 0; t0 = t; } requestAnimationFrame(f); };
       requestAnimationFrame(f);
     });
