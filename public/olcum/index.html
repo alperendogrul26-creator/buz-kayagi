@@ -10,7 +10,7 @@ iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0a1a3a
 h1{font-size:21px;margin:0 0 8px}p{margin:0 0 10px;max-width:640px}
 button{font:700 17px system-ui;padding:12px 24px;border:0;border-radius:10px;background:#ffc93c;color:#0a1a3a;margin:4px 10px 10px 0}button.ikinci{background:#33508a;color:#fff}
 #serit{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(2px + env(safe-area-inset-bottom));z-index:5;background:rgba(10,30,60,.75);padding:1px 10px;border-radius:8px;font:600 11px system-ui;pointer-events:none;white-space:nowrap}
-table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3px 12px 3px 0;text-align:left}.gizli{display:none}
+table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3px 12px 3px 0;text-align:left}.gizli{display:none!important}
 </style></head><body>
 <div id="kutu">
   <h1>Kare ölçümü</h1>
@@ -18,14 +18,16 @@ table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3p
   <button id="basla">Başlat</button><button id="kopya" class="gizli">Kopyala</button><button id="bastan" class="ikinci gizli">Baştan başla</button><button id="geri" class="ikinci">Oyuna dön</button>
   <p id="uyari" style="color:#ffb4a8"></p><div id="tablo"></div>
 </div>
+<div id="sira" class="gizli" style="position:fixed;inset:0;display:grid;place-content:center;text-align:center"><h1 id="siraYazi"></h1><button id="hazir">Hazırım, başlat</button></div>
 <div id="serit" class="gizli"></div>
 <script>
 const S = [ // [ad, klasör, ek]
   ['Canlı', 'a', ''], ['1. adım: pistler, rakipler, ses', 'b', ''], ['2. adım: yeni arayüz', 'c', ''], ['3. adım: harita kimliği, ağaçlar', 'd', ''],
   ['Deneme (bugünkü)', 'e', ''], ['Deneme, yazılar kapalı', 'e', 'yazisiz'], ['Deneme, ses kapalı', 'e', 'sessiz']];
-const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), AD = 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
+const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), EL = Q.has('el'), AD = EL ? 'kareolcum_el_v1' : 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
 // karışık sıra, ikinci tur ters: telefonun ısınması bütün sürümlere eşit yansır
 const KARMA = [4, 0, 2, 6, 1, 3, 5], SIRA = []; for (let t = 0; t < TUR; t++) SIRA.push(...(t % 2 ? KARMA.slice().reverse() : KARMA));
+if (EL) SIRA.splice(0, 99, 4, 0, 0, 4); // elle: deneme, canlı, canlı, deneme
 if (Q.get('sira')) SIRA.splice(0, 99, ...Q.get('sira').split(',').map(Number));
 let O = null; try { O = JSON.parse(localStorage.getItem(AD)); } catch (e) { /* yok */ }
 if (O && (Date.now() - O.at > 21600000 || O.sure !== String(SURE))) O = null;
@@ -47,7 +49,7 @@ function goster() {
   $('acik').classList.toggle('gizli', bitti);
   if (!n) { $('tablo').innerHTML = ''; return; }
   $('tablo').innerHTML = '<table><tr><th>Sürüm</th><th>Kaçan kare</th><th>En düşük fps</th><th>Kod</th></tr>' + S.map(([ad], i) => { const L = O.F.filter((f) => f.s === i && f.kare); return L.length ? `<tr><td>${ad}</td><td>${L.map((f) => '%' + f.kacan).join(' ve ')}</td><td>${L.map((f) => f.enDusuk).join(' ve ')}</td><td>${L.map((f) => f.js).join(' ve ')} ms</td></tr>` : ''; }).join('') + '</table>';
-  $('uyari').textContent = bitti ? 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.' : n >= S.length ? 'Ölçüm yarıda kaldı ama buraya kadarki sonuç yeterli: Kopyala deyip sohbete yapıştırabilirsin.' : 'Ölçüm yarıda kaldı. Sonuçlar duruyor, kaldığı yerden devam et.';
+  if (EL && !bitti) $('uyari').textContent = `${n} yarış saklandı. Kaldığın yerden devam edebilirsin.`; else $('uyari').textContent = bitti ? 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.' : n >= S.length ? 'Ölçüm yarıda kaldı ama buraya kadarki sonuç yeterli: Kopyala deyip sohbete yapıştırabilirsin.' : 'Ölçüm yarıda kaldı. Sonuçlar duruyor, kaldığı yerden devam et.';
 }
 function birYaris(i) {
   return new Promise((bit) => {
@@ -57,17 +59,20 @@ function birYaris(i) {
     const al = (e) => { if (e.source !== f.contentWindow || !e.data || !e.data.oto) return; if (e.data.hata) hata = e.data.hata; if (e.data.durum) son = e.data.durum; if (e.data.sonuc) kapan(e.data.sonuc); };
     const gor = () => { if (document.hidden) gizlendi = true; else uyanik(); };
     addEventListener('message', al); document.addEventListener('visibilitychange', gor);
-    const z = setTimeout(() => kapan({ kare: 0, takildi: son || 'açılmadı' }), +SURE * 1000 + 90000);
-    $('serit').textContent = `${O.F.length + 1} / ${SIRA.length} · ${ad}`; f.src = `${k}/index.html?v=${ek}&sure=${SURE}&o=${O.at}`; document.body.appendChild(f);
+    const z = setTimeout(() => kapan({ kare: 0, takildi: son || 'açılmadı' }), EL ? 300000 : +SURE * 1000 + 90000);
+    $('serit').textContent = EL ? '' : `${O.F.length + 1} / ${SIRA.length} · ${ad}`; $('serit').classList.toggle('gizli', EL); f.src = `${k}/index.html?v=${ek}&sure=${SURE}&o=${O.at}${EL ? '&el=1' : ''}`; document.body.appendChild(f);
   });
 }
+// elle: yarışlar arasında dinlenme; oyuncu hazır olunca dokunur
+const hazirBekle = (no, ad) => new Promise((r) => { $('sira').classList.remove('gizli'); $('siraYazi').textContent = `Yarış ${no} / ${SIRA.length}: ${ad}`; $('hazir').onclick = () => { $('sira').classList.add('gizli'); if (ctx) ctx.resume(); uyanik(); r(); }; });
 async function calis() {
   if (calisiyor) return; calisiyor = true;
   if (!O) O = { at: Date.now(), sure: String(SURE), F: [], ekran: `${innerWidth}x${innerHeight} x${devicePixelRatio}`, tekBasina: !!navigator.standalone };
   else { O.acilis = (O.acilis || 1) + 1; (O.kapandi ||= []).push(O.suan); } // sayfa kaç kez yeniden açıldı
   kaydet(); $('kutu').classList.add('gizli'); $('serit').classList.remove('gizli');
+  const ilk = O.F.length;
   while (O.F.length < SIRA.length) {
-    const i = SIRA[O.F.length]; O.suan = O.F.length + ':' + i; kaydet(); let r = await birYaris(i);
+    const i = SIRA[O.F.length]; O.suan = O.F.length + ':' + i; kaydet(); if (EL && O.F.length !== ilk) await hazirBekle(O.F.length + 1, S[i][0]); let r = await birYaris(i);
     if (r.gizlendi && !O.tekrar) { O.tekrar = 1; continue; } // ekran kapandı ya da başka uygulamaya geçildi: bir kez yinelenir
     O.tekrar = 0; O.F.push({ s: i, ad: S[i][0], ...r }); kaydet();
   }
@@ -77,10 +82,12 @@ $('basla').onclick = () => {
   if (innerHeight > innerWidth && 'ontouchstart' in window) { $('uyari').textContent = 'Önce telefonu yan çevir, sonra Başlat’a dokun.'; return; }
   $('uyari').textContent = '';
   if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { ctx = new AC(); AudioContext_hedef = ctx.destination; ctx.resume(); } }
+  if (EL && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && /"control":"tilt"/.test((localStorage.getItem('deneme_buzkayagi') || localStorage.getItem('buzkayagi') || ''))) DeviceOrientationEvent.requestPermission().catch(() => {}); // eğme kontrolü izni dokunuşla istenir
   uyanik(); calis();
 };
 $('kopya').onclick = async (e) => { try { await navigator.clipboard.writeText(JSON.stringify(O)); e.target.textContent = 'Kopyalandı'; } catch (x) { e.target.textContent = 'Kopyalanamadı, ekran görüntüsü al'; } };
 $('bastan').onclick = () => { O = null; localStorage.removeItem(AD); $('uyari').textContent = ''; goster(); };
 $('geri').onclick = () => { location.href = '../'; };
+if (EL) { document.querySelector('h1').textContent = 'Elle kıyas'; $('acik').textContent = 'Dört kısa yarış oynayacaksın: deneme, canlı, canlı, deneme. Her zamanki gibi oyna, nitro ve zıplama da kullan. Aynı pist, yaklaşık 5 dakika. Sayfa her yarışta kaçan kareleri ve o anda ne olduğunu yazar, bitince Kopyala deyip sohbete yapıştır.'; $('basla').textContent = 'Başlat'; }
 goster();
 </script></body></html>

@@ -17,6 +17,10 @@
       const b = document.createElement('div'); b.id = 'denemeBilgi';
       b.style.cssText = 'position:fixed;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px system-ui;color:#fff;background:rgba(10,30,60,.6);padding:1px 8px;border-radius:8px;white-space:nowrap';
       b.textContent = 'DENEME'; document.body.appendChild(b);
+      // elle kıyas ölçümüne giriş: yalnız ana menüde görünür (kasma çözülünce kaldırılacak)
+      const g = document.createElement('button'); g.id = 'elleKiyas'; g.textContent = 'Elle kıyas'; g.style.cssText = 'position:fixed;left:max(12px,env(safe-area-inset-left));top:calc(112px + env(safe-area-inset-top));z-index:9998;font:700 13px system-ui;color:#0a1a3a;background:#ffc93c;border:0;border-radius:9px;padding:9px 14px;display:none'; document.body.appendChild(g);
+      g.onclick = () => { try { const R = window.__game.world.renderer; R.setAnimationLoop(null); R.forceContextLoss(); } catch (e) { /* hazır değil */ } location.replace('olcum/?el=1'); };
+      setInterval(() => { const G = window.__game, m = document.getElementById('menu'); const v = G && !G.race && m && !m.classList.contains('hidden') ? 'block' : 'none'; if (g.style.display !== v) g.style.display = v; }, 700);
       let n = 0, t0 = performance.now(), worst = 0, old = null; const AD = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
       // yarış içindeki en düşük fps de yazılır (3-2-1'den 3 sn sonra başlar)
       const f = (t) => { n = JS.n; if (t - t0 >= 1000) {
