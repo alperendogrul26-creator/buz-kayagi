@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildSnowCollar, firWind, firGoz } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
 import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
-import { createTakimSkier } from './takim.js';
+import { createTakimSkier, iskeletSaat } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
 import { acik, yeni } from './features.js';
@@ -2925,6 +2925,14 @@ export class World {
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun); if (K.on && bayt >= 16384) K.b |= 32; }
     if (this.coinMesh) this.coins.update(_fr, this.camera.position);
+    // iskelet verisi çizim başlamadan yüklenir (takim.js erkenYukle); kayıt açıkken 40 m içinde görünen rakip sayılır
+    iskeletSaat.an++;
+    for (const [id, sk] of this.skiers) {
+      if (this._rakipGizli && !sk.isMe) sk.root.visible = false; // kayıt denemesi; updateSkier sonraki karede geri açar
+      if (!sk.root.visible) continue;
+      if (sk.real && sk.real.erkenYukle) sk.real.erkenYukle(this.renderer);
+      if (K.on && !sk.isMe && id !== '__preview') { const p = sk.root.position; _v.set(p.x, p.y + 1, p.z); if (_v.distanceToSquared(this.camera.position) < 1600 && _fr.containsPoint(_v)) K.r++; }
+    }
     iz('ciz:sahne');
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
