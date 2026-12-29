@@ -643,7 +643,9 @@ export class Post {
     this.mat.uniforms.px.value.set(1 / this.rt.width, 1 / this.rt.height);
     if (this.bloom) this.bloom.setSize(w * this.pr, h * this.pr);
   }
-  render() {
+  render() { this.sahne(); this.son(); }
+  // ağır bölüm: gölge, sahne ve parlama, ekran dışındaki tampona
+  sahne() {
     const R = this.renderer, U = this.mat.uniforms;
     R.setRenderTarget(this.rt);
     R.render(this.scene, this.camera);
@@ -651,9 +653,12 @@ export class Post {
     if (this.bloom) U.tBloom.value = this.bloom.run(R, this.rt.texture);
     U.toneMappingExposure.value = R.toneMappingExposure;
     if (!this.blur.enabled) U.strength.value = 0;
+  }
+  // hafif bölüm: hazır görüntü tek geçişte ekrana
+  son() {
     iz('ciz:son');
-    R.setRenderTarget(null);
-    this.quad.render(R);
+    this.renderer.setRenderTarget(null);
+    this.quad.render(this.renderer);
   }
   dispose() { this.rt.dispose(); if (this.bloom) this.bloom.dispose(); this.mat.dispose(); this.quad.dispose(); }
 }

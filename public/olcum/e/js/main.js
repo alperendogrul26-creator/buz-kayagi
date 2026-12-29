@@ -1731,11 +1731,31 @@ function guvenliUst() {
   if (gUst == null) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;width:0;height:calc(env(safe-area-inset-top) * 1.24);visibility:hidden'; document.body.appendChild(d); gUst = d.offsetHeight; d.remove(); }
   return gUst;
 }
+// Yarışta sıralı düzen (yalnız iPhone ve iPad). Safari, bir karenin çizimi ekran kartında bitmeden sonraki kareye başlatmaz:
+// hesap + çizim + yazılar art arda 16,7 ms'ye sığmazsa kare kaçar, küçük bir yoğunluk bile takılma olur. Burada ağır çizim
+// ekran dışına, ekrana verme işinden hemen SONRA yapılır; yenilenişte yalnız hazır görüntü verilir (yaklaşık 1 ms). Böylece
+// çizimin önünde bütün bir kare süresi olur. Bedeli: görüntü bir yenileniş (0,017 sn) sonra gelir. ?boru=0 / ?boru=1 elle seçer.
+const BORU = /[?&]boru=1/.test(location.search) || (!/[?&]boru=0/.test(location.search) && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)));
+const boru = { acik: BORU, an: 0, ms: 0 }, kanal = new MessageChannel(); // an: sıradaki karenin anı (0: iş yok), ms: son işin süresi
+const boruUygun = () => boru.acik && !!race && race.frame >= 3 && !race.durdu && !race.bekliyor && !K.on && !world._teshis && !world.sahne && !!world.composer;
+kanal.port1.onmessage = () => {
+  const an = boru.an; boru.an = 0;
+  if (!an || !world.boru || !race || race.durdu) return; // arada duraklatıldı ya da yarış bitti: sonraki yenileniş olağan yoldan çizer
+  const a = performance.now(); kare(an); boru.ms = performance.now() - a;
+};
 function frame(now) {
   requestAnimationFrame(frame);
   const menu = menuTempo();
   dokunusDinlemesi(!race);
-  if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
+  if (boru.an) return; // önceki karenin çizimi sırada bekliyor
+  if (!tempo.ciz(now, menu, settings.fps === 'high')) { if (world.boru && world._tuvalBos) world.sunum(); return; }
+  world.boru = boruUygun();
+  if (!world.boru) world._sunulacak = null; // duraklatma öncesinden kalan görüntü sonradan gösterilmesin
+  if (world.boru && world.sunum()) { boru.an = now; kanal.port2.postMessage(0); return; }
+  kare(now);
+  if (world.boru) world.sunum(true); // sıralı düzenin ilk karesi hemen gösterilir
+}
+function kare(now) {
   if (K.on) { if (!race || race.myFinished || (race.durdu && K.F.length)) kayitBitir(); else if (!race.durdu) kareBas(now); }
   world.kareMs = tempo.kareMs; world.menude = !race;
   let gecen = Math.max(0, (now - last) / 1000); const onceki = last; // son kareden beri geçen gerçek süre
@@ -1909,4 +1929,4 @@ watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && 
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
 onHazirla();
-window.__game = { socket, pist, tempo, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]) };
+window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]) };
