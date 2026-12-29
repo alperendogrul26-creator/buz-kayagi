@@ -560,6 +560,6 @@ export function boxFactory(ITEM, dotTex) {
     const m = M[type], grp = new THREE.Group(), ring = new THREE.Mesh(ringGeo, m.ring), icon = new THREE.Sprite(m.icon), glow = new THREE.Sprite(m.glow), beam = new THREE.Mesh(beamGeo, m.beam);
     icon.scale.set(3, 3, 1); glow.scale.set(6.5, 6.5, 1); beam.position.y = 6;
     grp.add(beam, glow, ring, icon);
-    return { grp, ring, icon, glow, disc: new THREE.Mesh(discGeo, m.disc) };
+    return { grp, ring, icon, glow, beam, disc: new THREE.Mesh(discGeo, m.disc) };
   };
 }

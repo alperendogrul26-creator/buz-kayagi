@@ -18,7 +18,7 @@ import { iz, K } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
 import { noiseSteps, fogValley, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
-import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur, addFarIndex } from './perf.js';
+import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur, addFarIndex, KutuBatch } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tabela } from './dil.js';
 
@@ -1275,7 +1275,7 @@ export class World {
   }
 
   // haritayı bellekten atar (menü yeniden durağan görüntüye döner)
-  dropTrack() { this._sil(); this.mapGroup = this.track = null; this.boxMeshes = []; this.batches = null; this._readyMap = null; }
+  dropTrack() { this._sil(); this.mapGroup = this.track = null; this.boxMeshes = []; this.kutular = null; this.batches = null; this._readyMap = null; }
 
   _sil() {
     if (this.mapGroup) {
@@ -1812,10 +1812,12 @@ export class World {
     if (!makeBox) for (const [k, [, color]] of Object.entries(ITEM)) iconTex[k] = iconTexture(k, color);
     const ringGeo = new THREE.TorusGeometry(1.35, 0.13, 8, 28);
     const beamGeo = new THREE.CylinderGeometry(0.35, 0.6, 14, 10, 1, true);
+    const kutuParca = [];
     this.boxMeshes = track.boxes.map((b) => {
       if (makeBox) {
-        const { grp, ring, disc, icon, glow } = makeBox(b.type);
+        const { grp, ring, disc, icon, glow, beam } = makeBox(b.type);
         grp.userData = { baseY: hAt(b.x, b.z) + 1.9, phase: b.i * 0.7, ring, icon, glow, shadow: disc };
+        kutuParca.push({ grp, ring, beam, disc, glow, icon });
         grp.position.set(b.x, grp.userData.baseY, b.z); disc.position.set(b.x, hAt(b.x, b.z) + 0.16, b.z);
         g.add(disc, grp);
         return grp;
@@ -1841,6 +1843,8 @@ export class World {
       g.add(grp);
       return grp;
     });
+    // kutu başına beş çizim yerine parça türü başına tek çok kopyalı çizim (perf.js KutuBatch)
+    this.kutular = kutuParca.length ? new KutuBatch(g, kutuParca) : null;
     this.camInit = false;
   }
 
@@ -2936,6 +2940,7 @@ export class World {
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun, this.camera.position); if (K.on && bayt >= 16384) K.b |= 32; }
     if (this.coinMesh) { this.coins.update(_fr, this.camera.position, this.coinsUzak ? 60 : 330); if (this.coinsUzak) this.coinsUzak.update(_fr, this.camera.position); }
+    if (this.kutular) this.kutular.update(_fr, this.camera.position);
     // iskelet verisi çizim başlamadan yüklenir (takim.js erkenYukle); kayıt açıkken 40 m içinde görünen rakip sayılır
     iskeletSaat.an++;
     for (const [id, sk] of this.skiers) {
