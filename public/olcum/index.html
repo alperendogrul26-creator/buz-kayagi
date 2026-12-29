@@ -24,10 +24,10 @@ table{border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th{padding:3p
 const S = [ // [ad, klasör, ek]
   ['Canlı', 'a', ''], ['1. adım: pistler, rakipler, ses', 'b', ''], ['2. adım: yeni arayüz', 'c', ''], ['3. adım: harita kimliği, ağaçlar', 'd', ''],
   ['Deneme (bugünkü)', 'e', ''], ['Deneme, yazılar kapalı', 'e', 'yazisiz'], ['Deneme, ses kapalı', 'e', 'sessiz']];
-const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), EL = Q.has('el'), AD = EL ? 'kareolcum_el_v2' : 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
+const Q = new URLSearchParams(location.search), SURE = Q.get('sure') || 35, TUR = +(Q.get('tur') || 2), EL = Q.has('el'), AD = EL ? 'kareolcum_el_v3' : 'kareolcum_sonuc_v2', $ = (i) => document.getElementById(i);
 // karışık sıra, ikinci tur ters: telefonun ısınması bütün sürümlere eşit yansır
 const KARMA = [4, 0, 2, 6, 1, 3, 5], SIRA = []; for (let t = 0; t < TUR; t++) SIRA.push(...(t % 2 ? KARMA.slice().reverse() : KARMA));
-if (EL) SIRA.splice(0, 99, 4, 0, 0, 4); // elle: deneme, canlı, canlı, deneme
+if (EL) SIRA.splice(0, 99, 4, 4, 4); // elle: hep deneme; karşılaştırma yarışın içinde yapılır (cocuk.js)
 if (Q.get('sira')) SIRA.splice(0, 99, ...Q.get('sira').split(',').map(Number));
 let O = null; try { O = JSON.parse(localStorage.getItem(AD)); } catch (e) { /* yok */ }
 if (O && (Date.now() - O.at > 21600000 || O.sure !== String(SURE))) O = null;
@@ -48,6 +48,10 @@ function goster() {
   $('kopya').classList.toggle('gizli', !n); $('kopya').classList.toggle('ikinci', !bitti); $('bastan').classList.toggle('gizli', !n);
   $('acik').classList.toggle('gizli', bitti);
   if (!n) { $('tablo').innerHTML = ''; return; }
+  if (EL) { // her şüpheli için iki hâldeki kaçan kare oranı
+    const T = ['Yeni tuş görünüşü', 'Göstergeler durmuş', 'Rakipler gizliyken', 'Hız çizgileri kapalıyken', 'Erken gönderme kapalıyken'].map((ad, k) => { const h = [[0, 0], [0, 0]]; for (const f of O.F) for (const x of f.bol || []) { const [b, n, c] = x.split(',').map(Number); if (b < 0) continue; const o = h[b >> k & 1]; o[0] += n; o[1] += c; } const y = (o) => o[0] ? '%' + (100 * o[1] / o[0]).toFixed(2) : '-'; return `<tr><td>${ad}</td><td>${y(h[1])}</td><td>${y(h[0])}</td></tr>`; });
+    $('tablo').innerHTML = `<p>Yarış başına kaçan kare: ${O.F.map((f) => '%' + f.kacan).join(', ')}</p><table><tr><th></th><th>Böyleyken</th><th>Değilken</th></tr>${T.join('')}</table>`;
+  } else
   $('tablo').innerHTML = '<table><tr><th>Sürüm</th><th>Kaçan kare</th><th>En düşük fps</th><th>Kod</th></tr>' + S.map(([ad], i) => { const L = O.F.filter((f) => f.s === i && f.kare); return L.length ? `<tr><td>${ad}</td><td>${L.map((f) => '%' + f.kacan).join(' ve ')}</td><td>${L.map((f) => f.enDusuk).join(' ve ')}</td><td>${L.map((f) => f.js).join(' ve ')} ms</td></tr>` : ''; }).join('') + '</table>';
   if (EL && !bitti) $('uyari').textContent = `${n} yarış saklandı. Kaldığın yerden devam edebilirsin.`; else $('uyari').textContent = bitti ? 'Ölçüm bitti. Kopyala deyip sohbete yapıştır.' : n >= S.length ? 'Ölçüm yarıda kaldı ama buraya kadarki sonuç yeterli: Kopyala deyip sohbete yapıştırabilirsin.' : 'Ölçüm yarıda kaldı. Sonuçlar duruyor, kaldığı yerden devam et.';
 }
@@ -88,6 +92,6 @@ $('basla').onclick = () => {
 $('kopya').onclick = async (e) => { try { await navigator.clipboard.writeText(JSON.stringify(O)); e.target.textContent = 'Kopyalandı'; } catch (x) { e.target.textContent = 'Kopyalanamadı, ekran görüntüsü al'; } };
 $('bastan').onclick = () => { O = null; localStorage.removeItem(AD); $('uyari').textContent = ''; goster(); };
 $('geri').onclick = () => { location.href = '../'; };
-if (EL) { document.querySelector('h1').textContent = 'Elle kıyas'; $('acik').textContent = 'Dört kısa yarış oynayacaksın: deneme, canlı, canlı, deneme. Her zamanki gibi oyna, nitro ve zıplama da kullan. Aynı pist, yaklaşık 5 dakika. Sayfa her yarışta kaçan kareleri ve o anda ne olduğunu yazar, bitince Kopyala deyip sohbete yapıştır.'; $('basla').textContent = 'Başlat'; }
+if (EL) { document.querySelector('h1').textContent = 'Elle kıyas'; $('acik').textContent = 'Üç kısa yarış oynayacaksın, hepsi deneme sürümü, yaklaşık 4 dakika. Yarış sırasında her 4 saniyede bir bazı şeyler kendiliğinden açılıp kapanır: rakipler kaybolup geri gelir, göstergeler durur, hız çizgileri gider. Bunlar hata değil, ölçümün parçası. Her zamanki gibi oyna, nitro ve zıplama da kullan. Bitince Kopyala deyip sohbete yapıştır.'; if (!O) $('basla').textContent = 'Başlat'; }
 goster();
 </script></body></html>

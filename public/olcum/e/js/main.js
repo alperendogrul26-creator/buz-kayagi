@@ -60,7 +60,8 @@ const olcum = new Olcum();
 let kursu = null; // sonuç ekranının arkasındaki kürsü
 // ses ilk dokunuşta açılır; menüde müzik başlar
 const sesAc = () => { sfx.unlock(); if (!sfx.istenen && !race) sfx.music('menu'); };
-for (const ad of ['pointerdown', 'touchend', 'keydown']) addEventListener(ad, sesAc, { capture: true, passive: true });
+// yarışta ses açıkken her dokunuşta çalışmasın
+for (const ad of ['pointerdown', 'touchend', 'keydown']) addEventListener(ad, () => { if (race && sfx.ctx && sfx.ctx.state === 'running') return; sesAc(); }, { capture: true, passive: true });
 
 // ---------------- Ağ (telefonlar arası, sunucusuz) ----------------
 const socket = new Net();
@@ -1552,7 +1553,7 @@ let hudHer = false, hudTik = true;
 function updateHud(dt, now) {
   const me = race.entries.get(myId);
   if (!me) return;
-  const st = me.st, tik = hudTik = hudHer || tempo.cizilen % 3 === 0;
+  const st = me.st, donuk = !!(world.dn && world.dn.donuk), tik = hudTik = !donuk && (hudHer || tempo.cizilen % 3 === 0); // donuk: ölçüm sayfası göstergeleri durdurur
   // hız göstergesi ve hız çizgileri
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
@@ -1719,7 +1720,10 @@ let spraySide = 0;
 const tempo = new Tempo();
 // Mağazada parmakla döndürürken ve sandık açılırken sahne yarıştaki gibi akar; öbür menülerde 30 kare yeter.
 let sonDokunus = -1e9;
-for (const ad of ['pointerdown', 'pointermove']) addEventListener(ad, () => { sonDokunus = performance.now(); }, { passive: true, capture: true });
+// Yarışta dinlenmez: iPhone'da parmağın her kıpırtısı boşuna iş çıkarmasın (frame başında açılıp kapanır).
+let dokunusDinle = false;
+const dokunusAni = () => { sonDokunus = performance.now(); };
+function dokunusDinlemesi(ac) { if (ac === dokunusDinle) return; dokunusDinle = ac; for (const ad of ['pointerdown', 'pointermove']) (ac ? addEventListener : removeEventListener)(ad, dokunusAni, { passive: true, capture: true }); }
 const menuTempo = () => !race && !world.sahne && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
 // dik ekranda saat çubuğunun arkasındaki lacivert şeridin yüksekliği (style.css ile aynı ölçü): sahne onun altına sığdırılır
 let gUst = null; addEventListener('resize', () => { gUst = null; });
@@ -1730,6 +1734,7 @@ function guvenliUst() {
 function frame(now) {
   requestAnimationFrame(frame);
   const menu = menuTempo();
+  dokunusDinlemesi(!race);
   if (!tempo.ciz(now, menu, settings.fps === 'high')) return;
   if (K.on) { if (!race || race.myFinished || (race.durdu && K.F.length)) kayitBitir(); else if (!race.durdu) kareBas(now); }
   world.kareMs = tempo.kareMs; world.menude = !race;
