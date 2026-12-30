@@ -932,10 +932,12 @@ $('durOlc').onclick = async () => {
 };
 $('durAyar').onclick = openSettings;
 // adsız kayıt: yarışın bırakıldığı yer ve o ana kadarki akıcılık
+// görev türü, hedefi ve kaçta kaldığı (sıra ve süre görevinde değer zaten sira ve sn alanlarındadır)
+const gorevOzet = () => { const m = race.mission, p = m && m.type !== 'clean' && missionProgress(m, race); return m ? { gt: m.type, gh: m.n || 0, ...(p && { gv: p[0] }) } : {}; };
 const akisOzet = (o) => (o ? { fps: o.kare, enk: o.enk, tk: o.takilma, kal: o.kalite, pr: o.pr } : {});
 function yarisDurum() {
   const e = race && race.entries.get(myId); if (!e || !track) return {};
-  return { yuzde: Math.max(0, Math.min(100, Math.round(100 * e.st.trackD / track.finishD))), sn: Math.max(0, Math.round((race.durdu || performance.now()) - race.startAt) / 1000 | 0), kaza: race.crashes, ...akisOzet(olcum.hesap(world)) };
+  return { yuzde: Math.max(0, Math.min(100, Math.round(100 * e.st.trackD / track.finishD))), sn: Math.max(0, Math.round((race.durdu || performance.now()) - race.startAt) / 1000 | 0), kaza: race.crashes, ...gorevOzet(), ...akisOzet(olcum.hesap(world)) };
 }
 $('durTekrar').onclick = () => { const lv = soloMode; yarisBirak('tekrar', yarisDurum()); yarisKapat(); leaveSolo(); startSolo(lv); };
 $('durCik').onclick = () => {
@@ -1117,7 +1119,7 @@ socket.on('results', (r) => {
   $('retryLevel').classList.toggle('oynaB', !!soloMode && !mission.ok); $('nextLevel').classList.toggle('oynaB', !!mission && mission.ok); $('nextLevel').classList.toggle('alt', !!mission && !mission.ok); // öne çıkan tuş: görev olduysa sonraki, olmadıysa tekrar
   $('backLobby').textContent = cev(soloMode ? 'Bölümler' : 'Lobiye dön');
   const akis = olcum.bitir(world); world.prKaydet();
-  yarisBitti({ sira: finished ? myPlace : 0, kisi: r.results.length, ...(mission && { ok: mission.ok ? 1 : 0, y: maske }), ...(finished && { sn: Math.round(ben.time / 100) / 10 }), ...(fark > 0 && { fark: +fark.toFixed(2) }), kaza: race.crashes, ...akisOzet(akis) });
+  yarisBitti({ sira: finished ? myPlace : 0, kisi: r.results.length, ...(mission && { ok: mission.ok ? 1 : 0, y: maske }), ...(finished && { sn: Math.round(ben.time / 100) / 10 }), ...(fark > 0 && { fark: +fark.toFixed(2) }), kaza: race.crashes, ...gorevOzet(), ...akisOzet(akis) });
   // kürsüye ilk üç kayakçı kendi kıyafetiyle çıkar; tek başına yarışta oyuncu tek durur
   const kisi = r.results.filter((x) => x.time != null).slice(0, 3).map((x) => { const e = race.entries.get(x.pid); return { color: x.color, name: x.name, look: x.pid === myId ? lookOf(profile) : (e && e.ro.look) || randomLook(x.pid + x.name) }; });
   yarisKapat(); kursuKaldir();

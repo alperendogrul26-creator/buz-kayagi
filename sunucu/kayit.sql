@@ -36,8 +36,8 @@ begin
     o->>'tur', p->>'yer', left(coalesce(p->>'v', ''), 12), left(coalesce(p->>'cihaz', ''), 12), left(coalesce(p->>'os', ''), 14), left(coalesce(p->>'ekran', ''), 16), left(coalesce(p->>'dil', ''), 2), coalesce((p->>'eski')::boolean, false),
     (select coalesce(jsonb_object_agg(k, case when jsonb_typeof(v) = 'string' then to_jsonb(left(v #>> '{}', 160)) else v end), '{}'::jsonb)
      from jsonb_each(o) as e(k, v)
-     where (k in ('cesit','b','h','kontrol','kal','nasil','m','nerede','ekran','son') and jsonb_typeof(v) = 'string')
-        or (k in ('ilk','gun','gunilk','sure','uyg','dene','kisi','gecik','ders','sira','ok','y','sn','fark','kaza','fps','enk','tk','pr','yuzde','yaris','acildi','sonOk') and jsonb_typeof(v) = 'number'))
+     where (k in ('cesit','b','h','kontrol','kal','nasil','m','nerede','ekran','son','gt') and jsonb_typeof(v) = 'string')
+        or (k in ('ilk','gun','gunilk','sure','uyg','dene','kisi','gecik','ders','sira','ok','y','sn','fark','kaza','fps','enk','tk','pr','yuzde','yaris','acildi','sonOk','gv','gh') and jsonb_typeof(v) = 'number'))
   from jsonb_array_elements(p->'o') as o
   where jsonb_typeof(o) = 'object' and o->>'tur' in ('acilis', 'basla', 'bitti', 'birak', 'cikis', 'hata', 'cokme');
   get diagnostics n = row_count;

@@ -87,7 +87,7 @@ export function istatistikKur({ izin, durum, ekran, cokme, eskiOyuncu }) {
     if (document.visibilityState !== 'hidden') { if (D.yarim) { D.yarim = null; yaz(); } return; } // geri dönüldü: yarış sürüyor
     const d = Y ? durum() : {}; D.ekran = ekran(); D.yarim = Y ? { ...Y, ...d } : null;
     // son: en son oynanan bölüm ve görevi yapıldı mı (oyuncunun nerede bıraktığı buradan okunur)
-    kaydet('cikis', { ekran: D.ekran, sn: Math.round((performance.now() - basladi) / 1000), yaris: yarisSay, acildi: hazir || yarisSay ? 1 : 0, ...(Y ? { b: Y.b || Y.h, dene: Y.dene, yuzde: d.yuzde } : D.son ? { son: D.son[0], sonOk: D.son[1] } : {}) });
+    kaydet('cikis', { ekran: D.ekran, sn: Math.round((performance.now() - basladi) / 1000), yaris: yarisSay, acildi: hazir || yarisSay ? 1 : 0, ...(Y ? { b: Y.b || Y.h, dene: Y.dene, yuzde: d.yuzde, gt: d.gt, gv: d.gv, gh: d.gh } : D.son ? { son: D.son[0], sonOk: D.son[1] } : {}) });
     // sayfa her an kapanabilir: tarayıcı gönderimi kendisi sürdürür
     if (!gidiyor && D.k.length && navigator.sendBeacon) { try { if (navigator.sendBeacon(adres(), paket())) gitti(); } catch (e) { /* sonraki açılışta */ } }
   });
