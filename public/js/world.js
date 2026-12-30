@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildSnowPile, firWind, firGoz } from './fir.js';
 import { vnoise, fbm, START } from './tracks.js';
-import { Assets, SKIES, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
+import { Assets, SKIES, TREE_KAT, terrainMaterial, mountainMaterial, gfxQuality, addSnowCap, lowMem } from './assets.js';
 import { createTakimSkier, iskeletSaat } from './takim.js';
 import { TRICKS, trickQuat } from './tricks.js';
 const _qI = new THREE.Quaternion(), _fr = new THREE.Frustum(), _pv = new THREE.Matrix4();
@@ -12,6 +12,7 @@ import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
+import { duvarPlani, duvarIci, duvarKur } from './duvar.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
 import { Gosterge } from './gosterge.js';
@@ -645,7 +646,7 @@ export class World {
         const im = new THREE.InstancedMesh(geo, A.treeMat, list.length);
         list.forEach((t, k) => {
           q.setFromAxisAngle(_v.set(0, 1, 0), t.rot);
-          const s = t.s * scaleK * (pi === 2 ? 1.2 : 1);
+          const s = t.s * scaleK * (one >= 0 ? TREE_KAT[pi] : pi === 2 ? 1.2 : 1); // one: aynı yerdeki 3D ağaçla değişir, boyu tutsun
           sc.set(s, s * (0.92 + (k % 5) * 0.04), s);
           m4.compose(_v.set(t.x, hAt(t.x, t.z) - 0.15, t.z), q, sc);
           im.setMatrixAt(k, m4);
@@ -1489,7 +1490,12 @@ export class World {
 
     // ----- ağaçlar ve kayalar -----
     // rota dışındaki orman (iki yanda)
-    const forest = [];
+    // çevre ağaçları seyreltilir (kalanların yeri değişmez): pist kenarı ferahlar, ekran kartının işi azalır
+    // sık ormanlı haritada daha çok seyrelir; ağaçlar koruluk koruluk durur, aralarında açık kar kalır
+    const sik = Math.max(0, Math.min(1, (th.forest - 0.3) / 1.4)), rs = rand(track.map.id.length * 43 + N + 11);
+    const SEYREK = { yakin: 0.55 - 0.27 * sik, uzak: 0.7 - 0.42 * sik, obek: 0.25 * (1 - sik), yamac: 0.7 - 0.45 * sik };
+    const seyrel = (x, z, oran) => rs() > oran * (0.25 + 1.5 * Math.max(0, Math.min(1, (vnoise(x * 0.017 + 31, z * 0.017 + 7) - 0.32) / 0.3)));
+    let forest = [];
     const fCount = Math.round(N / 2.2 * th.forest);
     const lift = planLift(track);
     for (let k = 0; k < fCount; k++) {
@@ -1507,13 +1513,15 @@ export class World {
       // pist kenarı daha gür: mevcut ağaçların çevresine küçük öbekler (hepsi çitin dışında)
       for (const t of forest.slice()) {
         if (t.off > 34 || r2() > 0.75) continue;
+        const seyrek = rs() > SEYREK.obek;
         for (let j = 1 + Math.floor(r2() * 2); j > 0; j--) {
           const a = r2() * 6.28, d = 3 + r2() * 5, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
           const off = distToTrack(x, z) - half;
-          if (off > 5 && !nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.55 + r2() * 0.9, rot: r2() * 6, off, near: off < FIR_FAR });
+          if (off > 5 && !nearLift(lift, x, z, 9)) forest.push({ seyrek, x, z, s: 0.55 + r2() * 0.9, rot: r2() * 6, off, near: off < FIR_FAR });
         }
       }
       // tür: çoğu ladin; aralarda çam, genç fidan ve kuru ağaç
+      for (const t of forest) if (t.seyrek === undefined) t.seyrek = seyrel(t.x, t.z, t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
       for (const t of forest) {
         const u = r2();
         t.kind = u < 0.62 ? 'fir' : u < 0.82 ? 'pine' : u < 0.97 ? 'young' : 'dead';
@@ -1527,9 +1535,11 @@ export class World {
       }
       for (let n = Math.min(ok.length, Math.round(N * 2.4 * th.forest)); n > 0; n--) {
         const k = ok[Math.floor(r2() * ok.length)], x = pos[k * 3] + (r2() - 0.5) * 6, z = pos[k * 3 + 2] + (r2() - 0.5) * 6;
-        if (!nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.6 + r2() * 0.95, rot: r2() * 6, off: G.LAT[k] - half, near: false, kind: 'fir', slope: true });
+        if (!nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.6 + r2() * 0.95, rot: r2() * 6, off: G.LAT[k] - half, near: false, kind: 'fir', slope: true, seyrek: seyrel(x, z, SEYREK.yamac) });
       }
     }
+    else for (const t of forest) t.seyrek = seyrel(t.x, t.z, t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
+    forest = forest.filter((t) => !t.seyrek);
     yield;
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
     this.decoRocks = [];
@@ -1554,9 +1564,15 @@ export class World {
         this.cliffRocks.push({ x, z, s: 3 + Math.pow(r(), 1.8) * 7, rot: r() * 6 });
       }
     }
+    let duvar = [];
     { // evlerin, tribünün ve istasyonların içinde ağaç ya da taş kalmasın
       const inside = resortZones(track, lift, yeni), keep = (l) => { let n = 0; for (const t of l) if (!inside(t.x, t.z)) l[n++] = t; l.length = n; };
       keep(forest); keep(this.decoRocks);
+      // pistin yanındaki kaya duvarları: yerlerindeki ağaç ve taşlar kalkar
+      if (this.quality !== 'low' && yeni('duvar')) {
+        duvar = duvarPlani(track, (x, z) => inside(x, z) || nearLift(lift, x, z, 6), lift.side || track.map.liftSide || 1, track.map.id === 'kanyon' ? 1.7 : 1); const ic = duvarIci(track, duvar), ay = (l) => { let n = 0; for (const t of l) if (!ic(t.x, t.z)) l[n++] = t; l.length = n; };
+        ay(forest); ay(this.decoRocks); ay(this.cliffRocks);
+      }
     }
     const rocks = track.obstacles.filter((o) => o.rock);
     yield;
@@ -1564,6 +1580,18 @@ export class World {
       if (this.mapGroup !== g) return;
       if (A.treeGeos && A.rockGeo) this._placeRealNature(g, forest, obstTrees, rocks, hAt);
       else this._placeSimpleNature(g, forest, obstTrees, rocks, hAt);
+      g.userData.duvar = duvar;
+      if (duvar.length && A.cliffDiff) {
+        const K = kim.kaya || [1, 1, 1];
+        this.duvarMat ||= addSnowCap(new THREE.MeshStandardMaterial({ map: A.cliffDiff, normalMap: A.cliffNor, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.93, metalness: 0 }), 0.62, 0.15, true, true);
+        this.buzMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0, emissive: 0x0a2c48, emissiveIntensity: 0.5 });
+        this.duvarMat.color.setRGB(0.92 * K[0], 0.94 * K[1], K[2]);
+        const buzlu = ['zirve', 'buzul', 'firtina', 'yilan'].includes(track.map.id);
+        duvar.forEach((p, i) => {
+          const { kaya, buz } = duvarKur(track, hAt, p, buzlu && i % 2 === 0), m = new THREE.Mesh(kaya, this.duvarMat); m.name = 'duvar'; m.castShadow = m.receiveShadow = true; g.add(m);
+          if (buz) { const b = new THREE.Mesh(buz, this.buzMat); b.name = 'duvarBuz'; b.receiveShadow = true; g.add(b); }
+        });
+      }
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)

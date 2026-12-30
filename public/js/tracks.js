@@ -380,6 +380,13 @@ export function* trackSteps(map) {
       obstacles.push({ x, z, r: T.r[0] + r() * (T.r[1] - T.r[0]), rock: true, kind: T.kind, h: T.h, jumpable: true, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
     } else obstacles.push({ x, z, r: 1.1, rock: false, kind: 'tree', h: 7, s: 0.8 + r() * 0.5, rot: r() * 6.28 });
   }
+  // ----- ağaç seyreltme: pistteki ağaçlar görüşü kapatıyor ve oyunu zorlaştırıyor -----
+  // Peş peşe iki ağaç arasında bölümün zorluğuna göre 125 m (kolay) ile 70 m (zor) boşluk kalır; kayaların yeri değişmez.
+  const agacAra = 130 - 60 * Math.min(1, map.obstacles), tumEngel = obstacles.slice();
+  const yolu = (o) => o.d ?? (o.d = samples[locate(track, o.x, o.z, 0).i].d);
+  { let sonAgac = -1e9; const kalan = new Set();
+    for (const o of obstacles.filter((q) => !q.rock).sort((a, b) => yolu(a) - yolu(b))) if (o.d - sonAgac >= agacAra) { kalan.add(o); sonAgac = o.d; }
+    for (let i = obstacles.length - 1; i >= 0; i--) if (!obstacles[i].rock && !kalan.has(obstacles[i])) obstacles.splice(i, 1); }
   // ----- boş düzlükler: oyuncu birkaç saniyede bir karar versin -----
   // 60 metreden uzun boş yola sırayla dar geçit, iki yola ayıran ağaç adası ya da slalom konur
   track.kararlar = [];
@@ -387,7 +394,7 @@ export function* trackSteps(map) {
     const rk = rand(seedC(map, 2) * 271 + N * 5), kolay = map.obstacles < 0.35;
     const ev = [], dolu = (x, z, m) => obstacles.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < m * m) || boxes.some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (m + 1) ** 2) || !!track.rampNear(x, z, 6);
     for (const s of samples) if (Math.abs(s.curv) > 0.012) ev.push(s.d);
-    for (const o of obstacles) ev.push(o.d ?? (o.d = samples[locate(track, o.x, o.z, 0).i].d));
+    for (const o of tumEngel) ev.push(yolu(o)); // seyreltilen ağaçların yeri yeniden doldurulmaz
     for (const rp of ramps) ev.push(rp.d - rp.len, rp.d + 95); // iniş alanı boş kalır
     ev.push(120, track.finishD - 60); ev.sort((a, b) => a - b);
     const koy = (dd, lat, kaya) => {
@@ -401,12 +408,12 @@ export function* trackSteps(map) {
         const m = a + Math.min(ev[i] - a, kolay ? 190 : 130) / 2, h = map.half; son = m + 28;
         track.kararlar.push({ d: m, tur: tur % 3 });
         if (tur % 3 === 0) { // dar geçit: iki yandan daralan ağaçlar, ortası açık
-          const ac = kolay ? 8 : 6, kay = (rk() - 0.5) * h * 0.5;
-          for (const sd of [1, -1]) for (let q = 0; q < (kolay ? 2 : 3); q++) { const l = kay + sd * (ac + q * 4.5); if (Math.abs(l) < h - 2) koy(m + (2 - q) * -4, l, q === 0 && kolay); }
+          const ac = kolay ? 9 : 7, kay = (rk() - 0.5) * h * 0.5;
+          for (const sd of [1, -1]) { const l = kay + sd * ac; if (Math.abs(l) < h - 2) koy(m - 8, l, kolay); }
         } else if (tur % 3 === 1) { // ağaç adası: bir yan altın, öbür yan hız
-          const kay = (rk() - 0.5) * h * 0.3; for (let q = 0; q < (kolay ? 3 : 5); q++) koy(m - 16 + q * 8, kay + (q % 2 ? 0.7 : -0.7), false);
+          const kay = (rk() - 0.5) * h * 0.3; koy(m - 8, kay, false); if (!kolay) koy(m + 8, kay + 0.7, false);
         } else { // slalom: sağ, sol, sağ
-          const g = Math.min(7, h * 0.4), k0 = rk() < 0.5 ? 1 : -1; for (let q = 0; q < 3; q++) koy(m - 18 + q * 18, (q % 2 ? -k0 : k0) * g * (0.5 + rk() * 0.5), kolay || rk() < 0.5);
+          const g = Math.min(7, h * 0.4), k0 = rk() < 0.5 ? 1 : -1; for (let q = 0; q < 3; q++) koy(m - 18 + q * 18, (q % 2 ? -k0 : k0) * g * (0.5 + rk() * 0.5), kolay || q !== 1);
         }
         tur++;
       }
