@@ -342,7 +342,7 @@ export function* optimizeSteps(g) {
   return out;
 }
 const SABIT = new Set(['arazi', 'karYigini', 'cit', 'dagEvi', 'liftDirek', 'panoCerceve', 'reklamPano', 'tribun', 'istasyon', 'boya']);
-const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'engelKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari']);
+const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'engelKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari', 'kayalik']);
 const BIRLES = new Set(['liftDirek', 'dagEvi', 'istasyon', 'tribun', 'panoCerceve']);
 
 // ---------------- malzeme sınıfları ----------------

@@ -13,6 +13,7 @@ import { resortZones } from './village.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { cevrePlani, cevresi } from './cevre.js';
+import { parcaBirak, kayaMalzeme } from './parca.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
 import { Gosterge } from './gosterge.js';
@@ -716,8 +717,12 @@ export class World {
     }
     if (rocks.length) {
       // kaya türleri: her biri ayrı renk ve biçim, karla örtülmez (kolay görünsün)
-      const R = A.rocks && A.rocks.length ? A.rocks : null;
+      const T = this.quality !== 'low' && A.taslar, R = !T && A.rocks && A.rocks.length ? A.rocks : null;
       const hiR = this.quality !== 'low';
+      if (T) { // taranmış, karı pişmiş kayalar: tür başına renk (yassı kaya sıcak tonda kalır, üstünden atlanır)
+        const mk = (...c) => kayaMalzeme(T.T, A.rockDiff, c), [t0, t1, t2, y] = T.geo, bz = (this.rockKindMats || {}).ice;
+        this.rockT ||= { boulder: [[t0, t1, t2], mk(1.0, 1.04, 1.12)], spire: [[t0, t2], mk(0.62, 0.66, 0.76)], slab: [[y], mk(1.75, 1.22, 0.78)] };
+      }
       if (!this.rockKindMats || this.rockKindHi !== hiR) {
         this.rockKindHi = hiR;
         // taranmış kaya dokusu + türün rengi (oyunda ayırt edilsin) + üstte ince kar örtüsü
@@ -735,12 +740,12 @@ export class World {
       for (const kind of ['boulder', 'spire', 'slab', 'ice']) {
         const all = rocks.filter((o) => (o.kind || 'boulder') === kind);
         if (!all.length) continue;
-        const mats = this.rockKindMats[kind];
+        const TK = T && this.rockT[kind], mats = TK ? TK[0] : this.rockKindMats[kind];
         for (let vi = 0; vi < mats.length; vi++) {
         const list = all.filter((_, k) => k % mats.length === vi);
         if (!list.length) continue;
-        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : R ? R[vi].geo : A.rockGeo;
-        const im = new THREE.InstancedMesh(geo, mats[vi], list.length);
+        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : TK ? TK[0][vi] : R ? R[vi].geo : A.rockGeo;
+        const im = new THREE.InstancedMesh(geo, TK ? TK[1] : mats[vi], list.length);
         list.forEach((o, k) => {
           q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.1));
           // görünen yükseklik çarpışma yüksekliğiyle (o.h) aynı: üstünden atlayınca değmiş gibi görünmesin
@@ -780,14 +785,15 @@ export class World {
     }
     if (this.quality !== 'low') this._placeSnowDetails(g, forest, obstTrees, rocks, hAt);
     // dekor: orman içinde yarı gömülü, üstü karla örtülü taranmış kayalar (yalnız görsel, rota dışında)
-    if (A.rocks && A.rocks.length && this.decoRocks) {
-      const R = A.rocks;
+    const TR = this.quality !== 'low' && A.taslar ? A.taslar.geo.slice(0, 3).map((geo) => ({ geo })) : null; if (TR) this.susMat ||= kayaMalzeme(A.taslar.T, A.rockDiff, [0.9, 0.93, 1.0]);
+    if ((TR || A.rocks && A.rocks.length) && this.decoRocks) {
+      const R = TR || A.rocks;
       for (const r of R) { addFarIndex(r.geo, 9); r.geo.userData.uzakR = 41; } // uzaktaki kaya dörtte bir üçgenle çizilir (perf.js CullBatch)
-      this.decoMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x9aa2b0, roughness: 0.9, metalness: 0 }), 0.9, 0.1, true));
+      if (!TR) this.decoMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0x9aa2b0, roughness: 0.9, metalness: 0 }), 0.9, 0.1, true));
       R.forEach((r, vi) => {
         const list = this.decoRocks.filter((_, k) => k % R.length === vi);
         if (!list.length) return;
-        const im = new THREE.InstancedMesh(r.geo, this.decoMats[vi], list.length);
+        const im = new THREE.InstancedMesh(r.geo, TR ? this.susMat : this.decoMats[vi], list.length);
         list.forEach((o, k) => {
           q.setFromEuler(new THREE.Euler((k % 3 - 1) * 0.15, o.rot, (k % 2 - 0.5) * 0.2));
           sc.set(o.s, o.s * (0.6 + (k % 4) * 0.12), o.s);
@@ -799,14 +805,14 @@ export class World {
         this._addCells(g, im);
       });
     }
-    if (A.rocks && A.rocks.length && this.cliffRocks && this.cliffRocks.length) {
-      const R = A.rocks;
+    if ((TR || A.rocks && A.rocks.length) && this.cliffRocks && this.cliffRocks.length) {
+      const R = TR || A.rocks;
       for (const r of R) { addFarIndex(r.geo, 9); r.geo.userData.uzakR = 41; }
-      this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0xb4bac4, roughness: 0.92, metalness: 0 }), 0.85, 0.1, true));
+      if (!TR) this.cliffMats ||= R.map((r) => addSnowCap(new THREE.MeshStandardMaterial({ map: r.map, normalMap: r.normalMap, color: 0xb4bac4, roughness: 0.92, metalness: 0 }), 0.85, 0.1, true));
       R.forEach((r, vi) => {
         const list = this.cliffRocks.filter((_, k) => k % R.length === vi);
         if (!list.length) return;
-        const im = new THREE.InstancedMesh(r.geo, this.cliffMats[vi], list.length);
+        const im = new THREE.InstancedMesh(r.geo, TR ? this.susMat : this.cliffMats[vi], list.length);
         list.forEach((o, k) => {
           // yamaca yaslanık: biraz eğik, yarısı toprağa gömülü, yatayda geniş
           q.setFromEuler(new THREE.Euler((k % 3 - 1) * 0.3, o.rot, (k % 2 - 0.5) * 0.4));
@@ -1145,7 +1151,7 @@ export class World {
       // ağaçlar aynı ışıkta aynı tonda dursun: uzaktaki kartlar ışık almaz (rengi burada verilir), 3D dallar gün batımında pas rengine dönmesin
       {
         const dusk = strong && mood === 'sunset', A = this.assets;
-        if (A.treeMat) A.treeMat.color.setRGB(...(gece ? [0.5, 0.56, 0.7] : dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14]));
+        if (A.treeMat) { A.treeMat.color.setRGB(...(gece ? [0.5, 0.56, 0.7] : dusk ? [0.92, 0.78, 0.74] : [1.08, 1.1, 1.14])); if (A.ladin) A.treeMat.color.multiplyScalar(0.7); }
         if (A.fir) A.fir.foliage.color.setRGB(...(dusk ? [0.62, 0.8, 0.82] : gece ? [0.62, 0.62, 0.5] : [0.86, 0.97, 0.95]));
       }
       this.hemi.color.set(M.sky); this.hemi.groundColor.set(M.gnd);
@@ -1175,6 +1181,8 @@ export class World {
 
   // haritanın bütün parçaları, gökyüzü ve pişmiş gölge hazır
   async _mapReady(g) {
+    if (g.userData.bekle) { await g.userData.bekle; if (this.mapGroup !== g) return; } // haritanın pişmiş çevre parçaları
+    parcaBirak(this.assets.parcaKul, ['taslar', g.userData.parca]);
     if (this._yavas) {
       const b = await parcali(optimizeSteps(g), () => this.mapGroup !== g, () => 4);
       if (this.mapGroup !== g) return;
@@ -1577,7 +1585,7 @@ export class World {
       if (this.mapGroup !== g) return;
       if (A.treeGeos && A.rockGeo) this._placeRealNature(g, forest, obstTrees, rocks, hAt);
       else this._placeSimpleNature(g, forest, obstTrees, rocks, hAt);
-      if (cevreKur) cevreKur(g, A, kim.kaya || [1, 1, 1], (gg, im, sz) => this._addCells(gg, im, sz), this.dotTex);
+      if (cevreKur) g.userData.bekle = cevreKur(g, A, kim.kaya || [1, 1, 1], (gg, im, sz) => this._addCells(gg, im, sz), this.dotTex);
     };
     if (A.ready) placeNature(); else A.promise.then(placeNature);
     // yeni malzemeleri yarış başlamadan derle (ilk karede takılıp çözünürlüğü düşürmesin)

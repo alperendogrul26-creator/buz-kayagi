@@ -7,13 +7,21 @@ import { duvarPlani, duvarIci, duvarKur } from './duvar.js';
 import { addSnowCap } from './assets.js';
 import { clothMaterial, featherGeo } from './gear.js';
 import { Kit } from './kit.js';
+import { addFarIndex } from './perf.js';
+import { parcaYukle, kayaMalzeme, buzMalzeme } from './parca.js';
+import { kayalikYeri, parcaDiz } from './kayalik.js';
+
+// [parça, en, boy, derinlik (m), en az ve en çok ölçek, sıklık, dikey uzatma]
+const KAYA = { liste: [['duvar', 20.2, 7.2, 6.5, 1.15, 1.7, 5], ['yar', 10.2, 10.5, 5.2, 0.95, 1.4, 3], ['kat', 4.9, 3.6, 3.8, 1.9, 2.5, 0.8]], alcak: [['kat', 4.9, 3.6, 3.8, 1.1, 1.5, 3], ['tas', 2.5, 1.9, 2.5, 1.5, 2.2, 3], ['duvar', 20.2, 7.2, 6.5, 0.55, 0.7, 2]] };
+const BUZ = { takim: 'buzul', liste: [['selale', 14, 9, 3, 1.0, 1.45, 4], ['perde', 18, 6.5, 3, 1.0, 1.5, 3], ['kule', 5, 11, 3, 0.8, 1.15, 2]], alcak: [['kume', 7, 3.5, 2.5, 0.9, 1.25, 4], ['perde', 18, 6.5, 3, 0.5, 0.62, 2]], sik: 0.82 };
+const DIS = { liste: [['yar', 10.2, 10.5, 5.2, 0.75, 1.45, 5, 1.2], ['duvar', 20.2, 7.2, 6.5, 0.9, 1.3, 3, 1.45]], sik: 0.62, alcak: [['yar', 10.2, 10.5, 5.2, 0.4, 0.55, 3, 1.2], ['tas', 2.5, 1.9, 2.5, 1.5, 2.4, 3, 1.2]] };
 
 // orman: çevre ağacı oranlarının çarpanı; cam: sarıçam payı
 export const CEVRE = {
-  kartal: { duvar: 'kaya', yogun: 1, agac: true },
-  kanyon: { duvar: 'kaya', yogun: 1.8, boy: 1.4 },
-  firtina: { duvar: 'dis', yogun: 1.3, boy: 1.25, ton: 0.62 },
-  buzul: { duvar: 'buz', yogun: 1.5, boy: 0.95 },
+  kartal: { duvar: 'kaya', yogun: 1, agac: true, parca: KAYA },
+  kanyon: { duvar: 'kaya', yogun: 1.8, boy: 1.4, parca: { ...KAYA, liste: KAYA.liste.slice(0, 2), yakin: 1.9 } },
+  firtina: { duvar: 'dis', yogun: 1.3, boy: 1.25, ton: 0.85, parca: DIS },
+  buzul: { duvar: 'buz', yogun: 1.5, parca: BUZ },
   zirve: { duvar: 'kar', yogun: 1.5, boy: 0.62 },
   park: { ozel: park },
   orman: { ozel: odun, orman: 1.35, cam: 0.7 },
@@ -29,6 +37,20 @@ export function cevrePlani(track, hAt, dolu, liftYan, forest, listeler) {
   const C = cevresi(track), sil = (ic) => { for (const l of [forest, ...listeler]) { let n = 0; for (const t of l) if (!ic(t.x, t.z)) l[n++] = t; l.length = n; } };
   if (C.ozel) return C.ozel(track, hAt, dolu, liftYan, sil, forest);
   const plan = duvarPlani(track, dolu, liftYan, C); sil(duvarIci(track, plan));
+  if (C.parca) { // pişmiş parçalardan kurulan kayalıklar
+    const P = plan.map((p) => kayalikYeri(track, hAt, p, C.parca, { boy: C.boy ? 1 + (C.boy - 1) * 0.5 : 1, agacli: !!C.agac }));
+    for (const p of P) for (const t of p.agac) forest.push({ ...t, off: 20, near: true, kind: t.s > 0.8 ? 'pine' : 'fir' });
+    return (g, A, K, addCells) => {
+      if (!P.length) return; g.userData.cevre = plan.map((p) => [track.samples[Math.round((p.a + p.b) / 2) - 4].d, p.side, 9]);
+      const kar = (A.parcaKar ||= new THREE.MeshStandardMaterial({ vertexColors: true, map: A.snowDiff, normalMap: A.snowNor, roughness: 0.92, metalness: 0 })), t = C.ton || 1;
+      for (const p of P) { const m = new THREE.Mesh(p.geo, kar); m.name = 'yamac'; m.castShadow = m.receiveShadow = true; g.add(m); }
+      const buz = C.parca.takim === 'buzul'; g.userData.parca = C.parca.takim || 'kayalik';
+      return parcaYukle(A, C.parca.takim || 'kayalik').then((T) => {
+        if (!T) return; for (const k in T.geo) { addFarIndex(T.geo[k], 14); T.geo[k].userData.uzakR = 75; } if (buz) return parcaDiz(P.flatMap((p) => p.parca), T, A.buzulMat ||= buzMalzeme(T), 'kayalik', (im) => addCells(g, im, 180)); const M = (A.kayalikMat ||= kayaMalzeme(T, A.rockDiff, [1, 1, 1])); M.userData.U.kayaRenk.value.setRGB(K[0] * t, K[1] * t, K[2] * t);
+        parcaDiz(P.flatMap((p) => p.parca), T, M, 'kayalik', (im) => addCells(g, im, 180));
+      });
+    };
+  }
   for (const p of plan) { Object.assign(p, duvarKur(track, hAt, p, C.duvar, !!C.agac)); for (const t of p.agac) forest.push({ ...t, off: 20, near: true, kind: t.s > 0.75 ? 'pine' : 'fir' }); }
   return (g, A, K) => {
     if (!A.cliffDiff || !plan.length) return; g.userData.cevre = plan.map((p) => [track.samples[p.a].d, p.side, Math.round(p.H)]);
