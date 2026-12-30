@@ -264,13 +264,15 @@ export function buildSpindrift(g, track, hAt, uni, storm) {
 }
 
 // fırtına haritası: piste yapışık, rüzgârla akan kar perdeleri (yer tipisi)
+// kürsü: perde yerden 22 cm yukarıda aktığı için basamakların ön yüzünü kesiyordu; kürsü dururken çevresinde açılır (x, z, açık mı)
+export const kursuYeri = { value: new THREE.Vector3() };
 export function buildGroundDrift(g, track, hAt) {
   const S = track.samples, N = track.N, w = track.half + 7, NX = 8, mat = new THREE.ShaderMaterial({
-    uniforms: { uN: { value: noiseTex() }, uWind: firWind }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    uniforms: { uN: { value: noiseTex() }, uWind: firWind, uKur: kursuYeri }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
     vertexShader: 'varying vec3 vP; varying float vD, vE; attribute float aE; void main(){ vP = position; vE = aE; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform sampler2D uN; uniform float uWind; varying vec3 vP; varying float vD, vE;
+    fragmentShader: `uniform sampler2D uN; uniform float uWind; uniform vec3 uKur; varying vec3 vP; varying float vD, vE;
       void main(){ vec2 a = vec2(${WIND.x}, ${WIND.y}), p = vec2(dot(vP.xz, a), dot(vP.xz, vec2(-a.y, a.x))); vec2 u = vec2(p.x * 0.011 - uWind * 0.17, p.y * 0.05 + sin(p.x * 0.05 + uWind * 0.7) * 0.03);
-        float n = texture2D(uN, u).b * 0.65 + texture2D(uN, u * vec2(2.3, 1.7) + 0.4).b * 0.35, k = smoothstep(0.5, 0.82, n) * vE * smoothstep(3.0, 14.0, vD) * (1.0 - smoothstep(75.0, 130.0, vD)) * 0.6; if (k < 0.01) discard;
+        float n = texture2D(uN, u).b * 0.65 + texture2D(uN, u * vec2(2.3, 1.7) + 0.4).b * 0.35, k = smoothstep(0.5, 0.82, n) * vE * smoothstep(3.0, 14.0, vD) * (1.0 - smoothstep(75.0, 130.0, vD)) * 0.6 * mix(1.0, smoothstep(3.0, 7.0, distance(vP.xz, uKur.xy)), uKur.z); if (k < 0.01) discard;
         gl_FragColor = vec4(0.96, 0.975, 1.0, k);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
