@@ -1420,10 +1420,10 @@ function gunlukFark(st, now) {
 function kutlaBitir(now) {
   if (race.kapandi || now - race.bitisT < 4200) return;
   race.kapandi = true;
-  for (const e of race.entries.values()) if (e.ro.bot && !e.st.finished) {
-    e.st.finished = true; e.st.finishTime = now - race.startAt + (track.finishD - e.st.trackD) / Math.max(12, Math.min(30, e.st.speed)) * 1000;
-    socket.emit('finish', { pid: e.ro.id, time: e.st.finishTime });
-  }
+  const kalan = [...race.entries.values()].filter((e) => e.ro.bot && !e.st.finished);
+  for (const e of kalan) { e.st.finished = true; e.st.finishTime = now - race.startAt + (track.finishD - e.st.trackD) / Math.max(12, Math.min(30, e.st.speed)) * 1000; }
+  // sıra, bitişin geliş sırasıdır: önce bitirecek olan önce yazılır
+  for (const e of kalan.sort((a, b) => a.st.finishTime - b.st.finishTime)) socket.emit('finish', { pid: e.ro.id, time: e.st.finishTime });
 }
 
 const FIXED = 1 / 60;
