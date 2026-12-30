@@ -342,7 +342,7 @@ export function* optimizeSteps(g) {
   return out;
 }
 const SABIT = new Set(['arazi', 'karYigini', 'cit', 'dagEvi', 'liftDirek', 'panoCerceve', 'reklamPano', 'tribun', 'istasyon', 'boya']);
-const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'engelKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari']);
+const BATCH = new Set(['agacKart', 'yamacKaya', 'susKaya', 'engelKaya', 'tasUcu', 'ortaDag', 'agac3d', 'citDirek', 'virajBayrak', 'karMakinesi', 'makineKari', 'kayalik']);
 const BIRLES = new Set(['liftDirek', 'dagEvi', 'istasyon', 'tribun', 'panoCerceve']);
 
 // ---------------- malzeme sınıfları ----------------
@@ -583,9 +583,13 @@ export class Post {
     this.mat = new THREE.RawShaderMaterial({
       glslVersion: null, depthTest: false, depthWrite: false,
       defines: { ...(bloom ? { BLOOM: '' } : {}) },
-      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, px: { value: new THREE.Vector2(1, 1) }, uVig: { value: 0.12 }, uSat: { value: 1.24 } },
+      uniforms: { tDiffuse: { value: this.rt.texture }, tBloom: { value: null }, strength: this.blur.uniforms.strength, center: { value: new THREE.Vector2(0.5, 0.55) }, toneMappingExposure: { value: 1 }, px: { value: new THREE.Vector2(1, 1) }, uVig: { value: 0.12 }, uSat: { value: 1.24 }, uKon: { value: 1.2 }, uGolgeR: { value: new THREE.Vector3(0.97, 1, 1.05) }, uIsikR: { value: new THREE.Vector3(1.02, 1, 0.97) }, uCanli: { value: 0.45 }, uZar: { value: 0 } },
       vertexShader: 'precision highp float; uniform mat4 modelViewMatrix, projectionMatrix; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tBloom; uniform float strength, uVig, uSat; uniform vec2 center; varying vec2 vUv;
+      fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tBloom; uniform float strength, uVig, uSat; uniform vec2 center;
+        #ifdef FILM
+          uniform float uKon, uCanli, uZar; uniform vec3 uGolgeR, uIsikR;
+        #endif
+        varying vec2 vUv;
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
         vec3 glow(vec2 u){
@@ -623,13 +627,26 @@ export class Post {
             for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - dB * k * float(i) / 8.0).rgb;
             c = c / 8.0 + 0.5 * (glow(vUv - dB * k * 0.1875) + glow(vUv - dB * k * 0.6875));
           } else c += glow(vUv);
+          vec2 d = vUv - 0.5; d.x *= 1.25;
+          #ifdef FILM
+            // film baskısı: AgX eğrisi (parlak yer yumuşak sönerek beyaza gider), gölge ve ışık ayrı tonda, çok canlı renkler kısılır, ince gren
+            {
+            c = sRGBTransferOETF(vec4(AgXToneMapping(c), 1.0)).rgb;
+            c = clamp(0.52 + ((c - 0.035) * 1.036 - 0.52) * uKon, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
+            float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), cn = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+            c = mix(vec3(l), c, uSat * (1.0 - uCanli * smoothstep(0.28, 0.85, cn)));
+            c *= mix(uGolgeR, uIsikR, smoothstep(0.15, 0.8, l));
+            c *= 1.0 - uVig * smoothstep(0.25, 0.95, length(d) * 1.35);
+            c += (fract(sin(dot(floor(gl_FragCoord.xy * 0.75) + uZar, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.028 * (1.0 - l * 0.7);
+            gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); return;
+            }
+          #endif
           c = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.0)).rgb;
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(l), c, uSat);
           c += (1.0 - l) * (1.0 - l) * vec3(-0.012, 0.0, 0.03) + l * l * vec3(0.0, 0.003, 0.008);
           c = clamp(c, 0.0, 1.0);
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
-          vec2 d = vUv - 0.5; d.x *= 1.25;
           c *= 1.0 - uVig * smoothstep(0.32, 0.95, length(d) * 1.35);
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -654,8 +671,14 @@ export class Post {
     U.toneMappingExposure.value = R.toneMappingExposure;
     if (!this.blur.enabled) U.strength.value = 0;
   }
+  // film baskısı (world.js FILM): v yoksa eski renk ayarı
+  film(v) {
+    const U = this.mat.uniforms, D = this.mat.defines; if (!!v !== 'FILM' in D) { if (v) D.FILM = ''; else delete D.FILM; this.mat.needsUpdate = true; }
+    U.uSat.value = v ? v.doy : 1.24; U.uVig.value = v ? v.vin : 0.12; if (v) { U.uKon.value = v.kon; U.uCanli.value = v.canli; U.uGolgeR.value.set(...v.golge); U.uIsikR.value.set(...v.parlak); }
+  }
   // hafif bölüm: hazır görüntü tek geçişte ekrana
   son() {
+    this.mat.uniforms.uZar.value = (this.mat.uniforms.uZar.value + 7.31) % 97;
     iz('ciz:son');
     this.renderer.setRenderTarget(null);
     this.quad.render(this.renderer);
