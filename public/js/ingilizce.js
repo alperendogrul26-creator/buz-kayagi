@@ -1,5 +1,48 @@
 // İngilizce karşılıklar: anahtar koddaki ya da index.html'deki Türkçe yazının aynısıdır. {0} yerine sayı/isim gelir.
 export const EN = {
+  // meydan okuma
+  'Meydan oku': 'Challenge',
+  'Tekrar dene': 'Try again',
+  'Meydan okuma': 'Challenge',
+  'Meydan okumalar': 'Challenges',
+  'Süreler': 'Times',
+  'Süren': 'Your time',
+  'Linki gönder': 'Send link',
+  'Link hazırlanıyor…': 'Preparing link…',
+  'Oyunun yeni sürümü var. Oyunu kapatıp açınca meydan okuyabilirsin.': 'There is a new version of the game. Close and reopen it to send a challenge.',
+  'Bugün çok fazla meydan okudun. Yarın yine dene.': 'You have sent too many challenges today. Try again tomorrow.',
+  'Bu koşuyla meydan okunamadı.': 'This run could not be used for a challenge.',
+  'Ski Cross\'ta sana meydan okuyorum! {0}, sürem {1}. Geçebilir misin?': 'I challenge you in Ski Cross! {0}, my time is {1}. Can you beat it?',
+  'Link kopyalandı. Arkadaşına yapıştır.': 'Link copied. Paste it to your friend.',
+  '{0}. bölüm': 'Level {0}',
+  '{0} sana meydan okuyor': '{0} challenges you',
+  'Meydan okuma geliyor…': 'Loading challenge…',
+  'Bu meydan okuma bulunamadı. Linkler 30 gün sonra silinir.': 'This challenge was not found. Links are deleted after 30 days.',
+  'Senin süren': 'Your time',
+  'Rakibin süresi': 'Rival time',
+  'Deneyen': 'Players',
+  'Fark': 'Gap',
+  'Linki açan arkadaşın aynı pistte senin hayaletinle yarışır.': 'Your friend opens the link and races your ghost on the same course.',
+  'Aynı pist, botsuz. Yanında onun hayaleti kayar.': 'Same course, no bots. Their ghost races next to you.',
+  'Henüz deneyen yok.': 'Nobody has tried it yet.',
+  'Henüz deneyen yok': 'Nobody has tried it yet',
+  'İlk deneyen sen ol.': 'Be the first to try it.',
+  'Sonucumu gönder': 'Send my result',
+  'Bu meydan okuma artık yok.': 'This challenge no longer exists.',
+  'Bu süre meydan okumaya yazılamadı.': 'This time could not be added to the challenge.',
+  'Sonucun gönderildi': 'Your result was sent',
+  'Bağlantı yok. Sonucun saklandı, internet gelince gönderilir.': 'No connection. Your result is saved and will be sent when you are online.',
+  '{0}: {1} sn öndesin': '{0}: you lead by {1} s',
+  '{0}: {1} sn geridesin': '{0}: you trail by {1} s',
+  '{0} kişi denedi': '{0} players tried it',
+  'Bir yarışı bitirince sonuç ekranında "Meydan oku" tuşuna bas, linki arkadaşına gönder. Sonucu burada görürsün.': 'After you finish a race, tap "Challenge" on the result screen and send the link to a friend. You will see the result here.',
+  'Linki açan arkadaşın aynı pistte senin hayaletinle yarışır. Sonucunu Arkadaşlarla ekranında görürsün.': 'Your friend opens the link and races your ghost on the same course. You will see their result on the Friends screen.',
+  'Öbür oyuncular bu adı görür. Gerçek adını yazma.': 'Other players see this name. Do not use your real name.',
+  'Rakibinden {0} sn öndesin': 'You beat your rival by {0} s',
+  'Rakibin {0} sn önde': 'Your rival is {0} s ahead',
+  'Rakibine göre': 'vs rival',
+  'Kaybettin': 'You lost',
+  'Bu pist o günden beri değişti, meydan okuma artık oynanamıyor.': 'This course has changed since then, so the challenge can no longer be played.',
   // giriş ekranı
   'Geçmek için dokun': 'Tap to skip',
   '⚙️ Ayarlar': '⚙️ Settings', 'Ayarlar': 'Settings',
@@ -173,7 +216,7 @@ export const EN = {
   '{0}.': '#{0}', 'Birinci': '1st place', '2. ve 3.': '2nd and 3rd', '4. ile 10. arası': '4th to 10th', 'İlk %10': 'Top 10%', 'İlk %50': 'Top 50%', 'Bitiren herkes': 'Everyone who finishes',
   'Sıralama geliyor…': 'Loading the ranking…', 'Sıralamaya bağlanılamadı. İnternetsiz de yarışabilirsin, ama süren sıralamaya girmez.': 'Could not reach the ranking. You can still race offline, but your time will not be ranked.',
   'Dün yarışan olmadı.': 'Nobody raced yesterday.', 'Bugün henüz kimse yarışmadı. İlk süreyi sen yap.': 'Nobody has raced today yet. Set the first time.',
-  'Vazgeç': 'Cancel', 'Tamam': 'OK', 'Sıralamada bütün oyuncular görür. Gerçek adını yazma.': 'All players see it in the ranking. Do not use your real name.', '3 ile 14 harf arası bir ad yaz.': 'Enter a name of 3 to 14 letters.', 'Bu ad kullanılamıyor, başka bir ad yaz.': 'This name is not available. Try another one.',
+  'Vazgeç': 'Cancel', 'Tamam': 'OK', '3 ile 14 harf arası bir ad yaz.': 'Enter a name of 3 to 14 letters.', 'Bu ad kullanılamıyor, başka bir ad yaz.': 'This name is not available. Try another one.',
   'Oyunun yeni sürümü var. Oyunu kapatıp açınca sıralamaya girebilirsin.': 'There is a new version of the game. Close and reopen it to enter the ranking.', 'Bu yarışın günü bitti, süren sıralamaya girmedi.': 'The day of this race is over, so your time was not ranked.', 'Bu süre sıralamaya alınmadı.': 'This time was not accepted into the ranking.',
   ', en iyi %{0}': ', top {0}%', 'Bugün dünyada {0}. sıradasın': 'You are #{0} in the world today', 'Birinciyle fark: {0} sn': 'Behind the leader: {0} s', 'Yarış başlarken internet yoktu, bu süre sıralamaya girmez.': 'You were offline when the race started, so this time is not ranked.',
   'Sıralamaya gir': 'Enter the ranking', 'Sıran hesaplanıyor…': 'Working out your rank…', 'Bağlantı yok. Süren saklandı, internet gelince sıralamaya girer.': 'No connection. Your time is saved and will be ranked when you are back online.',
@@ -194,6 +237,8 @@ export const EN_HTML = {
         <h3>Daily race ranking</h3>
         <p>If you want to enter the ranking, you choose a nickname. Your nickname, time, the trace of your run and your outfit are kept on the same server, separate from the game records. All players see your nickname and time; if you are the leader of the day, they also see your ghost with your outfit. We recognise you by a random key created on your phone; we do not ask for your email or real name.</p>
         <p>Run traces are deleted after 3 days, times after 60 days and your nickname 6 months after your last race. You can delete all of it at any time with the "Delete my ranking record" button on this screen.</p>
+        <h3>Challenges</h3>
+        <p>When you tap "Challenge", your nickname, time, the trace of your run and your outfit are saved on the same server; anyone who knows the link can see them, together with the nicknames and times of the players who tried it. If you try a challenge and send your result, your nickname and time are added to that list. Challenges are deleted after 30 days; the "Delete my ranking record" button deletes them too.</p>
         <h3>Online races</h3>
         <p>Players in your room see the player name you typed, your color and your outfit. For phones to find each other, your connection address passes through matching servers (PeerJS, Google, Twilio).</p>
         <h3>What stays on your phone</h3>

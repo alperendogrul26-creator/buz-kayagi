@@ -40,5 +40,4 @@ function topla() {
 function uygula() { document.documentElement.lang = simdiki; for (const f of ESKI) f(); }
 export function dilSec(d) { simdiki = d === 'en' ? 'en' : 'tr'; uygula(); }
 
-topla();
-if (simdiki !== 'tr') uygula();
+if (typeof document !== 'undefined') { topla(); if (simdiki !== 'tr') uygula(); } // sunucu (sunucu/sira) bölüm listesini bu dosyayla birlikte okur, orada sayfa yoktur

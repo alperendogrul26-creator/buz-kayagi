@@ -35,6 +35,7 @@
   <link rel="modulepreload" href="js/gunluk.js">
   <link rel="modulepreload" href="js/iz.js">
   <link rel="modulepreload" href="js/siralama.js">
+  <link rel="modulepreload" href="js/meydan.js">
   <link rel="modulepreload" href="js/agac.js">
   <link rel="modulepreload" href="js/cevre.js">
   <link rel="modulepreload" href="js/dosya.js">
@@ -217,7 +218,7 @@
       <button id="gorevBtn" class="yanBtn" style="--b:#00a651"><svg class="ic" aria-hidden="true"><use href="#i-gorev"/></svg><span>Görevler</span><i id="gorevRozet" class="rozet hidden"></i></button>
     </div>
     <div class="mYan mSagY">
-      <button id="arkBtn" class="yanBtn" style="--b:#1f6bff"><svg class="ic" aria-hidden="true"><use href="#i-grup"/></svg><span>Arkadaşlarla</span></button>
+      <button id="arkBtn" class="yanBtn" style="--b:#1f6bff"><svg class="ic" aria-hidden="true"><use href="#i-grup"/></svg><span>Arkadaşlarla</span><i id="arkRozet" class="rozet hidden"></i></button>
       <button id="hizliBtn" class="yanBtn" style="--b:#0a2a66"><svg class="ic" aria-hidden="true"><use href="#i-speed"/></svg><span>Hızlı yarış</span></button>
     </div>
     <div class="mAlt">
@@ -242,8 +243,9 @@
           <p id="connInfo" class="small"></p>
         </div>
         <div>
-          <h3>Arkadaş sıralaması</h3>
-          <div id="arkListe"></div>
+          <div id="arkSeg" class="seg"><button data-v="mListem" class="on" aria-pressed="true">Meydan okumalar</button><button data-v="arkListe" aria-pressed="false">Sıralama</button></div>
+          <div id="mListem"></div>
+          <div id="arkListe" class="hidden"></div>
         </div>
       </div>
     </div>
@@ -301,6 +303,15 @@
         <div id="gySol"></div>
         <div class="gySag"><div id="gySeg" class="seg"><button data-v="bugun">Bugün</button><button data-v="dun">Dün</button><button data-v="odul">Ödüller</button></div><div id="gyListe"></div></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Meydan okuma: linkle gelen burada karşılanır -->
+  <div id="meydan" class="screen hidden">
+    <div class="panel wide gyP">
+      <div class="shopHead"><h2 id="mBas" translate="no">Meydan okuma</h2><button id="mGeri" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-geri"/></svg>Geri</button></div>
+      <div id="mGovde" class="ikiSutun hidden"><div id="mSol"></div><div class="gySag"><h3>Süreler</h3><div id="mListe"></div></div></div>
+      <div id="mBos"><p id="mBosYazi" class="bos" role="status" translate="no"></p><button id="mTekrar" class="big alt hidden"><svg class="ic" aria-hidden="true"><use href="#i-tekrar"/></svg><span>Tekrar dene</span></button></div>
     </div>
   </div>
 
@@ -470,6 +481,8 @@
         <h3>Günlük yarış sıralaması</h3>
         <p>Sıralamaya girmek istersen bir takma ad seçersin. Takma adın, süren, koşunun izi ve kıyafetin aynı sunucuda, oyun kayıtlarından ayrı durur. Bütün oyuncular takma adını ve süreni görür; günün birincisiysen kıyafetinle birlikte hayaletini de görür. Seni telefonunda üretilen rastgele bir anahtarla tanırız; e-posta ya da gerçek adını istemeyiz.</p>
         <p>Koşu izleri 3 gün, süreler 60 gün, takma adın son yarışından 6 ay sonra silinir. Hepsini istediğin an bu ekrandaki "Sıralamadaki kaydımı sil" tuşuyla silebilirsin.</p>
+        <h3>Meydan okuma</h3>
+        <p>"Meydan oku" tuşuna basınca takma adın, süren, koşunun izi ve kıyafetin aynı sunucuya kaydedilir; linki bilen herkes bunları ve deneyenlerin takma adlarıyla sürelerini görür. Bir meydan okumayı deneyip sonucunu gönderirsen takma adın ve süren de o listeye yazılır. Meydan okumalar 30 gün sonra silinir; "Sıralamadaki kaydımı sil" tuşu bunları da siler.</p>
         <h3>Online yarış</h3>
         <p>Odandaki oyuncular yazdığın oyuncu adını, rengini ve kıyafetini görür. Telefonların birbirini bulması için bağlantı adresin eşleştirme sunucularından (PeerJS, Google, Twilio) geçer.</p>
         <h3>Telefonunda duranlar</h3>
@@ -505,6 +518,7 @@
 
   <!-- Sonuç: kürsü solda, liste sağda -->
   <div id="results" class="screen acikEkran hidden">
+    <button id="meydanOku" class="big hidden"><svg class="ic" aria-hidden="true"><use href="#i-paylas"/></svg><span>Meydan oku</span></button>
     <div class="sonucP">
       <div class="sBas"><h2 id="sonucBas">Sonuçlar</h2><div id="sonucYildiz" class="sYildiz"></div></div>
       <div id="sonucNot"></div>
@@ -529,10 +543,21 @@
   </div>
 
   <!-- Sıralamaya ilk girişte: takma ad -->
+  <!-- Meydan oku: linki paylaşma -->
+  <div id="linkSor" class="screen hidden">
+    <div class="panel">
+      <h2>Meydan oku</h2>
+      <div id="linkPist"></div>
+      <p class="small">Linki açan arkadaşın aynı pistte senin hayaletinle yarışır. Sonucunu Arkadaşlarla ekranında görürsün.</p>
+      <p id="linkNot" class="small" role="status" translate="no"></p>
+      <div class="row2"><button id="linkVaz" class="big alt">Vazgeç</button><button id="linkTamam" class="big oynaB"><svg class="ic" aria-hidden="true"><use href="#i-paylas"/></svg><span translate="no">Linki gönder</span></button></div>
+    </div>
+  </div>
+
   <div id="takmaSor" class="screen hidden">
     <form id="takmaForm" class="panel">
       <h2>Takma adın</h2>
-      <p class="small">Sıralamada bütün oyuncular görür. Gerçek adını yazma.</p>
+      <p class="small">Öbür oyuncular bu adı görür. Gerçek adını yazma.</p>
       <input id="takmaAd" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Takma adın">
       <p id="takmaNot" class="small kotu" role="status"></p>
       <div class="row2"><button type="button" id="takmaVaz" class="big alt">Vazgeç</button><button id="takmaTamam" class="big oynaB">Tamam</button></div>
