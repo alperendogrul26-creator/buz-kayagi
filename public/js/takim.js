@@ -9,14 +9,15 @@ import { createRig, createSkierAnim, P0 } from './skieranim.js';
 // an: world.render her karede artırır; erken: iskelet verisi karenin başında yüklensin (kapalıyken three.js'in olağan yolu)
 export const iskeletSaat = { an: 0, erken: true };
 import { CAM, gorunum } from './esya.js';
+import { dosya } from './dosya.js';
 
-const KOK = 'assets/takim/', SURUM = new URL(import.meta.url).search; // yayındaki ?v= damgası: telefon yeni kodla eski eşya dosyasını karıştırmaz
+const yol = (ad) => dosya('takim/' + ad); // içerik damgalı adres: telefon yeni kodla eski eşya dosyasını karıştırmaz
 const POLE_LEN = 1.02; // tutma yerinden batonun ucuna
 
 // ---------------- paket ----------------
 // [u32 başlık boyu][json][ikili]: konum 16 bit, normal 16 bit, doku konumu 16 bit; esnek parçada kemik ve ağırlık
 async function paketOku(ad) {
-  const r = await fetch(KOK + ad + SURUM);
+  const r = await fetch(yol(ad));
   if (!r.ok) throw new Error(ad + ' ' + r.status);
   const B = await r.arrayBuffer(), n = new DataView(B).getUint32(0, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(B, 4, n)));
   const parca = new Map();
@@ -180,7 +181,7 @@ export class Takim {
     const k = (tam ? 't/' : 't1/') + ad;
     if (!this.sayfalar.has(k)) {
       const o = { t: null }; this.bekleyen++;
-      o.p = new Promise((res) => new THREE.TextureLoader().load(KOK + k + '.webp' + SURUM, (t) => { t.flipY = false; t.wrapS = THREE.RepeatWrapping; o.t = t; res(); }, undefined, () => { this.sayfalar.delete(k); o.t = this.B.bos; res(); })).then(() => { this.bekleyen--; });
+      o.p = new Promise((res) => new THREE.TextureLoader().load(yol(k + '.webp'), (t) => { t.flipY = false; t.wrapS = THREE.RepeatWrapping; o.t = t; res(); }, undefined, () => { this.sayfalar.delete(k); o.t = this.B.bos; res(); })).then(() => { this.bekleyen--; });
       this.sayfalar.set(k, o);
     }
     return this.sayfalar.get(k);
@@ -193,7 +194,7 @@ export class Takim {
       for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'bn', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
     };
     ekle(this.az ? 't1/' : 't/', benim); for (const g of bot) ekle('t1/', g);
-    for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(KOK + k + '.webp' + SURUM).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
+    for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(yol(k + '.webp')).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
   }
   // birleştirmesi biten sayfa ekran kartında yer tutmasın; mağazada yalnız son kullanılanlar durur (renk kaydırırken yeniden yüklenmesin)
   // flush şart: çizim komutları gönderilmeden silinince bazı ekran kartlarında ardından kurulan ortam ışığı siyah kalıyordu

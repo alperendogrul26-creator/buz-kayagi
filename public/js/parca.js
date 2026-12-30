@@ -1,13 +1,14 @@
 // Pişmiş çevre parçaları (tools/cevre/): gerçek kayalardan taranmış kayalıklar (Poly Haven, CC0), buz ve dağ evleri.
 // Her takım tek atlas (renk + kabartı) ve tek .bin'dir; yalnız o haritada gereken takım indirilir.
 import { uFilm } from './features.js';
+import { dosya } from './dosya.js';
 import * as THREE from 'three';
 
 const depo = new Map();
 export function parcaYukle(A, ad, ek = []) {
   A.parcaKul = depo;
   if (!depo.has(ad)) depo.set(ad, Promise.all([
-    fetch(`assets/${ad}.bin`).then((r) => { if (!r.ok) throw new Error(ad); return r.arrayBuffer(); }), A._t(`${ad}_d.webp`, true, false), A._t(`${ad}_n.webp`, false, false), ...ek.map((e) => A._t(`${ad}_${e}.webp`, true, false)),
+    fetch(dosya(`${ad}.bin`)).then((r) => { if (!r.ok) throw new Error(ad); return r.arrayBuffer(); }), A._t(`${ad}_d.webp`, true, false), A._t(`${ad}_n.webp`, false, false), ...ek.map((e) => A._t(`${ad}_${e}.webp`, true, false)),
   ]).then(([b, d, n, ...x]) => {
     if (!d || !n) throw new Error(ad);
     const u = new Uint32Array(b, 0, 1)[0], bas = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, u))), geo = {};

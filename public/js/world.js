@@ -13,7 +13,7 @@ import { resortZones } from './village.js';
 import { evleriKur } from './evler.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
-import { cevrePlani, cevresi } from './cevre.js';
+import { cevrePlani, cevresi, cevreTakimi } from './cevre.js';
 import { parcaBirak, kayaMalzeme, buzMalzeme } from './parca.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
@@ -1124,9 +1124,12 @@ export class World {
     return t;
   }
 
+  _gokId(id) { return yeni('film') && id !== 'yilan' ? 'f_' + id : SKIES[id]; }
+  onIndir(id) { this.assets.onIndir(id, this._gokId(id), yeni('duvar') && yeni('film') ? cevreTakimi(id) : null); }
+
   // 360° gökyüzü fotoğrafı: arka plan, çevre ışığı, sis rengi ve güneş yönü
   _applySky(track) {
-    const id = yeni('film') && track.map.id !== 'yilan' ? 'f_' + track.map.id : SKIES[track.map.id], g = this.mapGroup;
+    const id = this._gokId(track.map.id), g = this.mapGroup;
     return this.assets.promise.then(() => (id ? Promise.all([this.assets.sky(id), this.assets.gokIsik(id), yeni('film') ? this.assets.ufuk(track.map.id) : null]) : [null, null, null])).then(async ([tex, isik, ufuk]) => {
       if (this.mapGroup !== g) { if (isik) isik.dispose(); if (ufuk) ufuk.dispose(); return; }
       if (ufuk) { if (this._yavas) { try { await ufuk.image.decode(); } catch (e) { /* çizilirken açılır */ } if (this.mapGroup !== g) { ufuk.dispose(); return; } } this.ranges.add(buildUfuk(this.rangeUni, ufuk)); }

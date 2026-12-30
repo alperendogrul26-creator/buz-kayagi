@@ -9,7 +9,7 @@ import { loadTakim } from './takim.js';
 import { acik } from './features.js';
 import { parcaYukle, tasGeo } from './parca.js';
 
-const BASE = 'assets/';
+import { dosya } from './dosya.js';
 
 // grafik kalitesi: 'high' | 'mid' | 'low' (ayarlardan; seçilmemişse otomatik)
 export function gfxQuality() {
@@ -134,7 +134,7 @@ export class Assets {
 
   _t(name, srgb, repeat = true) {
     return this._say(new Promise((res) => {
-      this.tex.load(BASE + name, (t) => {
+      this.tex.load(dosya(name), (t) => {
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -144,17 +144,17 @@ export class Assets {
   }
 
   async _loadAll() {
-    const glb = (name) => this._say(new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null))));
+    const glb = (name) => this._say(new Promise((res) => new GLTFLoader().load(dosya(name), (g) => res(g), undefined, () => res(null))));
     // yapı kitinin dokuları da şimdiden insin (Düşük'te kullanılmaz); kit.js bunları alır
     if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
     const taslar = gfxQuality() !== 'low' && acik('duvar') ? parcaYukle(this, 'taslar') : null;
     // parçalı kayakçı; ağ hatasında bir kez daha denenir
-    const takim = this._say(loadTakim(this.renderer, lowMem()).catch(() => new Promise((r) => setTimeout(r, 900)).then(() => loadTakim(this.renderer, lowMem()))).catch(() => null));
+    const takim = this.takimSoz = this._say(loadTakim(this.renderer, lowMem()).catch(() => new Promise((r) => setTimeout(r, 900)).then(() => loadTakim(this.renderer, lowMem()))).catch(() => null));
     const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, firBranch, firBark, rockSet, cliffDiff, cliffNor, karTozu, pistIz] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
       this._t(LADIN ? 'agaclar.webp' : 'trees.webp', true, false),
-      fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
+      fetch(dosya('sky_info.json')).then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'),
       this._t((this.ladin = LADIN) ? 'dallar.webp' : 'fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
@@ -264,12 +264,20 @@ export class Assets {
   // çevre ışığının hesaplandığı küçük, renklenmemiş gökyüzü (tools/gok_renk.py); olmayan haritada null
   gokIsik(id) {
     if (!((this.skyInfo || {})[id] || {}).isik) return null;
-    return new Promise((res) => this.tex.load(`${BASE}sky_${id}_isik.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; res(t); }, undefined, () => res(null)));
+    return new Promise((res) => this.tex.load(dosya(`sky_${id}_isik.jpg`), (t) => { t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; res(t); }, undefined, () => res(null)));
   }
 
   // uzak dağların manzarası (tools/cevre/pano.py): kendi haritasıyla birlikte atılır, bellekte tek manzara durur
   ufuk(id) {
-    return new Promise((res) => this.tex.load(`${BASE}ufuk_${id}.webp`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; res(t); }, undefined, () => res(null)));
+    const o = this._ufukOn; if (o && o.id === id) { this._ufukOn = null; return o.p; }
+    return new Promise((res) => this.tex.load(dosya(`ufuk_${id}.webp`), (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; res(t); }, undefined, () => res(null)));
+  }
+
+  // haritaya özgü dosyalar ortak dosyalarla aynı anda insin (sırayla inince ana ekran gecikiyordu)
+  onIndir(id, gok, takimlar) {
+    if (gok) this.sky(gok);
+    if (takimlar && (!this._ufukOn || this._ufukOn.id !== id)) { this._ufukOn = null; const p = this.ufuk(id); this._ufukOn = { id, p }; }
+    for (const ad of takimlar || []) parcaYukle(this, ad);
   }
 
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
@@ -278,7 +286,7 @@ export class Assets {
     const key = id + res2;
     if (!this.skyCache.has(key)) {
       this.skyCache.set(key, new Promise((res) => {
-        this.tex.load(`${BASE}sky_${id}${res2 === '_2k' ? '_2k' : ''}.jpg`, (t) => {
+        this.tex.load(dosya(`sky_${id}${res2 === '_2k' ? '_2k' : ''}.jpg`), (t) => {
           t.colorSpace = THREE.SRGBColorSpace;
           t.mapping = THREE.EquirectangularReflectionMapping;
           t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; // yalnız bir kez küpe çevrilir (world._gokKup)
