@@ -154,7 +154,10 @@ export const EN = {
   'Bu hafta': 'This week', 'Dersi geç': 'Skip lesson', 'Yeniden başla': 'Restart', 'Ses': 'Sound', 'Oyun sesleri': 'Game sounds', 'Müzik': 'Music', 'Uygulandı': 'Applied', 'Akıcılık ölçümü': 'Smoothness check', 'Eğme': 'Tilt',
   'Tuş': 'Buttons', 'Dönüş yardımı (virajda pisti izlemene hafifçe yardım eder)': 'Turn assist (helps you follow the bends a little)', 'Tuşlar': 'Buttons', 'Tuş boyu': 'Button size', 'Küçük': 'Small', 'Büyük': 'Large',
   'Solak düzen (BOOST ve ZIPLA solda, güç sağda)': 'Left-handed layout (BOOST and JUMP on the left, power on the right)', 'Titreşim': 'Vibration',
-  'Her yarış kendiliğinden ölçülür, sonuç yalnız bu telefonda durur. Sorun olursa kopyalayıp gönder.': 'Every race is measured automatically and the result stays on this phone. If something goes wrong, copy and send it.',
+  'Her yarış kendiliğinden ölçülür, ayrıntılar yalnız bu telefonda durur. Sorun olursa kopyalayıp gönder.': 'Every race is measured automatically and the details stay on this phone. If something goes wrong, copy and send it.',
+  'Gizlilik': 'Privacy', 'Gizlilik metni': 'Privacy policy', 'Adsız oyun kaydı gönder': 'Send anonymous game records',
+  'Hangi bölümde zorlanıldığını ve hangi telefonda sorun çıktığını görmemizi sağlar. Adın ya da konumun gönderilmez.': 'Shows us which levels are too hard and which phones have problems. Your name and location are not sent.',
+  "Oyunu iyileştirmek için adsız oyun kaydı gönderilir. Bunu da Ayarlar'dan kapatabilirsin.": 'Anonymous game records are sent to improve the game. You can turn this off in Settings too.',
   'Sürükle, kayakçını döndür': 'Drag to turn your skier', 'Sandık': 'Chest', 'Sonuçlar': 'Results', 'Sonraki bölüm': 'Next level', 'Tekrar': 'Retry', 'Görevi tamamla': 'Complete the mission', '{0} altında bitir': 'Finish under {0}',
   'Yarış bitir': 'Finish races', 'Pistten altın topla': 'Collect gold on the course', 'Kazasız yarış bitir': 'Finish without crashing', 'Yarış kazan': 'Win races', 'Yeni yıldız kazan': 'Earn new stars',
   'Dönmek için yan tuşlara basılı tut': 'Hold the side buttons to turn', 'Dönmek için telefonu direksiyon gibi çevir': 'Turn the phone like a steering wheel',
@@ -164,6 +167,17 @@ export const EN = {
 
 // index.html'de data-cev ile işaretli, içinde kalın yazı olan metinler
 export const EN_HTML = {
+  gizlilik: `<p>We want to see which levels are too hard and which phones have problems, so we can improve the game. For this we keep anonymous records.</p>
+        <h3>What we record</h3>
+        <ul><li>The level played, which attempt it was, the result and where a race was abandoned</li><li>Error messages, frame rate and loading time</li><li>The type of phone (for example iPhone), system version, screen size and game language</li></ul>
+        <h3>What we do not record</h3>
+        <ul><li>Name, email, phone number, location, contacts, photos or advertising ID</li><li>We do not give players a number and we do not know who a record belongs to</li></ul>
+        <h3>Where it is kept</h3>
+        <p>Records stay on a server in Germany (Supabase) for at most 6 months and are then deleted. They are not sold or used for advertising. As with any internet connection, the server company can see your connection address (IP) for a short time; we do not write it into the game records.</p>
+        <h3>Online races</h3>
+        <p>Players in your room see the player name you typed, your color and your outfit. For phones to find each other, your connection address passes through matching servers (PeerJS, Google, Twilio).</p>
+        <h3>What stays on your phone</h3>
+        <p>Your progress, gold, outfits and settings stay only on this phone. If you delete the game or its site data, they are deleted too.</p>`,
   ios: "For <b>full screen</b> on iPhone: in Safari tap <b>Share</b> at the bottom › <b>Add to Home Screen</b>. Then open the game from the <b>Ski Cross</b> icon on your home screen; the browser bar will be gone.",
   egim: '<b>Hold the phone sideways</b> and turn it like a steering wheel to go left and right. If tilting feels hard, choose <b>Settings › Steering › Buttons</b> and steer with the left and right buttons on the screen.',
   fren: 'You ski downhill from the summit and speed up on your own. <b>Hold the screen</b> = brake.',

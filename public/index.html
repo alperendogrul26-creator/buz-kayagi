@@ -77,6 +77,7 @@
   <link rel="modulepreload" href="js/denge.js">
   <link rel="modulepreload" href="js/ders.js">
   <link rel="modulepreload" href="js/ilerleme.js">
+  <link rel="modulepreload" href="js/istatistik.js">
   <link rel="modulepreload" href="js/kutlama.js">
   <link rel="modulepreload" href="js/kimlik.js">
   <link rel="modulepreload" href="js/ekonomi.js">
@@ -429,6 +430,10 @@
           <label class="chk"><input id="fpsHigh" type="checkbox"> Yüksek kare hızı</label>
           <p id="fpsInfo" class="small"></p>
           <button id="olcumBtn" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-olcum"/></svg>Akıcılık ölçümü</button>
+          <h3>Gizlilik</h3>
+          <label class="chk"><input id="kayitAc" type="checkbox"> Adsız oyun kaydı gönder</label>
+          <p class="small">Hangi bölümde zorlanıldığını ve hangi telefonda sorun çıktığını görmemizi sağlar. Adın ya da konumun gönderilmez.</p>
+          <button id="gizlilikBtn" class="ghostBtn">Gizlilik metni</button>
         </div>
         <div>
           <h3>Yönlendirme</h3>
@@ -461,8 +466,28 @@
   <div id="olcum" class="screen hidden">
     <div class="panel wide">
       <div class="shopHead"><h2>Akıcılık ölçümü</h2><button id="olcumKopya" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-kopya"/></svg><span>Kopyala</span></button><button id="olcumGeri" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-geri"/></svg>Geri</button></div>
-      <p class="small">Her yarış kendiliğinden ölçülür, sonuç yalnız bu telefonda durur. Sorun olursa kopyalayıp gönder.</p>
+      <p class="small">Her yarış kendiliğinden ölçülür, ayrıntılar yalnız bu telefonda durur. Sorun olursa kopyalayıp gönder.</p>
       <div id="olcumListe"></div>
+    </div>
+  </div>
+
+  <!-- Gizlilik metni: aynısı gizlilik.html adresinde de durur -->
+  <div id="gizlilik" class="screen hidden">
+    <div class="panel wide">
+      <div class="shopHead"><h2>Gizlilik</h2><button id="gizlilikGeri" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-geri"/></svg>Geri</button></div>
+      <div class="metin" data-cev="gizlilik">
+        <p>Oyunu iyileştirmek için hangi bölümde zorlanıldığını ve hangi telefonda sorun çıktığını görmek istiyoruz. Bunun için adsız kayıt tutuyoruz.</p>
+        <h3>Neyi kaydediyoruz</h3>
+        <ul><li>Oynanan bölüm, kaçıncı deneme olduğu, sonuç ve yarışın bırakıldığı yer</li><li>Hata yazısı, kare hızı ve açılış süresi</li><li>Telefonun türü (örneğin iPhone), sistem sürümü, ekran boyu ve oyunun dili</li></ul>
+        <h3>Neyi kaydetmiyoruz</h3>
+        <ul><li>Ad, e-posta, telefon numarası, konum, rehber, fotoğraf ya da reklam kimliği</li><li>Oyuncuya numara vermeyiz, bir kaydın kime ait olduğunu bilmeyiz</li></ul>
+        <h3>Nerede durur</h3>
+        <p>Kayıtlar Almanya'daki bir sunucuda (Supabase) en çok 6 ay durur, sonra silinir. Satılmaz ve reklam için kullanılmaz. Her internet bağlantısında olduğu gibi sunucu şirketi bağlantı adresini (IP) kısa süre görebilir; biz oyun kayıtlarına yazmayız.</p>
+        <h3>Online yarış</h3>
+        <p>Odandaki oyuncular yazdığın oyuncu adını, rengini ve kıyafetini görür. Telefonların birbirini bulması için bağlantı adresin eşleştirme sunucularından (PeerJS, Google, Twilio) geçer.</p>
+        <h3>Telefonunda duranlar</h3>
+        <p>İlerlemen, altının, kıyafetlerin ve ayarların yalnız bu telefonda durur. Oyunu ya da site verilerini silersen onlar da silinir.</p>
+      </div>
     </div>
   </div>
 
@@ -510,6 +535,7 @@
         <button data-v="btn"><span class="demoRow"><span class="hudBtn demo"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></span><span class="hudBtn demo"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></span></span><b>Tuşlarla</b><span>Ekrandaki sol ve sağ tuşlarına basılı tutarsın.</span></button>
       </div>
       <p class="small">İstediğin zaman Ayarlar'dan değiştirebilirsin.</p>
+      <p class="small">Oyunu iyileştirmek için adsız oyun kaydı gönderilir. Bunu da Ayarlar'dan kapatabilirsin.</p>
     </div>
   </div>
 
