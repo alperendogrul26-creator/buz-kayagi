@@ -35,7 +35,7 @@ def doldur(a,dolu): # boş yerler komşu renkle dolar: küçülen dokuda kenarla
     if min(a.shape[:2])<=2: return np.where(dolu[...,None]>0,a,a[dolu>0].mean(0) if (dolu>0).any() else .5)
     h,w=a.shape[0]//2*2,a.shape[1]//2*2; w4=dolu[:h,:w].reshape(h//2,2,w//2,2); t=w4.sum((1,3)); k=(a[:h,:w]*dolu[:h,:w,None]).reshape(h//2,2,w//2,2,-1).sum((1,3))/np.maximum(t,1)[...,None]
     k=doldur(k,(t>0).astype('f4')); b=np.repeat(np.repeat(k,2,0),2,1); b=np.pad(b,((0,a.shape[0]-b.shape[0]),(0,a.shape[1]-b.shape[1]),(0,0)),'edge'); return np.where(dolu[...,None]>0,a,b)
-def paketle(ad,yer,renk,W,H,ND=1,cam=None):
+def paketle(ad,yer,renk,W,H,ND=1,cam=None,DD=1):
     D=Image.new('RGB',(W,H)); N=Image.new('RGB',(W,H),(128,128,255)); G=[]
     for a,(x,y,w,h),isim,*ozel in yer:
         boya=ozel[0] if ozel else renk
@@ -51,7 +51,7 @@ def paketle(ad,yer,renk,W,H,ND=1,cam=None):
             C=z['cam'].reshape(-1,3)[:,[0,2,1]]*[1,1,-1]; k=len(C)//4; n0=np.cross(C[1::4]-C[0::4],C[2::4]-C[0::4]); n0/=np.linalg.norm(n0,axis=1)[:,None]; cx,cy,cs=cam; q=np.array([[0,0],[1,0],[1,1],[0,1]],'f4'); UU=np.concatenate([(q+[i//2%2,i%2])/2 for i in range(k)])
             G.append((isim+'_cam',C.astype('f4'),np.round(np.repeat(n0,4,0)*127).astype('i1'),np.stack([(cx+3+UU[:,0]*(cs-6))/W,1-(cy+3+(1-UU[:,1])*(cs-6))/H],1).astype('f4'),(np.arange(k)[:,None]*4+[0,1,2,0,2,3]).reshape(-1).astype('u2')))
     if cam: D.paste(Image.fromarray(pencere_resmi(cam[2])),cam[:2])
-    D.save(f'{O}{ad}_d.webp',quality=86,method=6); (N if ND==1 else N.resize((W//ND,H//ND),Image.LANCZOS)).save(f'{O}{ad}_n.webp',quality=88,method=6)
+    (D if DD==1 else D.resize((W//DD,H//DD),Image.LANCZOS)).save(f'{O}{ad}_d.webp',quality=88,method=6); (N if ND==1 else N.resize((W//ND,H//ND),Image.LANCZOS)).save(f'{O}{ad}_n.webp',quality=88,method=6)
     bas=[]; veri=b''
     for isim,P,NN,UV,I in G:
         lo,hi=P.min(0),P.max(0); q=np.round((P-lo)/(hi-lo)*65535).astype('u2'); q=np.concatenate([q,np.zeros((len(q),1),'u2')],1); NN=np.concatenate([NN,np.zeros((len(NN),1),'i1')],1); uq=np.round(np.clip(UV,0,1)*65535).astype('u2')
@@ -63,4 +63,4 @@ if __name__=='__main__':
     if 'ev' in sys.argv: paketle('evler',[('dagevi',(0,0,2048,1024),'dagevi'),('kulube',(0,1024,1024,1024),'kulube'),('odunluk',(1024,1024,1024,512),'odunluk')],ev_renk,2048,2048,2,(1024,1536,256))
     if 'buz' in sys.argv: paketle('buzul',[('buzA',(0,0,1024,1024),'selale'),('buzB',(1024,0,1024,1024),'perde'),('buzC',(0,1024,1024,1024),'kule'),('buzD',(1024,1024,1024,1024),'kume')],buz_renk,2048,2048,2)
     if 'kaya' in sys.argv: paketle('kayalik',[('namaqualand_cliff_02',(0,0,2048,1024),'duvar'),('mountainside',(0,1024,1024,1024),'yar'),('namaqualand_boulder_04',(1024,1024,1024,1024),'tas')],kaya_renk,2048,2048,2)
-    if 'tas' in sys.argv: paketle('taslar',[('namaqualand_boulder_04',(0,0,1024,1024),'tas0'),('namaqualand_boulder_03',(1024,0,1024,1024),'tas1'),('boulder05kar',(0,1024,1024,1024),'tas2'),('namaqualand_boulder_05',(1024,1024,1024,1024),'yassi')],kaya_renk,2048,2048,2)
+    if 'tas' in sys.argv: paketle('taslar',[('namaqualand_boulder_04',(0,0,1024,1024),'tas0'),('namaqualand_boulder_03',(1024,0,1024,1024),'tas1'),('boulder05kar',(0,1024,1024,1024),'tas2'),('namaqualand_boulder_05',(1024,1024,1024,1024),'yassi')],kaya_renk,2048,2048,2,DD=2)
