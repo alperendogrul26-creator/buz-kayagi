@@ -2281,7 +2281,7 @@ export class World {
       sk.yakin = false;
     }
     if (sk.ghost) {
-      const o = st.iz ? 0.42 * THREE.MathUtils.smoothstep(camD2, 16, 70) : 0.6 + 0.1 * Math.sin(this.time * 5); // iz: kendi en iyi koşun
+      const o = st.iz ? st.iz * THREE.MathUtils.smoothstep(camD2, 16, 70) : 0.6 + 0.1 * Math.sin(this.time * 5); // iz: kendi en iyi koşun
       for (const m of sk.mats) m.opacity = o;
       if (st.iz) sk.root.visible = o > 0.02; else if (camD2 < 2500 && airH < 0.3 && st.speed > 5) this.emit(st.x - fx * 0.9, 0.12, st.z - fz * 0.9, this.quality === 'low' ? 1 : 2, { color: 0x8cc8ff, speed: 0.4, up: 0.3, life: 0.5, vx: fx * st.speed * 0.55, vz: fz * st.speed * 0.55, spread: 0.6, size: 0.14 });
     } else if (!sk.isMe) this._yakinSolma(sk, y);

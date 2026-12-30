@@ -438,6 +438,7 @@ export function* trackSteps(map) {
     return out;
   };
 
+  if (map.yalin) return track; // sunucu: yalnız rota ve engeller
   yield* buildHeights(track);
   // rampaları araziye ekle (fizik, görüntü ve uçuş hesabı aynı yüksekliği görür)
   const baseH = track.heightAt;

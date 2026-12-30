@@ -559,3 +559,19 @@ body[data-boy=kucuk] .hudBtn:not(#menuBtn):not(.demo) { zoom: .85; } body[data-b
 @media (display-mode: standalone), (display-mode: fullscreen) {
   #jenerik, #poster { bottom: auto; height: 100vh; }
 }
+
+/* günlük yarış */
+.gyP { max-height: 100%; } .gyKalan { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; color: #cfdfff; } .gyKalan b { color: var(--sar); }
+.gyPist { display: grid; align-content: end; gap: 3px; min-height: 104px; padding: 12px 14px; background-size: cover; background-position: center; } .gyPist small { font-weight: 700; font-size: 14px; } .gyPist b { font: italic 800 30px/1 var(--bas); text-transform: uppercase; } .gyPist span { font-size: 14px; color: #dbe7ff; }
+.gySay { margin-top: 12px; } .gySay b { font-size: 25px; font-variant-numeric: tabular-nums; } .gySay small { line-height: 1.2; }
+.gyAd { display: flex; align-items: center; gap: 8px; margin-bottom: 0; } .gyAd b { color: #fff; } .gyAd .ghostBtn { min-height: 32px; padding: 3px 10px; margin-left: auto; font-size: 13.5px; }
+.gyOdul { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 6px 6px 6px 12px; background: rgba(0,130,64,.55); font-weight: 700; } .gyOdul > div { flex: 1; display: flex; align-items: center; gap: 8px; } .gyOdul .big { width: auto; margin: 0; min-height: 40px; font-size: 21px; }
+#gyListe { height: 236px; margin-top: 8px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; } #gyListe .gSat { padding: 5px 2px; font-size: 15px; } #gyListe .gSat .altin { font-size: 19px; } #gyListe .small { margin: 2px 0 4px; }
+.results.gy .rk { width: auto; min-width: 30px; font-variant-numeric: tabular-nums; } .results.gy li { display: flex; } .results.gy.alt { position: sticky; bottom: 0; background: var(--lac); padding-top: 5px; }
+#gyListe .results li:nth-child(-n+3) .rk { color: var(--sar); } #gyListe .results li.ben .rk { color: inherit; } #gyListe .results li:nth-child(n) { display: flex; padding: 6px 8px; font-size: 15px; }
+#gyNot p { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-weight: 700; font-size: 14.5px; } #gyNot .kotu .ic { color: #ff7a8e; } #gyNot .rekor { color: var(--sar); font-size: 16px; } #gyNot .big { margin: 2px 0 4px; min-height: 42px; font-size: 21px; } #gyNot .big .ic { fill: none; }
+#takmaSor { z-index: 30; } #takmaNot { min-height: 19px; color: #ff9dab; } #takmaSor .big { margin-top: 4px; }
+#siraSil { margin-top: 16px; background: rgba(228,0,43,.4); }
+@media (orientation: portrait) { #gyListe { height: 34vh; } .gySag { margin-top: 10px; } .gyKalan { order: 3; width: 100%; } }
+.tekli #pos { display: none; }
+@media (orientation: landscape) { .gyOdul ~ .gyPist { min-height: 54px; padding: 8px 14px; } .gyOdul ~ .gyPist span { display: none; } .gyOdul ~ .gyPist b { font-size: 25px; } .gyOdul { margin-bottom: 6px; padding: 3px 3px 3px 12px; } .gyOdul ~ .gySay { margin-top: 8px; } }

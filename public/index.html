@@ -63,6 +63,9 @@
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="vendor/three.module.min.js?h=512c8b83">
   <link rel="modulepreload" href="js/adim.js">
+  <link rel="modulepreload" href="js/gunluk.js">
+  <link rel="modulepreload" href="js/iz.js">
+  <link rel="modulepreload" href="js/siralama.js">
   <link rel="modulepreload" href="js/agac.js">
   <link rel="modulepreload" href="js/cevre.js">
   <link rel="modulepreload" href="js/dosya.js">
@@ -240,6 +243,7 @@
       </div>
     </div>
     <div class="mYan mSol">
+      <button id="gyBtn" class="yanBtn" style="--b:#fff;--y:#0a1a3a"><svg class="ic" aria-hidden="true"><use href="#i-kupa"/></svg><span>Günlük yarış</span><i id="gyRozet" class="rozet hidden"></i></button>
       <button id="shopBtn" class="yanBtn" style="--b:#ffc400;--y:#1a1200"><svg class="ic" aria-hidden="true"><use href="#i-magaza"/></svg><span>Mağaza</span></button>
       <button id="gorevBtn" class="yanBtn" style="--b:#00a651"><svg class="ic" aria-hidden="true"><use href="#i-gorev"/></svg><span>Görevler</span><i id="gorevRozet" class="rozet hidden"></i></button>
     </div>
@@ -316,6 +320,17 @@
       <div class="ikiSutun">
         <div><h3>Bugün</h3><div id="gunluk"></div></div>
         <div><h3>Bu hafta</h3><div id="haftalik"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Günlük yarış -->
+  <div id="gunYaris" class="screen hidden">
+    <div class="panel wide gyP">
+      <div class="shopHead"><h2>Günlük yarış</h2><span class="gyKalan"><svg class="ic" aria-hidden="true"><use href="#i-sure"/></svg><span>Yeni yarışa</span> <b id="gyKalan" translate="no"></b></span><button id="gyGeri" class="ghostBtn"><svg class="ic" aria-hidden="true"><use href="#i-geri"/></svg>Geri</button></div>
+      <div class="ikiSutun">
+        <div id="gySol"></div>
+        <div class="gySag"><div id="gySeg" class="seg"><button data-v="bugun">Bugün</button><button data-v="dun">Dün</button><button data-v="odul">Ödüller</button></div><div id="gyListe"></div></div>
       </div>
     </div>
   </div>
@@ -480,14 +495,18 @@
         <h3>Neyi kaydediyoruz</h3>
         <ul><li>Oynanan bölüm, kaçıncı deneme olduğu, sonuç ve yarışın bırakıldığı yer</li><li>Hata yazısı, kare hızı ve açılış süresi</li><li>Telefonun türü (örneğin iPhone), sistem sürümü, ekran boyu ve oyunun dili</li></ul>
         <h3>Neyi kaydetmiyoruz</h3>
-        <ul><li>Ad, e-posta, telefon numarası, konum, rehber, fotoğraf ya da reklam kimliği</li><li>Oyuncuya numara vermeyiz, bir kaydın kime ait olduğunu bilmeyiz</li></ul>
+        <ul><li>Ad, e-posta, telefon numarası, konum, rehber, fotoğraf ya da reklam kimliği</li><li>Bu kayıtlarda oyuncuya numara vermeyiz, bir kaydın kime ait olduğunu bilmeyiz</li></ul>
         <h3>Nerede durur</h3>
         <p>Kayıtlar Almanya'daki bir sunucuda (Supabase) en çok 6 ay durur, sonra silinir. Satılmaz ve reklam için kullanılmaz. Her internet bağlantısında olduğu gibi sunucu şirketi bağlantı adresini (IP) kısa süre görebilir; biz oyun kayıtlarına yazmayız.</p>
+        <h3>Günlük yarış sıralaması</h3>
+        <p>Sıralamaya girmek istersen bir takma ad seçersin. Takma adın, süren, koşunun izi ve kıyafetin aynı sunucuda, oyun kayıtlarından ayrı durur. Bütün oyuncular takma adını ve süreni görür; günün birincisiysen kıyafetinle birlikte hayaletini de görür. Seni telefonunda üretilen rastgele bir anahtarla tanırız; e-posta ya da gerçek adını istemeyiz.</p>
+        <p>Koşu izleri 3 gün, süreler 60 gün, takma adın son yarışından 6 ay sonra silinir. Hepsini istediğin an bu ekrandaki "Sıralamadaki kaydımı sil" tuşuyla silebilirsin.</p>
         <h3>Online yarış</h3>
         <p>Odandaki oyuncular yazdığın oyuncu adını, rengini ve kıyafetini görür. Telefonların birbirini bulması için bağlantı adresin eşleştirme sunucularından (PeerJS, Google, Twilio) geçer.</p>
         <h3>Telefonunda duranlar</h3>
         <p>İlerlemen, altının, kıyafetlerin ve ayarların yalnız bu telefonda durur. Oyunu ya da site verilerini silersen onlar da silinir.</p>
       </div>
+      <button id="siraSil" class="ghostBtn hidden">Sıralamadaki kaydımı sil</button>
     </div>
   </div>
 
@@ -520,6 +539,7 @@
     <div class="sonucP">
       <div class="sBas"><h2 id="sonucBas">Sonuçlar</h2><div id="sonucYildiz" class="sYildiz"></div></div>
       <div id="sonucNot"></div>
+      <div id="gyNot"></div>
       <ol id="resultList" class="results"></ol>
       <div id="rewardBox"></div>
       <div class="sTus"><button id="nextLevel" class="big oynaB hidden"><span>Sonraki bölüm</span><svg class="ic" aria-hidden="true"><use href="#i-ileri"/></svg></button><button id="retryLevel" class="big alt hidden"><svg class="ic" aria-hidden="true"><use href="#i-tekrar"/></svg><span>Tekrar</span></button><button id="backLobby" class="big koyu">Lobiye dön</button></div>
@@ -537,6 +557,17 @@
       <p class="small">İstediğin zaman Ayarlar'dan değiştirebilirsin.</p>
       <p class="small">Oyunu iyileştirmek için adsız oyun kaydı gönderilir. Bunu da Ayarlar'dan kapatabilirsin.</p>
     </div>
+  </div>
+
+  <!-- Sıralamaya ilk girişte: takma ad -->
+  <div id="takmaSor" class="screen hidden">
+    <form id="takmaForm" class="panel">
+      <h2>Takma adın</h2>
+      <p class="small">Sıralamada bütün oyuncular görür. Gerçek adını yazma.</p>
+      <input id="takmaAd" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Takma adın">
+      <p id="takmaNot" class="small kotu" role="status"></p>
+      <div class="row2"><button type="button" id="takmaVaz" class="big alt">Vazgeç</button><button id="takmaTamam" class="big oynaB">Tamam</button></div>
+    </form>
   </div>
 
   <div id="rotate" class="hidden"><div><svg class="ic rotIc" aria-hidden="true"><use href="#i-phone"/></svg><br>Telefonunu yan çevir</div></div>
