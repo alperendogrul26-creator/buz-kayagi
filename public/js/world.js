@@ -21,7 +21,7 @@ import { Gosterge } from './gosterge.js';
 import { iz, K } from './kayit.js';
 import { bitir, parcali, nefes } from './adim.js';
 import { kimlik, geceIsigi, buildProjektor, buildBuz, buildKapilar } from './kimlik.js';
-import { noiseSteps, fogGunes, fogYon, fogValley, buildUfuk, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
+import { noiseSteps, fogGunes, fogYon, kursuYeri, fogValley, buildUfuk, buildRanges, buildPeaks, buildClouds, buildSpindrift, buildGroundDrift, bakeSun, buildSunRays, buildSnowfall } from './vista.js';
 import { Post, RangeBatch, GearBatch, optimizeSteps, classifyMaterials, warmUp, onGecis, golgeKur, addFarIndex, KutuBatch } from './perf.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tabela } from './dil.js';
@@ -533,12 +533,12 @@ export class World {
     geo.setIndex(I);
     geo.computeBoundingSphere();
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: this._groove() } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uMap: { value: this._groove() }, uKur: kursuYeri }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vD;
+      vertexShader: 'varying vec2 vUv, vP; varying float vD; void main(){ vUv = uv; vP = position.xz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform sampler2D uMap; uniform vec3 uKur; varying vec2 vUv, vP; varying float vD;
         void main(){ vec4 c = texture2D(uMap, vec2(vUv.x, fract(vUv.y * 40.0) * 0.5));
-          c.a *= 0.6 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD);
+          c.a *= 0.6 * smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * smoothstep(110.0, 35.0, vD) * mix(1.0, smoothstep(2.8, 4.5, distance(vP, uKur.xy)), uKur.z); // kürsünün önünü kesmesin
           if (c.a < 0.01) discard; gl_FragColor = c;
           #include <colorspace_fragment>
         }`,

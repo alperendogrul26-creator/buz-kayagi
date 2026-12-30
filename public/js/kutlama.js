@@ -1,5 +1,6 @@
 // Yarış sonu kürsüsü: ilk üç kayakçı bitiş kapısının önünde, basamakların üstünde durur. Sonuç ekranının arkasında çizilir.
 import * as THREE from 'three';
+import { kursuYeri } from './vista.js';
 
 const BOY = [1.0, 0.68, 0.44], YAN = [0, -1.75, 1.75], RENK = [0xffc400, 0xe6edf7, 0xd98a45];
 
@@ -24,7 +25,7 @@ export class Kursu {
       world.addSkier('kursu' + i, k.color, '', true, k.look);
       return { x, z, y: this.y0 + BOY[i] };
     });
-    world.scene.add(G);
+    world.scene.add(G); kursuYeri.value.set(s.x, s.z, 1);
     world.celebrate();
   }
   ciz(dt, bos) {
@@ -41,7 +42,7 @@ export class Kursu {
   }
   kaldir() {
     this.yer.forEach((p, i) => this.world.removeSkier('kursu' + i));
-    this.world.scene.remove(this.G);
+    this.world.scene.remove(this.G); kursuYeri.value.z = 0;
     this.G.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
   }
 }
