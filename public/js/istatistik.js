@@ -16,8 +16,8 @@ const gunNo = () => { const d = new Date(); return Math.floor(Date.UTC(d.getFull
 
 const ua = navigator.userAgent, elma = /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : null;
 const cihaz = elma || (/Android/.test(ua) ? 'Android' : 'Bilgisayar');
-const sistem = () => { const m = elma ? /Version\/(\d+)/.exec(ua) || /OS (\d+)_/.exec(ua) : /Android (\d+)/.exec(ua); // iOS 26'dan beri "OS" sayısı sabit, gerçek sürüm "Version"dadır
-   return m ? `${elma ? 'iOS' : 'Android'} ${m[1]}` : ''; };
+// iOS 26'dan beri "OS" sayısı sabit kalıyor, gerçek sürüm "Version"da yazıyor
+const sistem = () => { const m = elma ? /Version\/(\d+)/.exec(ua) || /OS (\d+)_/.exec(ua) : /Android (\d+)/.exec(ua); return m ? `${elma ? 'iOS' : 'Android'} ${m[1]}` : ''; };
 const yer = () => (window.Capacitor ? 'uygulama' : /\/deneme\//.test(location.pathname) ? 'deneme' : /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname) ? 'yerel' : 'canli');
 const surum = () => new URL(import.meta.url).searchParams.get('v') || '';
 const kapali = () => !adres() || (yer() === 'yerel' && !window.__kayitAdres) || !acik();
