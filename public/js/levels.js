@@ -44,12 +44,12 @@ export const LEVELS = [
 
 // Kademeli zorluk: ilk bölüm yavaş, az engelli ve yumuşak virajlı; her bölümde biraz artar.
 // speed: hız çarpanı, obst: engel sıklığı (haritalardaki obstacles ile aynı birim), bend: viraj sertliği,
-// bot: rakiplerin gücü (1 = oyuncuyla aynı)
+// bot: en güçlü rakibin gücü (1 = oyuncunun son hızı), t: bölümün sırası (0 ilk .. 1 son), n: rakip sayısı; rakiplerin huyu denge.js'te
 const SPEED = [0.8, 1.15], OBST = [0.16, 1.1];
 export function levelDifficulty(lv) {
-  const t = LEVELS.indexOf(lv) / (LEVELS.length - 1);
+  const no = LEVELS.indexOf(lv), t = no / (LEVELS.length - 1);
   const mix = ([a, b]) => a + (b - a) * t;
-  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.92, 1.14]), bot: mix([0.86, 0.97]) };
+  return { speed: mix(SPEED), obst: mix(OBST), bend: mix([0.92, 1.14]), bot: mix([0.86, 0.985]), t, no, n: lv.bots };
 }
 // Oyuncuya gösterilen tek zorluk değeri (1..10): hız ile engel sıklığının ortalaması
 export function levelScore(lv) {
@@ -58,8 +58,8 @@ export function levelScore(lv) {
   return 1 + Math.round(9 * (part(df.speed, SPEED) + part(df.obst, OBST)) / 2);
 }
 
-// Üçüncü yıldızın süresi (sn): iyi süren bir oyuncunun o bölümdeki derecesinden biraz geniş tutuldu; pistler değişirse yeniden ölçülür
-const SURE = { k1: 62, k2: 60, k3: 60, k4: 59, p1: 62, p2: 63, p3: 62, p4: 59, s1: 55, s2: 54, s3: 52, z1: 51, z2: 53, z3: 53, c1: 45, c2: 45, c3: 50, u1: 47, u2: 45, u3: 45, t1: 50, t2: 49, e1: 83, e2: 80, e3: 81 };
+// Süre yıldızı (sn): son hızında temiz süren bir oyuncunun derecesinden %3-6 geniş (ilk bölümler daha geniş); pistler değişirse yeniden ölçülür
+const SURE = { k1: 61, k2: 58, k3: 57, k4: 56, p1: 59, p2: 60, p3: 59, p4: 57, s1: 53, s2: 53, s3: 51, z1: 49, z2: 51, z3: 49, c1: 45, c2: 43, c3: 49, u1: 45, u2: 42, u3: 42, t1: 48, t2: 48, e1: 76, e2: 78, e3: 74 };
 export const hedefSure = (lv) => SURE[lv.id] || 70;
 
 export function levelMapId(lv) {

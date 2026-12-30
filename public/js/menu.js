@@ -1,6 +1,6 @@
 // Menü ekranları: dağ haritası üstünde bölümler, görevler, profil ve arkadaş sıralaması.
 import { LEVELS, levelScore, missionText, hedefSure } from './levels.js';
-import { YILDIZ, yildizi, say, toplamYildiz, rekor, gorevler, gorevAl, HAFTA, haftaAl, alinacak, arkadaslar } from './ilerleme.js';
+import { YILDIZ, yildizi, say, toplamYildiz, siradakiNo, rekor, gorevler, gorevAl, HAFTA, haftaAl, alinacak, arkadaslar } from './ilerleme.js';
 import { saveProfile } from './profile.js';
 import { cev } from './dil.js';
 import { ik, altin, kacis } from './simge.js';
@@ -39,8 +39,8 @@ function dagCiz() {
 export function createMenu({ profile, sfx, basla, acikMi, uyar, cuzdan }) {
   let secili = 0;
   function bolumler() {
-    const box = $('levelList'), ilk = LEVELS.findIndex((l, i) => acikMi(i) && !(yildizi(profile, l.id) & 1));
-    secili = ilk < 0 ? LEVELS.length - 1 : ilk;
+    const box = $('levelList');
+    secili = siradakiNo(profile);
     $('yildizTop').textContent = `${toplamYildiz(profile)}/${LEVELS.length * 3}`;
     box.style.setProperty('--en', EN / H);
     box.innerHTML = dagCiz();

@@ -11,8 +11,9 @@ import { loadProfile, saveProfile, placeReward, lookOf, randomLook } from './pro
 import { BOT_NAMES, START_IN } from './room.js';
 import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
+import { rakipHizi, rakipKur } from './denge.js';
 import { LEVELS, levelMapId, levelDifficulty, missionText, missionProgress, evalMission } from './levels.js';
-import { yildizMaske, yildizi, say, bolumKaydet, rekor, HayaletKayit, hayaletOku, gorevIsle, arkadasIsle } from './ilerleme.js';
+import { yildizMaske, yildizi, say, bolumKaydet, gecildi, kalanDeneme, denemeSay, siradakiNo, rekor, HayaletKayit, hayaletOku, gorevIsle, arkadasIsle } from './ilerleme.js';
 import { createMenu, sureYaz, yildizlar } from './menu.js';
 import { Ders } from './ders.js';
 import { Kursu } from './kutlama.js';
@@ -802,7 +803,7 @@ function menuCiz(dt) {
   const u = $('soloBtn').getBoundingClientRect(), y = document.querySelector('.mUst').getBoundingClientRect();
   world.render(dt, { preview: true, menu: true, free: { x0: 0, x1: innerWidth, y0: innerWidth > innerHeight ? 0 : y.bottom, y1: Math.max(120, u.top + 8) } });
 }
-const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.levels[l.id] && profile.levels[l.id].done)) || LEVELS[0];
+const siradakiBolum = () => LEVELS[siradakiNo(profile)];
 
 // Yükleme ekranı: pist hazır olana kadar durur; oyuncu isterse geri döner.
 const bekleme = { on: false, no: 0, t: 0 };
@@ -959,12 +960,14 @@ function startRace(r) {
     frame: 0, introLen: 0,
     finishDeadline: 0,
     gold: 0, coinGold: 0, trickGold: 0, coinsGot: 0, tricks: 0, hits: 0, crashes: 0,
+    zor: soloMode ? levelDifficulty(soloMode) : null,
   };
   for (const ro of r.roster) {
     const local = ro.id === myId || (ro.bot && ro.owner === myId);
     const st = createPlayer(ro.id, track, ro.grid);
     if (ro.bot) st.skill = (soloMode ? levelDifficulty(soloMode).bot : 0.9) + Math.random() * (soloMode ? 0.04 : 0.08);
-    if (ro.bot) { const k = Number(ro.id.slice(3)) || 0; st.temel = st.skill; ro.tip = BOT_TIP[k % BOT_TIP.length]; st.yer = BOT_YER[k % BOT_YER.length]; }
+    if (ro.bot) { const k = Number(ro.id.slice(3)) || 0; st.temel = st.skill; ro.tip = BOT_TIP[k % BOT_TIP.length]; st.yer = BOT_YER[k % BOT_YER.length];
+      if (race.zor) { Object.assign(st, rakipKur(k, race.zor.n, race.zor.no, race.zor.bot)); st.skill = st.temel; } }
     const e = { ro, local, bot: ro.bot ? { tip: ro.tip } : null, st, view: null, net: null };
     race.entries.set(ro.id, e);
     world.addSkier(ro.id, ro.color, ro.bot ? cev(ro.name) : ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
@@ -1077,13 +1080,18 @@ socket.on('results', (r) => {
   if (soloMode) {
     maske = yildizMaske(soloMode, { bitti: finished, gorev: mission.ok, ms: finished ? ben.time : 0, kaza: race.crashes });
     if (finished) { kayit = bolumKaydet(profile, soloMode, maske, ben.time); if (!kayit.onceki || kayit.yeniRekor || !race.hayalet) race.iz.sakla(soloMode.id, race.imza, ben.time); }
+    if (!mission.ok) denemeSay(profile, soloMode.id);
     if (race.ders || soloMode.id === 'k1') profile.ders = true;
   } else arkadasIsle(profile, r.results);
   const biten = gorevIsle(profile, { yaris: finished ? 1 : 0, takla: race.tricks, altin: race.coinsGot, turbo: race.turbos, isabet: race.hits, temiz: finished && !race.crashes ? 1 : 0, birinci: finished && myPlace === 1 && r.results.length > 1 ? 1 : 0, yildiz: kayit ? say(kayit.yeni) : 0, nitro: race.boost });
   saveProfile(profile);
   $('sonucBas').textContent = !finished ? cev('Yarış bitti') : myPlace === 1 && r.results.length > 1 ? cev('KAZANDIN!') : r.results.length > 1 ? cev('{0}. oldun', myPlace) : cev('Bitirdin!');
   $('sonucYildiz').innerHTML = soloMode ? yildizlar(maske, 'buyuk') : '';
+  // birinciye çok az kaldıysa bunu söyle; görev yapılmadıysa sonraki bölümün ne zaman açılacağını da
+  const li = soloMode ? LEVELS.indexOf(soloMode) : -1, fark = finished && myPlace > 1 && r.results[0].time != null ? (ben.time - r.results[0].time) / 1000 : 0, kd = mission && !mission.ok && LEVELS[li + 1] ? kalanDeneme(profile, soloMode.id) : 0;
   $('sonucNot').innerHTML = [mission ? `<p class="${mission.ok ? 'iyi' : 'kotu'}">${ik(mission.ok ? 'tamam' : 'kapat')}<span>${mission.text}</span></p>` : '',
+    fark > 0 && fark < 10 ? `<p class="fark">${ik('kupa')}<span>${cev('Birinciliği {0} sn farkla kaçırdın', fark.toFixed(2))}</span></p>` : '',
+    kd ? `<p class="fark">${ik('ileri')}<span>${cev(kd === 1 ? 'Bir yarış daha: sonraki bölüm açılır' : '{0} yarış daha: sonraki bölüm açılır', kd)}</span></p>` : '',
     kayit && kayit.yeniRekor ? `<p class="rekor">${ik('sure')}<span>${cev('Yeni rekor: {0}', sureYaz(ben.time))} <small>(-${((kayit.onceki - ben.time) / 1000).toFixed(2)})</small></span></p>` : '',
     ...biten.map((m) => `<p class="iyi">${ik('gorev')}<span>${cev('Günlük görev bitti: {0}', m)}</span></p>`)].join('');
   const sat = (ikon, ad, n) => (n ? `<div>${ik(ikon)}<span>${cev(ad)}</span><b>+${n}</b></div>` : '');
@@ -1091,10 +1099,9 @@ socket.on('results', (r) => {
   setTimeout(() => { const el = $('kasaSay'); if (el) { sayarak(el, kasa0, kasa0 + total); if (total) sfx.play('cash'); } }, 900);
   if (kayit) [1, 2, 4].forEach((b, i) => { if (maske & b) setTimeout(() => { if (curScreen === 'results') sfx.play('star', { hiz: 1 + i * 0.12 }); }, 250 + i * 260); });
   if (kayit && kayit.yeniRekor) setTimeout(() => { if (curScreen === 'results') sfx.play('record'); }, 1300); else if (mission && !mission.ok) sfx.play('fail');
-  const li = soloMode ? LEVELS.indexOf(soloMode) : -1;
   $('nextLevel').classList.toggle('hidden', !(soloMode && LEVELS[li + 1] && levelUnlocked(li + 1)));
   $('retryLevel').classList.toggle('hidden', !soloMode);
-  $('retryLevel').classList.toggle('oynaB', !!soloMode && !mission.ok);
+  $('retryLevel').classList.toggle('oynaB', !!soloMode && !mission.ok); $('nextLevel').classList.toggle('oynaB', !!mission && mission.ok); $('nextLevel').classList.toggle('alt', !!mission && !mission.ok); // öne çıkan tuş: görev olduysa sonraki, olmadıysa tekrar
   $('backLobby').textContent = cev(soloMode ? 'Bölümler' : 'Lobiye dön');
   olcum.bitir(world); world.prKaydet();
   // kürsüye ilk üç kayakçı kendi kıyafetiyle çıkar; tek başına yarışta oyuncu tek durur
@@ -1172,7 +1179,7 @@ function checkMission(r, place, finished) {
 
 // ---------------- Tek oyuncu ----------------
 let soloMode = null;
-function levelUnlocked(i) { return i === 0 || !!(profile.levels[LEVELS[i - 1].id] && profile.levels[LEVELS[i - 1].id].done); }
+const levelUnlocked = (i) => i === 0 || gecildi(profile, LEVELS[i - 1].id);
 const menu = createMenu({ profile, sfx, basla: (lv) => startSolo(lv), acikMi: levelUnlocked, uyar: flashMsg, cuzdan: updateWallet });
 menu.rozet();
 async function startSolo(lv) {
@@ -1372,20 +1379,21 @@ function localInput(e) {
 const BOT_TIP = ['driftci', 'saldirgan', 'taklaci', 'temkinli'];
 const BOT_YER = [9, -7, 20, -16, 3, -28, 30]; // m: rakibin oyuncuya göre tutmaya çalıştığı yer
 // Yarış çekişmeli kalsın: rakip, oyuncudan koparsa biraz hızlanır, çok öne geçerse biraz yavaşlar. Pay dardır;
-// son düzlükte azalır, iyi süren yine kazanır.
+// son düzlükte azalır, iyi süren yine kazanır. Tek oyunculu bölümlerin kuralı ayrıdır: denge.js
 function rakipDengesi(dt) {
   let ref = null;
   for (const e of race.entries.values()) if (!e.ro.bot) { const s = e.local ? e.st : e.view, d = e.local ? s.trackD : s.prog; if (!ref || d > ref.d) ref = { d, x: s.x, z: s.z }; }
   if (!ref) return;
   const s = track.samples[Math.max(0, Math.min(track.N - 1, Math.round(ref.d / 2)))];
   ref.lat = (ref.x - s.x) * s.nx + (ref.z - s.z) * s.nz;
-  const son = Math.max(0, Math.min(1, (track.finishD - ref.d) / 350));
+  const son = Math.max(0, Math.min(1, (track.finishD - ref.d) / 350)); const kalan = Math.max(0, Math.min(1, (track.finishD - ref.d) / (track.finishD - track.startD)));
   for (const e of race.entries.values()) {
     if (!e.local || !e.ro.bot || e.st.finished) continue;
-    const st = e.st, hedef = st.yer > 0 ? st.yer * son - 6 * (1 - son) : st.yer, fark = hedef - (st.trackD - ref.d);
+    const st = e.st; e.bot.av = ref;
+    if (race.zor) { st.skill += (rakipHizi(st, st.trackD - ref.d, kalan, race.zor.t) - st.skill) * Math.min(1, dt * 1.5); continue; }
+    const hedef = st.yer > 0 ? st.yer * son - 6 * (1 - son) : st.yer, fark = hedef - (st.trackD - ref.d);
     const k = Math.max(-0.12, Math.min(0.2, fark / 110)) * (0.45 + 0.55 * son);
     st.skill += (Math.min(1.12, st.temel * (1 + k)) - st.skill) * Math.min(1, dt * 1.5);
-    e.bot.av = ref;
   }
 }
 function simStep(dt, now, oran = 1) {
