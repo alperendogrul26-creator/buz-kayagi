@@ -1,9 +1,10 @@
 // Pist donanımı (Orta/Yüksek): kardan rampalar, file çit ve güvenlik ağı, kara işlenmiş boya,
 // viraj levhaları, bayraklar, altınlar ve güç kutuları. Düşük seviye world.js'teki sade hâli kullanır.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { vnoise } from './tracks.js';
 import { firWind } from './fir.js';
+import { yeni } from './features.js';
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 
@@ -180,7 +181,7 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.79, 0.92), rIz);
         diffuseColor.rgb *= mix(vec3(0.888, 0.998, 1.05), vec3(1.0), smoothstep(0.05, 0.6, vR.z)); // dipte pistin mavimsi tonuyla başlar
         diffuseColor.rgb *= 1.0 - 0.12 * smoothstep(0.5, 1.0, vR.z);                  // dudağa doğru hafif koyulur: kalkış yeri belli olsun
-      } else diffuseColor.rgb *= vec3(0.92, 0.985, 1.03);`)
+      } else diffuseColor.rgb *= vec3(0.92, 0.985, 1.03) * mix(vec3(1.0), vec3(0.8, 0.88, 0.97), vR.x);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #ifdef USE_NORMALMAP
       if (vR.w > 0.0) {
@@ -216,7 +217,7 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
   };
   wallMat.customProgramCacheKey = () => 'rampaYan';
 
-  const T = { p: [], u: [], r: [], i: [] }, W = { p: [], u: [], r: [], c: [], i: [] }, paint = new Paint(base), feather = [];
+  const T = { p: [], u: [], r: [], i: [] }, W = { p: [], u: [], r: [], c: [], i: [] }, paint = new Paint(base), feather = [], P2 = yeni('duvar');
   const cTop = new THREE.Color(0xdbe7f7), cLow = new THREE.Color(0x9dbbe2), cc = new THREE.Color();
   for (const rp of ramps) {
     const NU = 20, NV = 6, hw = rp.w / 2, H = (u) => rp.H * Math.pow(Math.max(0, u) / rp.len, 1.7);
@@ -227,7 +228,21 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
     for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = rp.len * i / NU, w = rp.w * (j / NV - 0.5); T.p.push(...P(u, w)); T.u.push(w / 6, u / 6); T.r.push(w, u, u / rp.len, hw); }
     for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = o + i * (NV + 1) + j, b = a + NV + 1; T.i.push(a, b, a + 1, a + 1, b, b + 1); }
     // kar omuzları: ratrağın iki yana ittiği, elle düzeltilmiş kar sırtı (kayılan yüzeyin dışında)
-    for (const s of [-1, 1]) {
+    if (P2) for (const s of [-1, 1]) { // makineyle yığılıp düzeltilmiş geniş kar eteği: rampanın kenarından piste yumuşakça iner
+      const NS = 56, M = 10, b0 = T.p.length / 3, z0 = rp.z0 * 0.7 + s * 9, yum = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+      for (let i = 0; i <= NS; i++) {
+        const u = 0.2 + (rp.len - 0.2) * i / NS, h = H(u), ac = Math.min(1, u / 3), en = 0.45 + 0.8 * h + (vnoise(u * 0.7 + rp.x0, z0) - 0.4) * 0.5 * ac;
+        for (let j = 0; j < M; j++) {
+          const t = j / (M - 1), o = -0.12 + t * (en + 0.12), sirt = 0.17 * ac * (0.6 + 0.8 * vnoise(u * 0.9 + rp.z0, z0)) * Math.exp(-(((o - 0.3) / 0.26) ** 2)), k = Math.pow(1 - yum(0.02, 1, Math.pow(t, 0.8)), 1.25); // yandan geçen kayakçı kara gömülmesin diye çabuk iner
+          const pt = ((vnoise(u * 1.7 + j * 0.9, z0 + j * 0.6) - 0.5) * 0.2 + (vnoise(u * 4.9 + j * 2.3, z0 + j * 1.9) - 0.5) * 0.09) * Math.min(1, h * 1.6) * Math.sin(Math.PI * Math.min(1, t * 1.05)), [x, z] = at(u, s * (hw + o));
+          T.p.push(x, base(x, z) + h * k + sirt + pt + (j ? j === M - 1 ? -0.14 : 0 : -0.03), z); T.u.push(o / 2.1 + s, u / 2.1); T.r.push(0.75 * yum(0.12, 0.6, t) * (1 - yum(0.75, 1, t)) * Math.min(1, h), 0, 0, -1);
+        }
+      }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < M - 1; j++) { const a = b0 + i * M + j, b = a + M; if (s > 0) T.i.push(a, b, a + 1, a + 1, b, b + 1); else T.i.push(a, a + 1, b, b, a + 1, b + 1); }
+      const L = b0 + NS * M, e = T.p.length / 3; for (let j = 0; j < M; j++) { const x = T.p[(L + j) * 3], z = T.p[(L + j) * 3 + 2]; T.p.push(x, base(x, z) - 0.25, z); T.u.push(j * 0.2, 0); T.r.push(1, 0, 0, -1); } // arka kesit
+      for (let j = 0; j < M - 1; j++) { if (s > 0) T.i.push(L + j, e + j, L + j + 1, L + j + 1, e + j, e + j + 1); else T.i.push(L + j, L + j + 1, e + j, L + j + 1, e + j + 1, e + j); }
+    }
+    if (!P2) for (const s of [-1, 1]) {
       const NS = 34, OF = [-0.2, 0.0, 0.2, 0.42, 0.64], HT = [-0.02, 0.17, 0.27, 0.2, -0.32], b0 = T.p.length / 3;
       for (let i = 0; i <= NS; i++) {
         const u = 0.5 + (rp.len - 0.55) * i / NS, k = Math.min(1, u / 2.4) * (0.62 + 0.75 * vnoise(u * 1.15 + rp.x0, s * 3 + rp.z0)), sh = (vnoise(u * 0.8 + rp.z0, s * 7) - 0.5) * 0.16;
@@ -244,6 +259,7 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
     for (let j = 1; j < NV * 2; j++) ring.push([rp.len, rp.w * (j / (NV * 2) - 0.5), 1, 0]);
     ring.push([rp.len, hw, 0.7, 0.7]);
     for (let i = NU - 1; i >= 1; i--) ring.push([rp.len * i / NU, hw, 0, 1]);
+    if (P2) { ring.length = 0; for (let j = 0; j <= NV * 2; j++) ring.push([rp.len, rp.w * (j / (NV * 2) - 0.5), 1, 0]); } // yanlarda etek var, yalnız arka yüz kalır
     const ROW = 7, ob = W.p.length / 3;
     let per = 0;
     ring.forEach(([u, w, ou, ow], k) => {
@@ -263,17 +279,21 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
     // boya: kenar şeritleri, iki ok, dudakta turuncu bant
     for (const s of [-1, 1]) {
       const rows = [];
-      for (let i = 0; i <= NU; i++) { const u = 0.9 + (rp.len - 0.9) * i / NU; rows.push([hw - 0.82, hw - 0.62, hw - 0.3, hw - 0.12].map((w, j) => [...P(u, s * w, 0.06), j === 0 || j === 3 ? 0 : 1])); }
+      for (let i = 0; i <= NU; i++) { const u = 0.9 + (rp.len - 0.9) * i / NU; rows.push((P2 ? [hw - 0.72, hw - 0.5, hw - 0.32, hw - 0.08] : [hw - 0.82, hw - 0.62, hw - 0.3, hw - 0.12]).map((w, j) => [...P(u, s * w, 0.06), j === 0 || j === 3 ? 0 : P2 ? 0.42 : 1])); }
       paint.band(rows, BLUE);
-      for (const uc of [rp.len * 0.36, rp.len * 0.64]) {
+      for (const uc of P2 ? [rp.len * 0.2, rp.len * 0.42] : [rp.len * 0.36, rp.len * 0.64]) {
         const ar = [];
-        for (let k = 0; k <= 3; k++) { const a = k / 3; ar.push([-0.55, -0.24, 0.24, 0.55].map((e, j) => [...P(uc + 1.3 * (1 - a) + e, s * a * 1.7, 0.06), j === 0 || j === 3 ? 0 : k === 3 ? 0.15 : 1])); }
+        for (let k = 0; k <= 3; k++) { const a = k / 3; ar.push([-0.55, -0.24, 0.24, 0.55].map((e, j) => [...P(uc + 1.3 * (1 - a) + e, s * a * 1.7, 0.06), j === 0 || j === 3 ? 0 : k === 3 ? 0.15 : P2 ? 0.5 : 1])); }
         paint.band(ar, BLUE);
       }
     }
     const lip = [];
-    for (let j = 0; j <= NV * 2; j++) { const w = rp.w * (j / (NV * 2) - 0.5); lip.push([0.95, 0.65, 0.2, 0].map((b, k) => [...P(rp.len - b, w, 0.075), k === 0 ? 0 : 1])); }
+    for (let j = 0; j <= NV * 2; j++) { const w = rp.w * (j / (NV * 2) - 0.5); lip.push((P2 ? [0.95, 0.5, 0.16, 0] : [0.95, 0.65, 0.2, 0]).map((b, k) => [...P(rp.len - b, w, 0.075), k === 0 ? 0 : P2 ? 0.6 : 1])); }
     paint.band(lip, ORANGE);
+    if (P2) for (const b of [2.0, 3.1]) { // dudaktan önce püskürtme çizgiler: eğimi uzaktan okutur
+      const L = []; for (let j = 0; j <= NV * 2; j++) { const w = (hw - 0.6) * (j / NV - 1); L.push([0.26, 0.09, -0.09, -0.26].map((e, k) => [...P(rp.len - b + e, w, 0.065), k === 0 || k === 3 ? 0 : 0.4])); }
+      paint.band(L, BLUE);
+    }
     for (const s of [-1, 1]) { const [x, z] = at(rp.len - 0.6, s * (hw + 0.9 + rp.H * 0.34)); feather.push([x, z, Math.atan2(rp.dx, rp.dz), s]); }
   }
   const geo = (D, col) => {

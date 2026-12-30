@@ -57,3 +57,17 @@ export function buzMalzeme(T) {
   m.customProgramCacheKey = () => 'buzul1';
   return m;
 }
+
+// yontulmuş ve kesilmiş kar (saçak, blok, topak); boyali: örnek rengi yalnız blokların üst sırasına püskürtülmüş boya olarak gelir
+export function karMalzeme(T, detay, boyali = false) {
+  const m = new THREE.MeshStandardMaterial({ map: T.d, normalMap: T.n, normalScale: new THREE.Vector2(1.25, 1.25), roughness: 0.92, metalness: 0, side: boyali ? THREE.FrontSide : THREE.DoubleSide }), U = { detay: { value: detay } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    if (boyali) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vYk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvYk = position.y;');
+    sh.fragmentShader = 'uniform sampler2D detay;\n' + (boyali ? 'varying float vYk;\n' : '') + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vec3(0.9, 0.93, 0.97); float ince = texture2D(detay, vMapUv * 9.0).x - 0.5; diffuseColor.rgb *= 1.0 + ince * 0.22;')
+      .replace('#include <color_fragment>', boyali ? '#ifdef USE_COLOR\n { float bn = smoothstep(1.60, 1.70, vYk + ince * 0.10) * (1.0 - smoothstep(2.30, 2.40, vYk + ince * 0.10)); diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, bn * clamp(0.62 + ince * 1.5, 0.0, 1.0)); }\n#endif' : '#include <color_fragment>');
+  };
+  m.customProgramCacheKey = () => 'karlar' + (boyali ? 'B' : '');
+  return m;
+}

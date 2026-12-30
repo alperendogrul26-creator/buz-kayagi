@@ -10,6 +10,7 @@ import { acik, yeni } from './features.js';
 import { CIT_KARI, citKari, paintMaterial, buildPaint, buildRampSet, buildFences, buildSigns, coinGeometry, coinMaterial, boxFactory, iconTexture } from './gear.js';
 import { planLift, nearLift, buildResort } from './resort.js';
 import { resortZones } from './village.js';
+import { evleriKur } from './evler.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { cevrePlani, cevresi } from './cevre.js';
@@ -1181,8 +1182,8 @@ export class World {
 
   // haritanın bütün parçaları, gökyüzü ve pişmiş gölge hazır
   async _mapReady(g) {
-    if (g.userData.bekle) { await g.userData.bekle; if (this.mapGroup !== g) return; } // haritanın pişmiş çevre parçaları
-    parcaBirak(this.assets.parcaKul, ['taslar', g.userData.parca]);
+    if (g.userData.bekle || g.userData.evler) { await Promise.all([g.userData.bekle, evleriKur(g, this.assets, this.gece ? 2.6 : this.track.map.id === 'firtina' ? 1.6 : 0.9)]); if (this.mapGroup !== g) return; } // haritanın pişmiş çevre parçaları
+    parcaBirak(this.assets.parcaKul, ['taslar', g.userData.evler && 'evler', g.userData.parca]);
     if (this._yavas) {
       const b = await parcali(optimizeSteps(g), () => this.mapGroup !== g, () => 4);
       if (this.mapGroup !== g) return;

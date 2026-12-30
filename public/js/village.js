@@ -7,6 +7,8 @@ import { canvas, clothMaterial, paintedMerge } from './gear.js';
 import { firWind } from './fir.js';
 import { vnoise } from './tracks.js';
 import { tabela } from './dil.js';
+import { yeni } from './features.js';
+import { EV, evEkle } from './evler.js';
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 const rand = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -168,6 +170,21 @@ export function signMesh(text, color, w, h, opt = {}) {
   m.name = 'tabela'; return m;
 }
 
+// teras: masalar, şemsiyeler (kafe)
+function teras(kit, w, dz, y0, yR, ov, dark) {
+  const tx = -w * 0.02, tz = dz + 4.2, tw = w + 0.6; kit.box('wood', tw, 0.2, 4.6, tx, y0 - 0.55, tz, 0xb3957a).box('stone', tw - 0.2, 6, 4.4, tx, y0 - 3.6, tz, 0xc8c8c8);
+  for (let x = -tw / 2; x <= tw / 2 + 0.01; x += tw / 9) kit.box('wood', 0.1, 1.0, 0.1, tx + x, y0, tz + 2.25, dark);
+  kit.box('wood', tw, 0.09, 0.14, tx, y0 + 0.5, tz + 2.25, 0x8a6242).box('wood', tw, 0.06, 0.06, tx, y0 + 0.05, tz + 2.25, 0x8a6242).snowSlab(tw, 0.24, 0.1, tx, y0 + 0.53, tz + 2.25, 12);
+  for (let i = 0; i < 4; i++) {
+    const x = tx + (i - 1.5) * tw / 4.3, z = tz + (i % 2 ? 0.5 : -0.4);
+    kit.cyl('wood', 0.6, 0.6, 0.07, 10, x, y0 + 0.28, z, 0xc9a27a).cyl('metal', 0.045, 0.06, 2.9, 6, x, y0 + 0.95, z, 0x9aa2aa).cyl('stone', 0.3, 0.34, 0.14, 8, x, y0 - 0.4, z, 0x9a9a9a);
+    kit.add('paint', new THREE.ConeGeometry(1.45, 0.55, 8, 1, true), i % 2 ? 0xf4f1ea : 0xc62f2a, x, y0 + 2.3, z).add('paint', new THREE.CylinderGeometry(1.45, 1.45, 0.16, 8, 1, true), i % 2 ? 0xc62f2a : 0xf4f1ea, x, y0 + 1.97, z).snowSlab(1.5, 1.5, 0.12, x, y0 + 2.42, z, i);
+    for (const s of [-1, 1]) kit.box('wood', 0.42, 0.07, 0.42, x + s * 0.95, y0 - 0.02, z, 0x9b7450).box('wood', 0.42, 0.5, 0.06, x + s * 0.95, y0 + 0.25, z + 0.2, 0x9b7450).box('metal', 0.05, 0.45, 0.05, x + s * 0.95, y0 - 0.25, z, 0x6a7078);
+  }
+  // saçak boyunca ampul dizisi
+  for (let i = 0; i <= 16; i++) { const f = i / 16; kit.box('glow', 0.09, 0.12, 0.09, (f - 0.5) * (w + 1.6), yR - 0.28 - 0.22 * Math.sin((f * 4 % 1) * Math.PI), dz + ov - 0.1, 0xffd590); }
+}
+
 // ---------------- dağ evi ----------------
 // Taş taban, ahşap gövde, kalın kar örtülü geniş saçaklı çatı, kepenkli sıcak pencereler, balkon. +z piste bakar.
 function chaletHi(kit, r, o) {
@@ -228,20 +245,7 @@ function chaletHi(kit, r, o) {
     for (let x = -w / 2; x <= w / 2; x += 0.42) kit.box('wood', 0.13, 0.86, 0.04, x, by + 0.52, dz + 1.45, 0x8a6242);
     for (const x of [-w / 2, 0, w / 2]) kit.box('wood', 0.18, hF, 0.18, x, by - hF / 2, dz + 1.4, dark);
   }
-  // teras: masalar, şemsiyeler (kafe)
-  if (o.terrace) {
-    const tx = -w * 0.02, tz = dz + 4.2, tw = w + 0.6; kit.box('wood', tw, 0.2, 4.6, tx, y0 - 0.55, tz, 0xb3957a).box('stone', tw - 0.2, 6, 4.4, tx, y0 - 3.6, tz, 0xc8c8c8);
-    for (let x = -tw / 2; x <= tw / 2 + 0.01; x += tw / 9) kit.box('wood', 0.1, 1.0, 0.1, tx + x, y0, tz + 2.25, dark);
-    kit.box('wood', tw, 0.09, 0.14, tx, y0 + 0.5, tz + 2.25, 0x8a6242).box('wood', tw, 0.06, 0.06, tx, y0 + 0.05, tz + 2.25, 0x8a6242).snowSlab(tw, 0.24, 0.1, tx, y0 + 0.53, tz + 2.25, 12);
-    for (let i = 0; i < 4; i++) {
-      const x = tx + (i - 1.5) * tw / 4.3, z = tz + (i % 2 ? 0.5 : -0.4);
-      kit.cyl('wood', 0.6, 0.6, 0.07, 10, x, y0 + 0.28, z, 0xc9a27a).cyl('metal', 0.045, 0.06, 2.9, 6, x, y0 + 0.95, z, 0x9aa2aa).cyl('stone', 0.3, 0.34, 0.14, 8, x, y0 - 0.4, z, 0x9a9a9a);
-      kit.add('paint', new THREE.ConeGeometry(1.45, 0.55, 8, 1, true), i % 2 ? 0xf4f1ea : 0xc62f2a, x, y0 + 2.3, z).add('paint', new THREE.CylinderGeometry(1.45, 1.45, 0.16, 8, 1, true), i % 2 ? 0xc62f2a : 0xf4f1ea, x, y0 + 1.97, z).snowSlab(1.5, 1.5, 0.12, x, y0 + 2.42, z, i);
-      for (const s of [-1, 1]) kit.box('wood', 0.42, 0.07, 0.42, x + s * 0.95, y0 - 0.02, z, 0x9b7450).box('wood', 0.42, 0.5, 0.06, x + s * 0.95, y0 + 0.25, z + 0.2, 0x9b7450).box('metal', 0.05, 0.45, 0.05, x + s * 0.95, y0 - 0.25, z, 0x6a7078);
-    }
-    // saçak boyunca ampul dizisi
-    for (let i = 0; i <= 16; i++) { const f = i / 16; kit.box('glow', 0.09, 0.12, 0.09, (f - 0.5) * (w + 1.6), yR - 0.28 - 0.22 * Math.sin((f * 4 % 1) * Math.PI), dz + ov - 0.1, 0xffd590); }
-  }
+  if (o.terrace) teras(kit, w, dz, y0, yR, ov, dark);
   // odun yığını ve bacası
   for (let i = 0; i < 14; i++) kit.cyl('wood', 0.13, 0.13, 0.9, 6, -w / 2 - 0.5, y0 - 0.45 + Math.floor(i / 5) * 0.25, -d / 4 + (i % 5) * 0.27, i % 3 ? 0xd9b48a : 0xb98d62, 0, 0, Math.PI / 2);
   const chx = w * 0.26, chz = d * 0.14, chy = yR + rh + 0.75;
@@ -295,7 +299,14 @@ export function buildHouses(g, track, lift, hAt, A, sAt, hi) {
     const s = sAt(d), x = s.x + s.nx * lat, z = s.z + s.nz * lat, yaw = Math.atan2(s.tx, s.tz) - Math.PI / 2 * Math.sign(lat);
     const F = (lx, lz) => hAt(x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz), fz = o.terrace ? 7 : 4, w2 = (o.w || 11) / 2, top = Math.max(F(-w2, fz), F(w2, fz));
     const y = top - (o.terrace ? 0.15 : 1.1), kit = new Kit().at(x, y, z, yaw); // yamaçta ev hafifçe gömülür
-    const info = chaletHi(kit, r, o), W = (lx, lz) => [x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz];
+    let info;
+    if (yeni('duvar')) { // pişmiş ev (evler.js); kafenin terası burada kurulur
+      const tur = o.sign || o.floors ? 'dagevi' : r() < 0.5 ? 'dagevi' : 'kulube', E = EV[tur], k = tur === 'kulube' ? 1.45 : o.floors ? 1.5 : 1.2, geri = o.terrace ? -1.2 : 0, n = (p) => p.map((v) => v * k);
+      const ey = o.terrace ? 0.55 : Math.max(0.9, 0.2); evEkle(g, { tur, x: x + Math.sin(yaw) * geri, y: y + ey, z: z + Math.cos(yaw) * geri, yaw, k });
+      const t = n(E.tabela); info = { w: E.w * 2 * k, d: E.d * 2 * k, sign: [t[0], t[1] + ey, t[2] + geri], door: [E.kapi[0] * k, E.kapi[1] * k + geri], smoke: [E.baca[0] * k, E.baca[1] * k + ey, E.baca[2] * k + geri] };
+      if (o.terrace) teras(kit, o.w, E.d * k + geri + 0.9, 0.9, 3.9, 0.6, 0x5b4130);
+    } else info = chaletHi(kit, r, o);
+    const W = (lx, lz) => [x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz];
     for (const m of kit.build(A, 'dagEvi')) g.add(m);
     if (o.sign) { const sg = signMesh(o.sign, '#3a2415', Math.min(info.w * 0.62, 5.4), 0.95, { wood: true, ink: '#f7e3bb' }), p = W(info.sign[0], info.sign[2]); sg.position.set(p[0], y + info.sign[1], p[1]); sg.rotation.y = yaw; g.add(sg); }
     const sp = W(info.smoke[0], info.smoke[2]); smoke.push([sp[0], y + info.smoke[1], sp[1]]);
