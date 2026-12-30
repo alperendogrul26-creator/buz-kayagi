@@ -59,7 +59,7 @@
     D.bitti = true; const A = D.ara.slice().sort((a, b) => a - b), top = A.reduce((x, y) => x + y, 0), sn = Object.entries(D.sn).slice(1, -1).map((x) => x[1]);
     const W = G.world, R = W.renderer;
     yolla({ sonuc: { kare: D.n, kacan: +(100 * D.kac.length / D.n).toFixed(2), ort: +(top / D.n).toFixed(2), p95: Math.round(A[Math.floor(D.n * 0.95)]), enUzun: Math.round(A[D.n - 1]), enDusuk: sn.length ? Math.min(...sn) : 0, js: +(D.js / D.n).toFixed(2), pr: R.getPixelRatio(), boyut: R.domElement.width + 'x' + R.domElement.height, ses: ctx ? ctx.state : 'yok',
-      durum: Object.fromEntries(Object.entries(D.durum).map(([k, v]) => [k, v[0] + '/' + v[1]])), gecik: +(100 * D.gecik / D.n).toFixed(2), gec: +(D.gec / D.n).toFixed(2), ...(D.kac.length ? { kJs: +(D.kJs / D.kac.length).toFixed(1), kGec: +(D.kGec / D.kac.length).toFixed(1) } : {}), ...(EL ? { surum: '56d0842', bol: B.L.map((o) => { o[5] = o[1] ? +(o[5] / o[1]).toFixed(1) : 0; return o.join(); }), iz: D.iz, coz: D.prSay, dokunus: T0.say, kontrol: G.settings && G.settings.control } : { yer: D.kac.slice(0, 120) }) } });
+      durum: Object.fromEntries(Object.entries(D.durum).map(([k, v]) => [k, v[0] + '/' + v[1]])), gecik: +(100 * D.gecik / D.n).toFixed(2), gec: +(D.gec / D.n).toFixed(2), ...(D.kac.length ? { kJs: +(D.kJs / D.kac.length).toFixed(1), kGec: +(D.kGec / D.kac.length).toFixed(1) } : {}), ...(EL ? { surum: 'c27a6c9', bol: B.L.map((o) => { o[5] = o[1] ? +(o[5] / o[1]).toFixed(1) : 0; return o.join(); }), iz: D.iz, coz: D.prSay, dokunus: T0.say, kontrol: G.settings && G.settings.control } : { yer: D.kac.slice(0, 120) }) } });
   }
   // üst sayfa bu sürümü kaldırmadan önce ekran kartı belleğini bıraktırır
   const TUVAL = new Set(), gc = HTMLCanvasElement.prototype.getContext;
