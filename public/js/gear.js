@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { vnoise } from './tracks.js';
 import { firWind } from './fir.js';
-import { yeni } from './features.js';
+import { uFilm, yeni } from './features.js';
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 
@@ -89,9 +89,10 @@ export function paintMaterial(A) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   whenReady(A, mat, (m) => { m.map = A.snowDiff; m.normalMap = A.snowNor; });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFilm = uFilm;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aE; varying float vE;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vE;')
+      .replace('#include <common>', '#include <common>\nvarying float vE; uniform float uFilm;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         #ifdef USE_MAP
           // boya karın girintilerine daha çok işler; kenarda taneli biter
@@ -99,8 +100,9 @@ export function paintMaterial(A) {
           float eX = vE + g1 * 0.55 + g2 * 0.35;
           diffuseColor.a = smoothstep(0.12, 0.42, eX) * clamp(0.9 + g1 * 0.5 + g2 * 0.4, 0.0, 1.0);
           diffuseColor.rgb *= 1.0 + g1 * 0.7;
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.42, 0.46), uFilm); diffuseColor.a *= 1.0 - uFilm * (0.1 + 0.5 * clamp(0.45 - g2 * 1.6 - g1, 0.0, 1.0)); // püskürtülmüş kar boyası: koyu, yer yer seyrek
         #endif`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * 0.3;'); // gölgede de okunur kalsın
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor * (0.3 - uFilm * 0.24);'); // gölgede de okunur kalsın
   };
   mat.customProgramCacheKey = () => 'karBoya';
   return mat;
@@ -344,20 +346,21 @@ const netAlpha = () => canvas(256, 256, (c, w, h) => { // yalnız alfa: baklava 
 function netMaterial(alpha, color, sway, dens = 2.1) {
   const mat = new THREE.MeshStandardMaterial({ color, alphaMap: alpha, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.8, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = firWind;
+    sh.uniforms.uWind = firWind; sh.uniforms.uFilm = uFilm;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aW; uniform float uWind; varying float vH;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvH = uv.y;\n${sway ? 'transformed += normal * aW * (sin(uWind * 1.9 - uv.x * 0.9) + 0.5 * sin(uWind * 4.3 - uv.x * 2.1) + 0.4) * 0.085;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vH;')
+      .replace('#include <common>', '#include <common>\nvarying float vH; uniform float uFilm;')
       .replace('#include <alphamap_fragment>', `
         // uzakta ip tek tek seçilmez, renkli tül gibi görünür: sınır her mesafede okunur
         float na = texture2D(alphaMap, vAlphaMapUv).g;
         float band = smoothstep(0.935, 0.945, fract(vH * 0.9999)) ;
         diffuseColor.a *= clamp(na * ${dens.toFixed(2)}, 0.0, 1.0) * 0.8;
         if (diffuseColor.a < 0.003) discard; // ipler arasındaki boşluk: görünmeyen piksel için ışık hesabı yapılmaz (yakında filenin çoğu boşluk)
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.85), band * step(0.5, fract(vAlphaMapUv.x * 2.0)) * 0.85);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); // arkadan gelen ışık fileyi aydınlatır
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.92, 0.85), band * step(0.5, fract(vAlphaMapUv.x * 2.0)) * 0.85);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.62, 0.8), uFilm);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (0.3 - uFilm * 0.14);'); // arkadan gelen ışık fileyi aydınlatır
   };
   mat.customProgramCacheKey = () => `file${sway}${dens}`;
   return mat;

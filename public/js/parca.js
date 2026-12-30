@@ -1,5 +1,6 @@
 // Pişmiş çevre parçaları (tools/cevre/): gerçek kayalardan taranmış kayalıklar (Poly Haven, CC0), buz ve dağ evleri.
 // Her takım tek atlas (renk + kabartı) ve tek .bin'dir; yalnız o haritada gereken takım indirilir.
+import { uFilm } from './features.js';
 import * as THREE from 'three';
 
 const depo = new Map();
@@ -47,12 +48,14 @@ export function kayaMalzeme(T, detay, renk) {
 }
 
 // buz: ışık içinden geçiyormuş gibi (ince ve açık renkli yerler kendi mavisiyle hafif parlar), kenarları gökyüzünü yansıtır
+// film (uFilm): gerçek donmuş şelale gibi beyaza yakın, hafif mavi
 export function buzMalzeme(T) {
   const m = new THREE.MeshStandardMaterial({ map: T.d, normalMap: T.n, normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.2, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 1.15 });
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float karB = smoothstep(0.62, 0.82, diffuseColor.r); vec3 buzR = diffuseColor.rgb; diffuseColor.rgb = mix(buzR, vec3(0.8, 0.84, 0.9) * diffuseColor.b, karB);')
+    sh.uniforms.uFilm = uFilm; sh.fragmentShader = 'uniform float uFilm;\n' + sh.fragmentShader;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float karB = smoothstep(0.62, 0.82, diffuseColor.r); vec3 buzR = diffuseColor.rgb; buzR = mix(buzR, mix(vec3(dot(buzR, vec3(0.3, 0.5, 0.2))), buzR, 0.42) * vec3(0.86, 0.93, 0.95), uFilm); diffuseColor.rgb = mix(buzR, vec3(0.8, 0.84, 0.9) * diffuseColor.b, karB);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.95, karB);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float rimB = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += (1.0 - karB) * (buzR * buzR * vec3(0.18, 0.42, 0.55) + buzR * 0.05 + rimB * vec3(0.10, 0.24, 0.32)); }');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float rimB = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += (1.0 - karB) * ((1.0 - uFilm * 0.7) * buzR * buzR * vec3(0.18, 0.42, 0.55) + buzR * 0.05 + rimB * vec3(0.10, 0.24, 0.32)); }');
   };
   m.customProgramCacheKey = () => 'buzul1';
   return m;

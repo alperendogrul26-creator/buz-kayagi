@@ -267,6 +267,11 @@ export class Assets {
     return new Promise((res) => this.tex.load(`${BASE}sky_${id}_isik.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; res(t); }, undefined, () => res(null)));
   }
 
+  // uzak dağların manzarası (tools/cevre/pano.py): kendi haritasıyla birlikte atılır, bellekte tek manzara durur
+  ufuk(id) {
+    return new Promise((res) => this.tex.load(`${BASE}ufuk_${id}.webp`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; res(t); }, undefined, () => res(null)));
+  }
+
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)
   sky(id) {
     const res2 = this._skyRes();
