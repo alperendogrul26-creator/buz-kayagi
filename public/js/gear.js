@@ -296,7 +296,7 @@ export function buildRampSet(g, track, A, base, paintMat, flags) {
 }
 
 // kavisli direkli dikey bayrak; kumaş beyaz (örnek rengiyle boyanır), direk koyu
-function featherGeo() {
+export function featherGeo() {
   const H = 4.4, W = 0.9, NY = 14, NX = 4, P = [], I = [], bend = (t) => (t < 0.7 ? 0 : Math.pow((t - 0.7) / 0.3, 2) * W * 0.93);
   for (let i = 0; i <= NY; i++) { const t = 0.2 + 0.8 * i / NY, x0 = bend(t), x1 = W * (0.72 + 0.28 * Math.min(1, (t - 0.2) / 0.14)); for (let j = 0; j <= NX; j++) P.push(x0 + (x1 - x0) * j / NX, t * H, 0); }
   for (let i = 0; i < NY; i++) for (let j = 0; j < NX; j++) { const a = i * (NX + 1) + j, b = a + NX + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
