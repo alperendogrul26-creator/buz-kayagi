@@ -17,6 +17,8 @@
       const b = document.createElement('div'); b.id = 'denemeBilgi';
       b.style.cssText = 'position:fixed;left:50%;bottom:calc(2px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;pointer-events:none;font:600 11px system-ui;color:#fff;background:rgba(10,30,60,.6);padding:1px 8px;border-radius:8px;white-space:nowrap';
       b.textContent = 'DENEME'; document.body.appendChild(b);
+      // açılış: kayakçılı ana ekranın geldiği an (sn) ve ağdan inen miktar; yarıştan önce menüde yazar
+      let acilis = ''; const acT = setInterval(() => { const m = performance.getEntriesByName('anaekran')[0]; if (!m) return; clearInterval(acT); acilis = (m.startTime / 1000).toFixed(1) + ' sn, inen ' + (performance.getEntriesByType('resource').reduce((x, e) => x + (e.startTime <= m.startTime ? e.transferSize || 0 : 0), 0) / 1e6).toFixed(1) + ' MB'; }, 300);
       let n = 0, t0 = performance.now(), worst = 0, old = null; const AD = { low: 'Düşük', mid: 'Orta', high: 'Yüksek' };
       // yarış içindeki en düşük fps de yazılır (3-2-1'den 3 sn sonra başlar)
       const f = (t) => { n = JS.n; if (t - t0 >= 1000) {
@@ -24,7 +26,7 @@
         if (r && r !== old) { old = r; worst = JS.y = JS.k = 0; }
         if (r && !r.myFinished && performance.now() - r.startAt > 3000) worst = Math.min(worst || 999, fps);
         // yarış sürerken yazı değişmez: her değişim telefona boyama yaptırır; sonuç duraklatınca ve bitince yazılır
-        const y = r && !r.myFinished && !r.durdu && performance.now() > r.startAt - 4000 ? 'DENEME' : 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ', kaçan %' + (JS.y ? (100 * JS.k / JS.y).toFixed(1) : '-') + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + (W && W.lowMem ? ' · TASARRUF' : '') + ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms';
+        const y = r && !r.myFinished && !r.durdu && performance.now() > r.startAt - 4000 ? 'DENEME' : 'DENEME · ' + fps + ' fps' + (G && G.tempo ? ' / ekran ' + G.tempo.ekranHz + ' Hz' : '') + (worst ? ' (en düşük ' + worst + ', kaçan %' + (JS.y ? (100 * JS.k / JS.y).toFixed(1) : '-') + ')' : '') + (AD[q] ? ' · ' + AD[q] + ' x' + W.renderer.getPixelRatio() : '') + (W && W.lowMem ? ' · TASARRUF' : '') + (r || worst || !acilis ? ' · işlemci ' + (JS.n ? (JS.ms / JS.n).toFixed(1) : '-') + ' ms' : ' · açılış ' + acilis);
         if (b.textContent !== y) b.textContent = y;
         JS.ms = JS.n = 0; n = 0; t0 = t; } requestAnimationFrame(f); };
       requestAnimationFrame(f);
