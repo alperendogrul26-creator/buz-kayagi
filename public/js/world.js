@@ -202,10 +202,10 @@ const HAVA = {
 const FILM = {
   kartal: { yuk: 0.29, agac: [0.62, 0.62, 0.68], isik: 2.1, env: 0.55, gunes: 0xffecd2, gunesI: 4.6, gok: 0xa8c0e0, gokI: 0.12, sis: 0.00135, doy: 1.35, kon: 1.24, canli: 0.45, vin: 0.24, golge: [0.95, 1.0, 1.06], parlak: [1.01, 1.0, 0.985] },
   orman: { yuk: 0.29, agac: [0.62, 0.62, 0.64], isik: 1.95, env: 0.6, gunes: 0xfff0dc, gunesI: 3.6, gok: 0xa3b8cc, gokI: 0.3, sis: 0.0019, doy: 1.2, kon: 1.22, canli: 0.5, vin: 0.28, golge: [0.95, 1.01, 1.03], parlak: [1.0, 1.0, 0.99] },
-  zirve: { yuk: 0.17, agac: [0.66, 0.52, 0.52], isik: 1.9, env: 0.6, gunes: 0xff9d58, gunesI: 3.8, gok: 0x93a4d0, gokI: 0.2, sis: 0.0011, doy: 1.25, kon: 1.24, canli: 0.4, vin: 0.28, golge: [0.95, 0.98, 1.07], parlak: [1.05, 1.0, 0.92] },
+  zirve: { yuk: 0.17, agac: [0.66, 0.52, 0.52], isik: 1.9, env: 0.5, gunes: 0xffae70, gunesI: 3.8, gok: 0x7f9ae0, gokI: 0.55, sis: 0.0011, doy: 1.25, kon: 1.28, canli: 0.4, vin: 0.28, golge: [0.9, 0.98, 1.12], parlak: [1.03, 1.0, 0.95] },
   yilan: { pus: 0x18233a, k: 0.8, dal: [0.5, 0.48, 0.5], agac: [0.3, 0.33, 0.42], isik: 1.9, env: 0.8, gunes: 0xdde6f6, gunesI: 2.4, gok: 0x7488b0, gokI: 0.22, sis: 0.0014, hale: [0, 0, 0], doy: 1.15, kon: 1.24, canli: 0.4, vin: 0.36, golge: [0.92, 0.99, 1.09], parlak: [1.0, 1.0, 0.99] },
   buzul: { yuk: 0.26, agac: [0.62, 0.64, 0.7], isik: 2.0, env: 0.55, gunes: 0xffecd2, gunesI: 4.6, gok: 0x9fbdd6, gokI: 0.12, sis: 0.0013, doy: 1.3, kon: 1.26, canli: 0.5, vin: 0.26, golge: [0.93, 1.0, 1.06], parlak: [1.0, 1.0, 0.995] },
-  park: { yuk: 0.41, agac: [0.64, 0.64, 0.68], isik: 1.95, env: 0.5, gunes: 0xfff3e2, gunesI: 4.4, gok: 0x9bbce4, gokI: 0.25, sis: 0.0011, doy: 1.4, kon: 1.24, canli: 0.42, vin: 0.22, golge: [0.95, 1.0, 1.05], parlak: [1.0, 1.0, 0.99] },
+  park: { yuk: 0.41, agac: [0.64, 0.64, 0.68], isik: 1.95, env: 0.5, gunes: 0xfff3e2, gunesI: 4.4, gok: 0x8ab4ee, gokI: 0.25, sis: 0.0011, doy: 1.5, kon: 1.28, canli: 0.42, vin: 0.22, golge: [0.95, 1.0, 1.05], parlak: [1.0, 1.0, 0.99] },
   kanyon: { yuk: 0.19, agac: [0.64, 0.52, 0.52], isik: 2.1, env: 0.7, gunes: 0xffa562, gunesI: 3.9, gok: 0x93a4d0, gokI: 0.2, sis: 0.0014, doy: 1.25, kon: 1.25, canli: 0.42, vin: 0.28, golge: [0.95, 0.98, 1.06], parlak: [1.05, 1.0, 0.92] },
   firtina: { yuk: 0.37, agac: [0.46, 0.48, 0.52], isik: 1.75, env: 0.65, gunes: 0xe6ebf2, gunesI: 1.6, gok: 0x93a6bd, gokI: 0.4, sis: 0.0021, doy: 1.0, kon: 1.24, canli: 0.55, vin: 0.32, golge: [0.95, 1.0, 1.04], parlak: [1.0, 1.0, 0.99] },
 };

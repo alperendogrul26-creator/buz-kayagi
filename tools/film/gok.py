@@ -4,8 +4,8 @@ import sys, json, math, os, numpy as np, cv2
 from PIL import Image
 AD = { # fotoğraf, güneşin yönü (ileriye göre saat yönü derecesi), ortalama parlaklık, renk canlılığı
  'kartal': ('table_mountain_1', -46, .30, .85), 'orman': ('kloofendal_28d_misty', 44, .30, 1.0), 'zirve': ('belfast_sunset', -34, .22, 1.0),
- 'kanyon': ('kloppenheim_06', 36, .27, 1.0), 'buzul': ('rustig_koppie', 50, .30, .8), 'park': ('kloofendal_38d_partly_cloudy', -58, .30, .95), 'firtina': ('overcast_soil', -40, .40, .8) }
-TON = { 'orman': (.93, 1, 1.09), 'park': (.96, 1, 1.05), 'firtina': (.93, 1, 1.1) } # hafif soğuk ton
+ 'kanyon': ('kloppenheim_06', 36, .27, 1.0), 'buzul': ('rustig_koppie', 50, .30, .8), 'park': ('kloofendal_38d_partly_cloudy', -58, .30, 1.15), 'firtina': ('overcast_soil', -40, .40, .8) }
+TON = { 'orman': (.93, 1, 1.09), 'park': (.78, .97, 1.25), 'zirve': (.97, .95, 1.1), 'firtina': (.93, 1, 1.1) } # hafif soğuk ton
 HDR = os.environ.get('HDR', '/tmp/gok/hdr'); CIK = os.environ.get('CIK', '/tmp/dag')
 srgb = lambda s: np.where(s < .0031308, s * 12.92, 1.055 * np.maximum(s, 1e-6) ** (1 / 2.4) - .055)
 lum = lambda x: x @ np.array([.2126, .7152, .0722], np.float32)

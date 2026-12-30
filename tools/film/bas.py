@@ -5,7 +5,7 @@ from pano import AYAR
 def hx(h): c = np.array([(h >> 16) & 255, (h >> 8) & 255, h & 255]) / 255; return np.where(c < .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 RENK = { # gun: güneş rengi x güç, gok: gök ışığı, pus: ufuk pusu, hale: güneş yönündeki pus, uz: görüş km, kaya: kaya rengi
  'buzul': dict(gun=hx(0xffecd2) * 1.5, gok=np.array([.20, .27, .36]), pus=hx(0xaec6d2), hale=np.array([.40, .34, .25]), uz=19, kaya=(.105, .10, .10)),
- 'zirve': dict(gun=hx(0xff9d58) * 1.7, gok=np.array([.20, .22, .33]), pus=hx(0xe0a583), hale=np.array([.7, .34, .13]), uz=30, kaya=(.13, .10, .085)),
+ 'zirve': dict(gun=hx(0xffa866) * 1.9, gok=np.array([.17, .23, .42]), pus=hx(0xe0a583), hale=np.array([.7, .34, .13]), uz=30, kaya=(.13, .10, .085)),
  'yilan': dict(gun=hx(0x9db4e6) * .30, gok=np.array([.035, .05, .085]), pus=hx(0x18233a), hale=np.zeros(3), uz=16, kaya=(.08, .08, .09)),
  'kartal': dict(gun=hx(0xffecd2) * 1.55, gok=np.array([.19, .27, .40]), pus=hx(0xa9bfd4), hale=np.array([.42, .33, .22]), uz=16, kaya=(.11, .10, .095)),
  'orman': dict(gun=hx(0xfff0dc) * 1.2, gok=np.array([.22, .27, .33]), pus=hx(0xaab6bc), hale=np.array([.34, .28, .2]), uz=11, kaya=(.10, .095, .09)),
