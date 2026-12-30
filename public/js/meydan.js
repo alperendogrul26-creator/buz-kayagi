@@ -20,7 +20,7 @@ function pistBilgi({ tur, no }) {
   if (tur === 'gun') { const g = gunBilgi(+no); return { base: g.base, ad: g.tur.ad, alt: cev(g.tur.ne) }; }
   const lv = LEVELS.find((l) => l.id === no); return lv ? { base: MAPS.find((m) => m.id === lv.base), ad: lv.name, alt: cev('{0}. bölüm', LEVELS.indexOf(lv) + 1) } : null;
 }
-export const meydanHaritasi = ({ tur, no }) => (tur === 'gun' ? gunHaritasi(+no) : levelMapId(LEVELS.find((l) => l.id === no)));
+export const meydanHaritasi = ({ tur, no }) => (tur === 'gun' ? gunHaritasi(+no) : levelMapId(LEVELS.find((l) => l.id === no), true));
 // pist, meydan okunduğu günden beri değişmişse iz tutmaz
 export const pistAyni = (imza, t) => { const i = String(imza).split(':'); return Math.abs(+i[1] - t.N) <= 1 && Math.abs(+i[2] - t.finishD) <= 3 && +i[3] === t.obstacles.length; };
 

@@ -146,7 +146,7 @@ MAPS.push(
 const VARIANTS = new Map();
 export function registerVariant(key, baseId, over) {
   const base = MAPS.find((m) => m.id === baseId) || MAPS[0];
-  VARIANTS.set(key, { ...base, ...over, seed: key });
+  VARIANTS.set(key, { ...base, ...over, seed: over.seed || key });
   return key;
 }
 // Yarış ayarı: kurucunun seçtiği hız ve engel miktarı. Aynı ayar her telefonda aynı pisti üretir.
@@ -288,6 +288,7 @@ export function* trackSteps(map) {
   }
   // türleri karıştır
   for (let k = boxes.length - 1; k > 0; k--) { const j = Math.floor(ri() * (k + 1)); const t = boxes[k].type; boxes[k].type = boxes[j].type; boxes[j].type = t; }
+  if (map.mermisiz) for (const b of boxes) if (b.type === 'bullet') b.type = 'ghost'; // tek başına yarışta vurulacak rakip yok
   track.boxes = boxes;
 
   // ----- karlı rampalar: düz ve iniş alanı açık yerlerde -----
