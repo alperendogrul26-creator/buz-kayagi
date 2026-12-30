@@ -1108,7 +1108,7 @@ socket.on('results', (r) => {
   const kisi = r.results.filter((x) => x.time != null).slice(0, 3).map((x) => { const e = race.entries.get(x.pid); return { color: x.color, name: x.name, look: x.pid === myId ? lookOf(profile) : (e && e.ro.look) || randomLook(x.pid + x.name) }; });
   yarisKapat(); kursuKaldir();
   if (kisi.length) kursu = new Kursu(world, kisi);
-  show('results');
+  show('results'); sonucSigdir();
   menu.rozet();
   sfx.play(finished ? 'cheer' : 'fail');
   checkRotate();
@@ -1117,6 +1117,15 @@ socket.on('results', (r) => {
     flashMsg(cev('Otomatik grafik: {0}', cev(GFX_NAME[world.quality])));
   }
 });
+
+// sonuç ekranında tuşlar hep tam görünsün: yer yetmezse sıralamanın sonundan satır eksilir (birinci ve oyuncu hep kalır, ilk üç zaten kürsüde)
+function sonucSigdir() {
+  if (curScreen !== 'results') return;
+  const p = document.querySelector('.sonucP'), li = [...$('resultList').children];
+  for (const x of li) x.style.display = '';
+  for (let i = li.length - 1; i > 0 && p.scrollHeight > p.clientHeight; i--) if (!li[i].classList.contains('ben')) li[i].style.display = 'none';
+}
+addEventListener('resize', sonucSigdir);
 
 // sayıyı 0'dan yukarı sayar (kazanılan altın kasaya akar)
 function sayarak(el, a, b, ms = 900) { const t0 = performance.now(); const f = () => { const t = Math.min(1, (performance.now() - t0) / ms); el.textContent = Math.round(a + (b - a) * (1 - (1 - t) ** 3)); if (t < 1) requestAnimationFrame(f); }; f(); }
