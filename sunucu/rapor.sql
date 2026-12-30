@@ -43,3 +43,10 @@ from public.kayit_olay where tur in ('bitti', 'birak') and veri ? 'fps' group by
 create or replace view rapor.hata as
 select yer, tur, coalesce(veri->>'m', 'Oyun kendiliğinden kapandı') as yazi, veri->>'nerede' as nerede, coalesce(veri->>'b', '') as bolum, count(*) as n, string_agg(distinct cihaz || ' ' || os, ', ') as cihazlar, max(surum) as surum, max(at) as son
 from public.kayit_olay where tur in ('hata', 'cokme') group by 1, 2, 3, 4, 5 order by n desc;
+
+-- Görevler: hedefin kaçta kaldığı. az_kala: hedefin en az dörtte üçüne gelip yapamayan yarışlar
+create or replace view rapor.gorev as
+select yer, veri->>'b' as bolum, veri->>'gt' as gorev, max((veri->>'gh')::numeric) as hedef, count(*) as yaris, count(*) filter (where (veri->>'ok')::numeric = 1) as yapilan,
+  round((percentile_cont(0.5) within group (order by (veri->>'gv')::numeric))::numeric) as ortanca, max((veri->>'gv')::numeric) as en_cok,
+  count(*) filter (where (veri->>'ok')::numeric = 0 and (veri->>'gv')::numeric >= 0.75 * (veri->>'gh')::numeric) as az_kala
+from public.kayit_olay where tur = 'bitti' and veri ? 'gv' and coalesce(veri->>'b', '') <> '' group by 1, 2, 3 order by 1, 2;
