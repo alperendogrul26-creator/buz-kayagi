@@ -62,10 +62,11 @@ export function levelScore(lv) {
 const SURE = { k1: 61, k2: 58, k3: 57, k4: 56, p1: 59, p2: 60, p3: 59, p4: 57, s1: 53, s2: 53, s3: 51, z1: 49, z2: 51, z3: 49, c1: 45, c2: 43, c3: 49, u1: 45, u2: 42, u3: 42, t1: 48, t2: 48, e1: 76, e2: 78, e3: 74 };
 export const hedefSure = (lv) => SURE[lv.id] || 70;
 
-export function levelMapId(lv) {
+// tek: aynı pist, mermisiz (meydan okumada rakip yoktur)
+export function levelMapId(lv, tek = false) {
   const base = MAPS.find((m) => m.id === lv.base), df = levelDifficulty(lv);
-  return registerVariant('lv_' + lv.id, lv.base, {
-    ...lv.over, speedK: df.speed, obstacles: df.obst, pts: bendRoute(base.pts, df.bend),
+  return registerVariant((tek ? 'mt_' : 'lv_') + lv.id, lv.base, {
+    ...lv.over, speedK: df.speed, obstacles: df.obst, pts: bendRoute(base.pts, df.bend), seed: 'lv_' + lv.id, mermisiz: tek,
   });
 }
 

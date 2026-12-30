@@ -12,19 +12,19 @@ import { ik, altin, kacis } from './simge.js';
 const $ = (id) => document.getElementById(id);
 const ADRES = 'https://wfkuyeevlnknvjkfqoqf.supabase.co/functions/v1/sira', KEY = 'buzkayagi_sira';
 const yerel = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
-const adres = () => window.__siraAdres || (yerel ? '' : ADRES);
+export const sorAdres = () => window.__siraAdres || (yerel ? '' : ADRES);
 const oku = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
 // k: gizli anahtar, ad: takma ad, fark: sunucu saati - telefon saati, L: son sıralama, en: { gun, ms }, bekle: gönderilememiş koşu, al: altını alınan günler
-const D = oku(); D.al ||= {};
-const yaz = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* dolu ya da kapalı */ } };
-const simdi = () => Date.now() + (D.fark || 0);
-const anahtar = () => { if (!D.k) { D.k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); yaz(); } return D.k; };
+export const D = oku(); D.al ||= {};
+export const yaz = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { /* dolu ya da kapalı */ } };
+export const simdi = () => Date.now() + (D.fark || 0);
+export const anahtar = () => { if (!D.k) { D.k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); yaz(); } return D.k; };
 
-async function sor(is, v = {}, sure = 9000) {
-  if (!adres() || navigator.onLine === false) throw new Error('ag');
+export async function sor(is, v = {}, sure = 9000) {
+  if (!sorAdres() || navigator.onLine === false) throw new Error('ag');
   const c = new AbortController(), t = setTimeout(() => c.abort(), sure);
   try {
-    const r = await fetch(adres(), { method: 'POST', body: JSON.stringify({ is, ...v }), headers: { 'content-type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal });
+    const r = await fetch(sorAdres(), { method: 'POST', body: JSON.stringify({ is, ...v }), headers: { 'content-type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal });
     if (!r.ok) throw new Error('ag');
     const j = await r.json(); if (j.an) { D.fark = Math.abs(j.an - Date.now()) > 2000 ? j.an - Date.now() : 0; yaz(); }
     return j;
@@ -41,10 +41,13 @@ export function adSor() {
 }
 function adKapat(v) { $('takmaSor').classList.add('hidden'); const f = adSoz; adSoz = null; if (f) f(v); }
 
+// pistin resmi, yeri ve adı
+export const pistKarti = (base, ad, alt) => `<div class="gyPist" style="background-color:${TON[base.id]};background-image:linear-gradient(90deg,rgba(6,16,38,.82),rgba(6,16,38,.12) 78%),url(${dosya('harita_' + base.id + '.webp')})"><small>${yer(base)}</small><b>${cev(ad)}</b><span>${alt}</span></div>`;
+export const yer = (base) => cev(base.resort === 'Kanyon' ? 'Gün Batımı Kanyonu' : base.resort);
 const TON = { kartal: '#5b88b8', park: '#6fa4d2', orman: '#3f6a63', zirve: '#a06a8c', kanyon: '#8a4a52', yilan: '#223a73', firtina: '#5a7590', buzul: '#2f6f8f' };
 const kalanYaz = (ms) => { const dk = Math.max(1, Math.ceil(ms / 6e4)), s = Math.floor(dk / 60); return s ? cev('{0} sa {1} dk', s, dk % 60) : cev('{0} dk', dk); };
 const yuzde = (sira, toplam) => Math.max(1, Math.ceil(100 * sira / toplam));
-const satir = (no, ad, ms, ben) => `<li class="${ben ? 'ben' : ''}"><span class="rk">${no}</span><span class="nm">${kacis(ad)}${ben ? cev(' (sen)') : ''}</span><span class="t">${sureYaz(ms)}</span></li>`;
+export const satir = (no, ad, ms, ben) => `<li class="${ben ? 'ben' : ''}"><span class="rk">${no}</span><span class="nm">${kacis(ad)}${ben ? cev(' (sen)') : ''}</span><span class="t">${sureYaz(ms)}</span></li>`;
 
 export function createSiralama({ profile, sfx, basla, uyar, cuzdan, ekranda, sigdir }) {
   let L = D.L && D.L.gun === gunNo(simdi()) ? D.L : null, sekme = 'bugun', durum = '', tik = 0;
@@ -71,7 +74,7 @@ export function createSiralama({ profile, sfx, basla, uyar, cuzdan, ekranda, sig
     const g = gunBilgi(gun()), b = L && L.gun === gun() ? L : null, en = enIyi(), od = oduller();
     $('gyKalan').textContent = kalanYaz(gunSonu(simdi()));
     $('gySol').innerHTML = `${od.map((o) => `<div class="gyOdul"><div>${ik('kupa')}<span>${cev(o.gun === gun() - 1 ? 'Dün {0}. oldun' : 'Önceki yarışta {0}. oldun', o.sira)}</span></div><button class="big oynaB" data-al="${o.gun}">${ik('altin')}<span>+${o.altin}</span></button></div>`).join('')}
-      <div class="gyPist" style="background-color:${TON[g.base.id]};background-image:linear-gradient(90deg,rgba(6,16,38,.82),rgba(6,16,38,.12) 78%),url(${dosya('harita_' + g.base.id + '.webp')})"><small>${cev(g.base.resort === 'Kanyon' ? 'Gün Batımı Kanyonu' : g.base.resort)}</small><b>${cev(g.tur.ad)}</b><span>${cev(g.tur.ne)}</span></div>
+      ${pistKarti(g.base, g.tur.ad, cev(g.tur.ne))}
       <div class="istat gySay"><div>${ik('sure')}<b>${en ? sureYaz(en) : '-'}</b><small>${cev('En iyi süren')}</small></div><div>${ik('kupa')}<b>${b && b.ben ? cev('{0}.', b.ben.sira) : '-'}</b><small>${b && b.ben ? (b.toplam >= 20 ? cev('En iyi %{0}', yuzde(b.ben.sira, b.toplam)) : cev('{0} kişi içinde', b.toplam)) : cev('Sıran')}</small></div><div>${ik('bayrak')}<b>${b && b.ilk[0] ? sureYaz(b.ilk[0][1]) : '-'}</b><small>${cev('Birincinin süresi')}</small></div></div>
       <button id="gyBasla" class="big oynaB">${ik('oyna')}<span>${cev(en ? 'Tekrar yarış' : 'Yarışa başla')}</span></button>
       <p class="small gyAd">${D.ad ? `${cev('Takma adın')}: <b>${kacis(D.ad)}</b> <button id="gyAdBtn" class="ghostBtn">${cev('Değiştir')}</button>` : cev('Herkese aynı pist. İstediğin kadar dene, en iyi süren sayılır.')}</p>`;

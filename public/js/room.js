@@ -18,7 +18,7 @@ export class Room {
       phase: 'lobby', hostId, mapId: 'yamac', laps: 3, bots: 0, speed: 'normal', obst: 'normal',
       players: new Map(), raceId: 0, roster: [], boxes: [], finish: [], finishTimer: null,
       kopuk: new Map(), sonuc: null, // bağlantısı kopan oyuncu bir süre beklenir; sonuç, o sırada biten yarışı kaçıran için saklanır
-      yaris: null, bekle: new Set(), bekleT: null, // hazırlık: yarış bilgisi, pisti henüz hazır olmayanlar
+      istek: new Set(), yaris: null, bekle: new Set(), bekleT: null, // hazırlık: yarış bilgisi, pisti henüz hazır olmayanlar
     };
   }
 
@@ -122,7 +122,7 @@ export class Room {
         if (!/^#[0-9a-f]{6}$/i.test(color)) color = COLORS[s.players.size % COLORS.length];
         let look = d && d.look && typeof d.look === 'object' ? d.look : null;
         try { if (look && JSON.stringify(look).length > 1500) look = null; } catch (e) { look = null; }
-        s.players.set(id, { id, name, color, look, v: Number(d && d.v) || 1 });
+        s.players.set(id, { id, name, color, look, v: Number(d && d.v) || 1, ...(d && Number.isSafeInteger(d.no) && { no: d.no }) }); // no: arkadaş numarası, 0: takma adı yok
         this.sendRoom();
         break;
       }
@@ -208,6 +208,12 @@ export class Room {
           this.bitisKur(40000);
           this.broadcast('finishCountdown', { ms: 40000 });
         }
+        break;
+      }
+      case 'ark': { // odadaki bir oyuncuya arkadaşlık isteği: isteyenin arkadaş kodu yalnız ona gider
+        if (!d || id === d.to || !s.players.has(id) || !s.players.has(d.to) || !/^[A-Z0-9]{6}$/.test(d.kod) || s.istek.has(id + '>' + d.to)) return;
+        s.istek.add(id + '>' + d.to);
+        this.send(d.to, 'ark', { ad: String(d.ad || '').slice(0, 14), kod: d.kod });
         break;
       }
       case 'abort':

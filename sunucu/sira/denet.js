@@ -3,9 +3,12 @@
 // dürüst oyuncu takılmasın, ışınlanan ve oyunun izin verdiğinden hızlı giden geçemesin (ölçüm: README.md).
 import { locate, trackSteps, getMap } from '../../public/js/tracks.js';
 import { gunHaritasi } from '../../public/js/gunluk.js';
+import { LEVELS, levelMapId } from '../../public/js/levels.js';
 
-export function pistKur(gun) {
-  const it = trackSteps({ ...getMap(gunHaritasi(gun)), yalin: true }); let r; do r = it.next(); while (!r.done);
+// no: gün numarası (sayı) ya da bölüm kimliği ('k1'); bilinmeyen bölümde null
+export function pistKur(no) {
+  const lv = typeof no === 'string' ? LEVELS.find((l) => l.id === no) : null; if (typeof no === 'string' && !lv) return null;
+  const it = trackSteps({ ...getMap(lv ? levelMapId(lv) : gunHaritasi(no)), yalin: true }); let r; do r = it.next(); while (!r.done);
   return r.value;
 }
 export const SINIR = { ani: 76, sn3: 72, sn15: 66, ort: 61, yan: 6, agac: 6 }; // m/sn: 0,5 sn, 3 sn ve 15 sn'lik en yüksek ortalama hız, bütün koşunun ortalaması; pist dışına taşma (m), içinden geçilen ağaç

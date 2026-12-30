@@ -1,4 +1,4 @@
-// Günlük yarış ve dünya sıralaması: oyunun isteklerini denetler, veritabanındaki sira_* işlevlerini çağırır (sira.sql).
+// Günlük yarış, dünya sıralaması, meydan okuma ve arkadaşlar: oyunun isteklerini denetler, veritabanındaki sira_* işlevlerini çağırır (sira.sql, meydan.sql, arkadas.sql).
 // Girişsiz çalışır (verify_jwt kapalı); oyuncuyu telefonda duran gizli anahtar tanıtır, burada yalnız özeti (sha-256) saklanır.
 // Adres bilgisi (IP) ve tarayıcı kimliği okunmaz, yazılmaz.
 import { izAc } from "../../public/js/iz.js";
@@ -22,9 +22,22 @@ async function cagir(ad: string, p: Record<string, unknown>) {
   return v as Record<string, unknown>;
 }
 const ozet = async (k: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ski-cross:" + k)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-// günün pisti bir kez kurulur
-const pistler = new Map<number, ReturnType<typeof pistKur>>();
-const pist = (g: number) => { let t = pistler.get(g); if (!t) { if (pistler.size > 2) pistler.clear(); t = pistKur(g); pistler.set(g, t); } return t; };
+// günün ya da bölümün pisti bir kez kurulur
+const pistler = new Map<number | string, ReturnType<typeof pistKur>>();
+const pist = (g: number | string) => { let t = pistler.get(g); if (!t) { if (pistler.size > 7) pistler.clear(); t = pistKur(g); pistler.set(g, t); } return t; };
+// koşunun izi bu pistte kayılmış olabilir mi? null: olur
+function kosuBak(p: any, no: number | string) {
+  const t = pist(no); if (!t) return "yok";
+  // oyunun eski sürümü başka bir pist kurmuş olabilir
+  const i = String(p.imza || "").split(":");
+  if (typeof no === "number" && i[0] !== "gun_" + no || Math.abs(+i[1] - t.N) > 1 || Math.abs(+i[2] - t.finishD) > 3 || +i[3] !== t.obstacles.length) return "surum";
+  const neden = denetle(typeof p.iz === "string" ? izAc(p.iz) : null, p.ms, t);
+  if (neden) { console.warn("reddedildi", no, p.ms, neden); return "iz"; }
+  return null;
+}
+// meydan okumanın pisti: son 31 günden bir gün ya da bir bölüm
+const meydanPisti = (p: any, gun: number) => p.tur === "gun" ? (/^\d{5}$/.test(String(p.no)) && +p.no <= gun && +p.no > gun - 32 ? +p.no : null) : p.tur === "bolum" && /^[a-z]\d{1,2}$/.test(String(p.no)) ? String(p.no) : null;
+const KOD = /^[a-z0-9]{8}$/;
 // kıyafet: yalnız bilinen alanlar, kısa yazılar
 function kiyafet(x: any) {
   if (!x || typeof x !== "object" || typeof x.g !== "object" || !x.g) return null;
@@ -66,13 +79,32 @@ Deno.serve(async (q) => {
         if (!k || !/^[0-9a-f-]{36}$/.test(String(p.kosu)) || !Number.isInteger(p.gun)) return bos(400);
         if (!ad) return yanit({ hata: "ad" });
         if (p.gun !== gun && p.gun !== gun - 1) return yanit({ hata: "gun" });
-        const t = pist(p.gun);
-        // oyunun eski sürümü başka bir pist kurmuş olabilir
-        const i = String(p.imza || "").split(":");
-        if (i[0] !== "gun_" + p.gun || Math.abs(+i[1] - t.N) > 1 || Math.abs(+i[2] - t.finishD) > 3 || +i[3] !== t.obstacles.length) return yanit({ hata: "surum" });
-        const neden = denetle(typeof p.iz === "string" ? izAc(p.iz) : null, p.ms, t);
-        if (neden) { console.warn("reddedildi", p.gun, p.ms, neden); return yanit({ hata: "iz" }); }
+        const hata = kosuBak(p, p.gun); if (hata) return yanit({ hata });
         return yanit(await cagir("sira_bitir", { k, ad, kosu: p.kosu, gun: p.gun, ms: p.ms, look: kiyafet(p.look), iz: p.iz }));
+      }
+      case "meydanAc": case "meydanBitir": {
+        const ad = adDuzelt(p.ad), no = meydanPisti(p, gun);
+        if (!k || !KOD.test(String(p.kod)) || no === null) return bos(400);
+        if (!ad) return yanit({ hata: "ad" });
+        const hata = kosuBak(p, no); if (hata) return yanit({ hata });
+        const o = { k, ad, kod: p.kod, tur: p.tur, no: String(no), ms: p.ms };
+        return yanit(p.is === "meydanAc" ? await cagir("sira_meydan_ac", { ...o, imza: String(p.imza).slice(0, 60), look: kiyafet(p.look), iz: p.iz }) : await cagir("sira_meydan_bitir", o));
+      }
+      case "meydan": return KOD.test(String(p.kod)) ? yanit(await cagir("sira_meydan", { k, kod: p.kod })) : bos(400);
+      case "meydanlar": return k ? yanit(await cagir("sira_meydanlar", { k })) : bos(400);
+      case "ark": return k ? yanit(await cagir("sira_ark", { k, son: Number.isSafeInteger(p.son) ? p.son : 0 })) : bos(400);
+      case "arkGit": if (!k) return bos(400); await cagir("sira_ark_git", { k }); return bos(204);
+      case "arkEkle": {
+        const ad = adDuzelt(p.ad), kod = String(p.kod || "").toUpperCase();
+        if (!k || !/^[A-Z0-9]{6}$/.test(kod)) return bos(400);
+        return yanit(ad ? await cagir("sira_ark_ekle", { k, ad, kod }) : { hata: "ad" });
+      }
+      case "arkCikar": case "arkSohbet": case "arkYolla": {
+        if (!k || !Number.isSafeInteger(p.no)) return bos(400);
+        if (p.is === "arkCikar") return yanit(await cagir("sira_ark_cikar", { k, no: p.no, engel: p.engel === true }));
+        if (p.is === "arkSohbet") return yanit(await cagir("sira_ark_sohbet", { k, no: p.no }));
+        const v = String(p.v), bicim: Record<string, RegExp> = { soz: /^\d{1,2}$/, meydan: KOD, cagri: /^[A-Z0-9]{4}$/ };
+        return Object.hasOwn(bicim, p.tur) && bicim[p.tur].test(v) ? yanit(await cagir("sira_ark_yolla", { k, no: p.no, tur: p.tur, v })) : bos(400);
       }
       case "sil": return k ? yanit(await cagir("sira_sil", { k })) : bos(400);
       default: return bos(400);
