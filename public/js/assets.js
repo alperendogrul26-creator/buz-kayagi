@@ -112,8 +112,9 @@ export const SKIES = {
 
 // ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)
 // ladin fidanı (fir_sapling_medium) görüntüleri: kare yüksekliği ve alt kenar
-const TREE_FRAME = [10.763, 8.708, 8.785];
-const TREE_BOTTOM = [-0.088, -0.118, -0.152];
+const TREE_FRAME = [9.4, 8.5, 7.7]; // karttaki görünümler oyunun kendi 3D ladinlerinden pişirilir (tools/agac_kart.py)
+const TREE_BOTTOM = [-0.13, -0.12, -0.11];
+export const TREE_KAT = TREE_FRAME.map((h) => 10.7 / h); // 3D ağaçla aynı boya getiren kat
 
 export class Assets {
   constructor(renderer) {
@@ -191,6 +192,10 @@ export class Assets {
     this.treeGeos = trees ? [0, 1, 2].map((i) => treeGeometry(i)) : null;
     // görseller ışıklı olarak hazırlandı; sahne ışığına göre hafif ayarlanır
     this.treeMat = trees ? new THREE.MeshBasicMaterial({ map: trees, alphaTest: 0.45, alphaToCoverage: true, color: new THREE.Color(1.08, 1.1, 1.14) }) : null;
+    // uzakta doku küçülürken dallar incelip kumlu görünmesin: alfa, küçülme oranınca güçlenir
+    if (this.treeMat) this.treeMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 dx = dFdx(vMapUv) * vec2(3072.0, 1024.0), dy = dFdy(vMapUv) * vec2(3072.0, 1024.0);
+          diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.25; }`); };
     // taranmış kayalar (Poly Haven CC0, tools/rock_build.py ile ~1400 üçgene indirildi)
     if (rockSet) {
       this.rocks = [];
@@ -274,7 +279,7 @@ export class Assets {
 
 // Ağaç: çapraz iki dikey yüz (ön ve arka ayrı, normaller yukarı bakar ki her yönden eşit aydınlansın)
 function treeGeometry(ti) {
-  const H = TREE_FRAME[ti], W = H * 0.5, y0 = TREE_BOTTOM[ti];
+  const H = TREE_FRAME[ti], W = H * 0.64, y0 = TREE_BOTTOM[ti];
   const P = [], N = [], U = [], I = [];
   const quad = (ax, az, cell) => {
     // ax/az: yüzün yatay yön vektörü (u=0 -> -yön, u=1 -> +yön)
@@ -319,7 +324,7 @@ function addWorldVaryings(sh) {
 }
 
 // kayaların üstüne kar
-export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
+export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false, duzKar = false) { // duzKar: karla örtülü yerde kaya kabartması görünmez
   mat.onBeforeCompile = (sh) => {
     addWorldVaryings(sh);
     if (useAttr) {
@@ -347,9 +352,10 @@ export function addSnowCap(mat, amount = 1, sat = 1, useAttr = false) {
           float rough = 0.0;
         #endif
         float th = mix(0.95, 0.1, ${amount.toFixed(2)});
-        float capX = smoothstep(th, th + 0.12, ny + rough * 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), capX);
+        float capX = smoothstep(th, th + 0.12, ny + rough * 0.5);${duzKar ? ' karX = capX;' : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${duzKar ? '0.8, 0.84, 0.9' : '0.92, 0.95, 1.0'}), capX);
       }`);
+    if (duzKar) sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'float karX = 0.0;\nvoid main() {').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, karX * 0.85));');
   };
   // aynı kaynak kodlu onBeforeCompile'lar program önbelleğini paylaşmasın (miktar farklı)
   mat.customProgramCacheKey = () => `snowcap${amount}_${sat}_${useAttr}`;
