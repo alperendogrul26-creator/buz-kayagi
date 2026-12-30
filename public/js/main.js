@@ -1155,7 +1155,9 @@ function sonucSigdir() {
   if (curScreen !== 'results') return;
   const p = document.querySelector('.sonucP'), li = [...$('resultList').children];
   for (const x of li) x.style.display = '';
-  for (let i = li.length - 1; i > 0 && p.scrollHeight > p.clientHeight; i--) if (!li[i].classList.contains('ben')) li[i].style.display = 'none';
+  const ben = li.findIndex((x) => x.classList.contains('ben')), sirali = li.map((x, i) => i).slice(1).filter((i) => i !== ben).reverse();
+  if ($('resultList').classList.contains('gy') && ben >= 0) sirali.sort((a, c) => Math.abs(c - ben) - Math.abs(a - ben) || c - a); // dünya sıralamasında oyuncuya en uzak satır önce eksilir
+  for (const i of sirali) { if (p.scrollHeight <= p.clientHeight) break; li[i].style.display = 'none'; }
 }
 addEventListener('resize', sonucSigdir);
 
