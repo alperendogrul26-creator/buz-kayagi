@@ -1491,7 +1491,10 @@ export class World {
     // ----- ağaçlar ve kayalar -----
     // rota dışındaki orman (iki yanda)
     // çevre ağaçları seyreltilir (kalanların yeri değişmez): pist kenarı ferahlar, ekran kartının işi azalır
-    const SEYREK = { yakin: 0.55, uzak: 0.7, obek: 0.25, yamac: 0.7 }, rs = rand(track.map.id.length * 43 + N + 11);
+    // sık ormanlı haritada daha çok seyrelir; ağaçlar koruluk koruluk durur, aralarında açık kar kalır
+    const sik = Math.max(0, Math.min(1, (th.forest - 0.3) / 1.4)), rs = rand(track.map.id.length * 43 + N + 11);
+    const SEYREK = { yakin: 0.55 - 0.27 * sik, uzak: 0.7 - 0.42 * sik, obek: 0.25 * (1 - sik), yamac: 0.7 - 0.45 * sik };
+    const seyrel = (x, z, oran) => rs() > oran * (0.25 + 1.5 * Math.max(0, Math.min(1, (vnoise(x * 0.017 + 31, z * 0.017 + 7) - 0.32) / 0.3)));
     let forest = [];
     const fCount = Math.round(N / 2.2 * th.forest);
     const lift = planLift(track);
@@ -1518,7 +1521,7 @@ export class World {
         }
       }
       // tür: çoğu ladin; aralarda çam, genç fidan ve kuru ağaç
-      for (const t of forest) if (t.seyrek === undefined) t.seyrek = rs() > (t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
+      for (const t of forest) if (t.seyrek === undefined) t.seyrek = seyrel(t.x, t.z, t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
       for (const t of forest) {
         const u = r2();
         t.kind = u < 0.62 ? 'fir' : u < 0.82 ? 'pine' : u < 0.97 ? 'young' : 'dead';
@@ -1532,10 +1535,10 @@ export class World {
       }
       for (let n = Math.min(ok.length, Math.round(N * 2.4 * th.forest)); n > 0; n--) {
         const k = ok[Math.floor(r2() * ok.length)], x = pos[k * 3] + (r2() - 0.5) * 6, z = pos[k * 3 + 2] + (r2() - 0.5) * 6;
-        if (!nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.6 + r2() * 0.95, rot: r2() * 6, off: G.LAT[k] - half, near: false, kind: 'fir', slope: true, seyrek: rs() > SEYREK.yamac });
+        if (!nearLift(lift, x, z, 9)) forest.push({ x, z, s: 0.6 + r2() * 0.95, rot: r2() * 6, off: G.LAT[k] - half, near: false, kind: 'fir', slope: true, seyrek: seyrel(x, z, SEYREK.yamac) });
       }
     }
-    else for (const t of forest) t.seyrek = rs() > (t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
+    else for (const t of forest) t.seyrek = seyrel(t.x, t.z, t.off < 34 ? SEYREK.yakin : SEYREK.uzak);
     forest = forest.filter((t) => !t.seyrek);
     yield;
     const obstTrees = track.obstacles.filter((o) => !o.rock).map((o) => ({ x: o.x, z: o.z, s: o.s, rot: o.rot }));
