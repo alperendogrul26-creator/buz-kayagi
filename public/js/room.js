@@ -203,7 +203,7 @@ export class Room {
         s.finish.push({ pid: r.id, name: r.name, color: r.color, time: Number(d.time) || 0 });
         this.broadcast('finishList', s.finish);
         if (s.roster.every((x) => s.finish.some((f) => f.pid === x.id))) {
-          this.bitisKur(id === 'solo' ? 600 : 2500);
+          this.bitisKur(id !== 'solo' ? 2500 : s.roster.length > 1 ? 600 : 3400); // tek başına yarışta kutlama görüntüsü sonuçtan önce oynasın
         } else if (!s.finishTimer) {
           this.bitisKur(40000);
           this.broadcast('finishCountdown', { ms: 40000 });

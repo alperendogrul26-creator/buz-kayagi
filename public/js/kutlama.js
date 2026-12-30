@@ -6,7 +6,8 @@ const BOY = [1.0, 0.68, 0.44], YAN = [0, -1.75, 1.75], RENK = [0xffc400, 0xe6edf
 
 export class Kursu {
   // list: [{ color, look, name }] ilk üç, dereceye göre
-  constructor(world, list) {
+  // yalniz: günlük yarış; oyuncu tek başına koştuğu için basamakta sıra numarası yazmaz
+  constructor(world, list, yalniz = false) {
     this.world = world; this.t = 0; this.n = list.length;
     const T = world.track, s = T.samples[Math.min(T.N - 2, Math.round((T.finishD + 13) / 2))];
     // kapıya doğru değil, kapı arkada kalacak biçimde: kayakçılar pistten geleni karşılar gibi aşağı bakar
@@ -16,12 +17,12 @@ export class Kursu {
     this.y0 = Math.max(...[[0, 0], [1, 0], [-1, 0], [0, 2.6], [0, -2.6]].map(([a, b]) => y(...at(a, b))));
     this.yer = list.map((k, i) => {
       const [x, z] = at(0, YAN[i]), h = BOY[i] + 1.2;
-      const kutu = new THREE.Mesh(new THREE.BoxGeometry(1.7, h, 1.5), new THREE.MeshStandardMaterial({ color: 0x10264d, roughness: 0.45 })), ust = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.09, 1.56), new THREE.MeshStandardMaterial({ color: RENK[i], roughness: 0.35, metalness: 0.25 }));
+      const kutu = new THREE.Mesh(new THREE.BoxGeometry(1.7, h, 1.5), new THREE.MeshStandardMaterial({ color: 0x10264d, roughness: 0.45 })), ust = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.09, 1.56), new THREE.MeshStandardMaterial({ color: yalniz ? 0xe6edf7 : RENK[i], roughness: 0.35, metalness: 0.25 }));
       const no = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial({ map: rakam(i + 1), transparent: true, toneMapped: false }));
       kutu.position.set(x, this.y0 + BOY[i] - h / 2, z); ust.position.set(x, this.y0 + BOY[i] - 0.03, z); kutu.rotation.y = ust.rotation.y = no.rotation.y = this.bas;
       const [nx, nz] = at(0.765, YAN[i]); no.position.set(nx, this.y0 + BOY[i] - 0.5, nz); no.scale.setScalar(Math.min(1, BOY[i] / 0.8 + 0.1));
       for (const m of [kutu, ust]) { m.castShadow = m.receiveShadow = true; }
-      G.add(kutu, ust, no);
+      no.visible = !yalniz; G.add(kutu, ust, no);
       world.addSkier('kursu' + i, k.color, '', true, k.look);
       return { x, z, y: this.y0 + BOY[i] };
     });

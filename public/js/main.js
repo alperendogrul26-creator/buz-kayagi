@@ -1,5 +1,5 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
-import { MAPS, SPEEDS, OBSTACLES, getMap, tuneMap, buildTrack, trackSteps } from './tracks.js';
+import { MAPS, SPEEDS, OBSTACLES, getMap, locate, tuneMap, buildTrack, trackSteps } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld, FX } from './physics.js';
 import { World } from './world.js';
@@ -13,8 +13,10 @@ import { createGardirop } from './gardirop.js';
 import { acik } from './features.js';
 import { rakipHizi, rakipKur } from './denge.js';
 import { LEVELS, levelMapId, levelDifficulty, missionText, missionProgress, evalMission } from './levels.js';
-import { yildizMaske, yildizi, say, bolumKaydet, gecildi, kalanDeneme, denemeSay, siradakiNo, rekor, HayaletKayit, hayaletOku, gorevIsle, arkadasIsle } from './ilerleme.js';
+import { yildizMaske, yildizi, say, bolumKaydet, gecildi, kalanDeneme, denemeSay, siradakiNo, rekor, HayaletKayit, hayaletAc, hayaletOku, gorevIsle, arkadasIsle } from './ilerleme.js';
 import { createMenu, sureYaz, yildizlar } from './menu.js';
+import { gunBilgi, gunHaritasi } from './gunluk.js';
+import { createSiralama } from './siralama.js';
 import { Ders } from './ders.js';
 import { Kursu } from './kutlama.js';
 import { Olcum, olcumHtml, olcumMetni } from './olcum.js';
@@ -226,7 +228,7 @@ $('shareBtn').onclick = async () => {
   } catch (e) { /* vazgeçildi */ }
 };
 
-const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum', 'gizlilik'];
+const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum', 'gizlilik', 'gunYaris'];
 const UYGULAMA = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); // iPhone/Android uygulaması içinde
 let curScreen = 'menu', shopReturn = 'menu', settingsReturn = 'menu';
 function show(screen) {
@@ -622,7 +624,11 @@ $('solak').onchange = () => { settings.solak = $('solak').checked; saveSettings(
 $('titresim').onchange = () => { settings.titresim = $('titresim').checked; titresimAc(settings.titresim); saveSettings(); titre(40); };
 $('yardim').onchange = () => { settings.yardim = $('yardim').checked; saveSettings(); };
 $('kayitAc').onchange = () => { settings.kayit = $('kayitAc').checked; saveSettings(); istatistikAyar(); };
-$('gizlilikBtn').onclick = () => { sfx.play('tap'); show('gizlilik'); };
+$('gizlilikBtn').onclick = () => { sfx.play('tap'); $('siraSil').classList.toggle('hidden', !sira.kayitli()); show('gizlilik'); };
+$('siraSil').onclick = async () => {
+  const b = $('siraSil'); if (!b.dataset.emin) { b.dataset.emin = 1; b.textContent = cev('Emin misin? Silmek için bir daha dokun'); setTimeout(() => { delete b.dataset.emin; b.textContent = cev('Sıralamadaki kaydımı sil'); }, 4000); return; }
+  b.disabled = true; const ok = await sira.sil(); b.disabled = false; if (ok) b.classList.add('hidden'); flashMsg(cev(ok ? 'Sıralamadaki kaydın silindi' : 'Bağlantı kurulamadı. İnternetini kontrol et.'));
+};
 $('gizlilikGeri').onclick = () => { show('settings'); renderSettings(); };
 $('olcumBtn').onclick = () => { $('olcumListe').innerHTML = olcumHtml(); show('olcum'); };
 $('olcumGeri').onclick = () => { show('settings'); renderSettings(); };
@@ -669,11 +675,11 @@ $('calibBtn').onclick = async () => {
 bindBtn($('menuBtn'), () => duraklat());
 $('settingsBtn').onclick = openSettings;
 $('lobbySettings').onclick = openSettings;
-$('closeSettings').onclick = () => show(!race && (settingsReturn === 'dur' || settingsReturn === 'hud') ? (soloMode ? 'solo' : 'lobby') : settingsReturn);
+$('closeSettings').onclick = () => show(!race && (settingsReturn === 'dur' || settingsReturn === 'hud') ? (soloMode ? (soloMode.gunluk ? 'gunYaris' : 'solo') : 'lobby') : settingsReturn);
 $('abortBtn').onclick = () => { socket.emit('abort'); };
-$('backLobby').onclick = () => { if (soloMode) { leaveSolo(); show('solo'); menu.bolumler(); } else { show('lobby'); renderLobby(); if (socket.hizliOda && isHost()) hizliKur(); } };
+$('backLobby').onclick = () => { if (soloMode) soloGeri(); else { show('lobby'); renderLobby(); if (socket.hizliOda && isHost()) hizliKur(); } };
 $('shopBtn').onclick = async () => { if (await sahneBekle()) show('shop'); };
-for (const [id, ekran, once] of [['arkBtn', 'ark', () => menu.arkadasEkrani()], ['gorevBtn', 'gorev', () => menu.gorevEkrani()], ['profilBtn', 'profil', () => menu.profilEkrani()], ['arkGeri', 'menu'], ['gorevGeri', 'menu'], ['profilGeri', 'menu', () => { adYaz(); }]])
+for (const [id, ekran, once] of [['arkBtn', 'ark', () => menu.arkadasEkrani()], ['gorevBtn', 'gorev', () => menu.gorevEkrani()], ['profilBtn', 'profil', () => menu.profilEkrani()], ['gyBtn', 'gunYaris', () => sira.ac()], ['gyGeri', 'menu'], ['arkGeri', 'menu'], ['gorevGeri', 'menu'], ['profilGeri', 'menu', () => { adYaz(); }]])
   $(id).onclick = () => { sfx.play('tap'); if (once) once(); show(ekran); };
 $('shopClose').onclick = () => show(shopReturn === 'shop' ? 'menu' : shopReturn);
 updateWallet();
@@ -773,7 +779,7 @@ document.addEventListener('visibilitychange', onHazirla);
 // durağan menüde (Düşük grafik) kayakçı sahnesi açılmaz: inen dosyalar yine saklansın, yarışa denk gelirse sonraya kalır
 const saklaSonra = () => setTimeout(() => (race ? saklaSonra() : sakla()), 20000); saklaSonra();
 // Menüde pist hazır olunca durağan görüntünün yerini oyuncunun kendi kayakçısı alır. Düşük grafikte ve az bellekte görüntü durur.
-const kayakciliMenu = () => gfxQuality() !== 'low' && !crashSafe() && !race && !bekleme.on && ['menu', 'ark', 'profil', 'gorev'].includes(curScreen);
+const kayakciliMenu = () => gfxQuality() !== 'low' && !crashSafe() && !race && !bekleme.on && ['menu', 'ark', 'profil', 'gorev', 'gunYaris'].includes(curScreen);
 let menude = false;
 function menuSahne() {
   if (kayakciliMenu() && track && (sahneCanli || pist.sahne === track)) {
@@ -939,10 +945,10 @@ function yarisDurum() {
   const e = race && race.entries.get(myId); if (!e || !track) return {};
   return { yuzde: Math.max(0, Math.min(100, Math.round(100 * e.st.trackD / track.finishD))), sn: Math.max(0, Math.round((race.durdu || performance.now()) - race.startAt) / 1000 | 0), kaza: race.crashes, ...gorevOzet(), ...akisOzet(olcum.hesap(world)) };
 }
-$('durTekrar').onclick = () => { const lv = soloMode; yarisBirak('tekrar', yarisDurum()); yarisKapat(); leaveSolo(); startSolo(lv); };
+$('durTekrar').onclick = () => { yarisBirak('tekrar', yarisDurum()); yarisKapat(); soloTekrar(); };
 $('durCik').onclick = () => {
   yarisBirak('cik', yarisDurum());
-  if (soloMode) { yarisKapat(); leaveSolo(); show('solo'); menu.bolumler(); checkRotate(); } else { joined = false; leaveToMenu(''); }
+  if (soloMode) { yarisKapat(); soloGeri(); checkRotate(); } else { joined = false; leaveToMenu(''); }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { duraklat(true); if (!race || !race.durdu) sfx.sustur(true); } else if (!race || !race.durdu) sfx.sustur(false); });
 
@@ -974,7 +980,7 @@ function startRace(r) {
     frame: 0, introLen: 0,
     finishDeadline: 0,
     gold: 0, coinGold: 0, trickGold: 0, coinsGot: 0, tricks: 0, hits: 0, crashes: 0,
-    zor: soloMode ? levelDifficulty(soloMode) : null,
+    zor: soloMode && !soloMode.gunluk ? levelDifficulty(soloMode) : null,
   };
   for (const ro of r.roster) {
     const local = ro.id === myId || (ro.bot && ro.owner === myId);
@@ -987,18 +993,21 @@ function startRace(r) {
     world.addSkier(ro.id, ro.color, ro.bot ? cev(ro.name) : ro.name, ro.id === myId, ro.id === myId ? lookOf(profile) : ro.look || (ro.bot ? randomLook(ro.id + ro.name) : null));
     if (!local) e.view = { x: st.x, z: st.z, heading: st.heading, vdir: st.heading, speed: 0, steer: 0, drift: 0, ghost: false, spin: 0, wobble: false, boost: 0, prog: st.prog, lap: 0, vx: 0, vz: 0 };
   }
+  document.body.classList.toggle('tekli', race.entries.size === 1); // tek başına yarışta sıra yazmaz
   for (const b of track.boxes) world.setBoxActive(b.i, true);
   race.coinTaken = new Uint8Array((track.coins || []).length);
-  race.mission = soloMode ? { ...soloMode.mission, id: soloMode.id, reward: soloMode.reward } : null;
+  race.mission = soloMode && !soloMode.gunluk ? { ...soloMode.mission, id: soloMode.id, reward: soloMode.reward } : null;
   race.turbos = 0; race.missionDone = false;
   $('missionHud').classList.toggle('hidden', !race.mission);
   if (race.mission) $('missionTxt').textContent = missionText(race.mission);
   // hayalet koşu ve ders yalnız tek oyuncuda
-  race.imza = [track.map.id, track.N, Math.round(track.finishD), track.obstacles.length].join(':');
+  race.imza = [soloMode && soloMode.gunluk ? 'gun_' + soloMode.gun : track.map.id, track.N, Math.round(track.finishD), track.obstacles.length].join(':');
   if (soloMode) { race.iz = new HayaletKayit(); race.hayalet = hayaletOku(soloMode.id, race.imza); }
-  if (race.hayalet) world.addSkier('hayalet', '#9fd4ff', '', true, lookOf(profile));
+  if (soloMode && soloMode.gunluk) gunlukKur();
+  if (race.hayalet) world.addSkier('hayalet', '#9fd4ff', race.lider ? race.lider.ad : '', !race.lider, race.lider && race.lider.look || lookOf(profile));
+  if (race.lider) { const e = world.skiers.get('hayalet').label; e.scale.multiplyScalar(2.6); e.material.color.setScalar(1.5); e.position.y = 3.2; } // birincinin adı oyuncunun başının üstünden okunsun
   race.ders = soloMode && soloMode.id === 'k1' && !profile.ders ? new Ders(btnMode()) : null;
-  yarisBasla({ cesit: soloMode ? 'bolum' : socket.hizliOda ? 'hizli' : 'oda', b: soloMode ? soloMode.id : '', h: track.map.id, kisi: race.entries.size, gecik: !!(soloMode && profile.levels[soloMode.id] && profile.levels[soloMode.id].done), ders: !!race.ders, kontrol: settings.control });
+  yarisBasla({ cesit: soloMode ? (soloMode.gunluk ? 'gunluk' : 'bolum') : socket.hizliOda ? 'hizli' : 'oda', b: soloMode && !soloMode.gunluk ? soloMode.id : '', h: track.map.id, kisi: race.entries.size, gecik: !!(soloMode && profile.levels[soloMode.id] && profile.levels[soloMode.id].done), ders: !!race.ders, kontrol: settings.control });
   race.boost = 0; race.gorulen = 0;
   $('hud').classList.remove('bitti');
   olcum.basla(cev(track.map.name || ''));
@@ -1092,7 +1101,11 @@ socket.on('results', (r) => {
   S.tricks += race.tricks; S.coins += race.coinsGot; if (finished) S.races = (S.races || 0) + 1; if (myPlace === 1 && finished && r.results.length > 1) S.wins++;
   // yıldızlar, rekor, hayalet
   let kayit = null, maske = 0;
-  if (soloMode) {
+  const gunluk = soloMode && soloMode.gunluk;
+  let gunOnce = null;
+  if (gunluk) {
+    if (finished) { const h = hayaletOku(soloMode.id, race.imza); if (!h || ben.time < h.ms) race.iz.sakla(soloMode.id, race.imza, ben.time); gunOnce = sira.bitti(soloMode, ben.time, race.iz.v, race.imza); } else sira.kapat();
+  } else if (soloMode) {
     maske = yildizMaske(soloMode, { bitti: finished, gorev: mission.ok, ms: finished ? ben.time : 0, kaza: race.crashes });
     if (finished) { kayit = bolumKaydet(profile, soloMode, maske, ben.time); if (!kayit.onceki || kayit.yeniRekor || !race.hayalet) race.iz.sakla(soloMode.id, race.imza, ben.time); }
     if (!mission.ok) denemeSay(profile, soloMode.id);
@@ -1101,30 +1114,33 @@ socket.on('results', (r) => {
   const biten = gorevIsle(profile, { yaris: finished ? 1 : 0, takla: race.tricks, altin: race.coinsGot, turbo: race.turbos, isabet: race.hits, temiz: finished && !race.crashes ? 1 : 0, birinci: finished && myPlace === 1 && r.results.length > 1 ? 1 : 0, yildiz: kayit ? say(kayit.yeni) : 0, nitro: race.boost });
   saveProfile(profile);
   $('sonucBas').textContent = !finished ? cev('Yarış bitti') : myPlace === 1 && r.results.length > 1 ? cev('KAZANDIN!') : r.results.length > 1 ? cev('{0}. oldun', myPlace) : cev('Bitirdin!');
-  $('sonucYildiz').innerHTML = soloMode ? yildizlar(maske, 'buyuk') : '';
+  $('sonucYildiz').innerHTML = soloMode && !gunluk ? yildizlar(maske, 'buyuk') : '';
+  $('gyNot').innerHTML = ''; $('resultList').className = 'results';
+  if (gunluk) { $('resultList').innerHTML = ''; if (finished) $('sonucBas').textContent = fmtTime(ben.time); }
   // birinciye çok az kaldıysa bunu söyle; görev yapılmadıysa sonraki bölümün ne zaman açılacağını da
-  const li = soloMode ? LEVELS.indexOf(soloMode) : -1, fark = finished && myPlace > 1 && r.results[0].time != null ? (ben.time - r.results[0].time) / 1000 : 0, kd = mission && !mission.ok && LEVELS[li + 1] ? kalanDeneme(profile, soloMode.id) : 0;
+  const li = soloMode && !gunluk ? LEVELS.indexOf(soloMode) : -2, fark = finished && myPlace > 1 && r.results[0].time != null ? (ben.time - r.results[0].time) / 1000 : 0, kd = mission && !mission.ok && LEVELS[li + 1] ? kalanDeneme(profile, soloMode.id) : 0;
   $('sonucNot').innerHTML = [mission ? `<p class="${mission.ok ? 'iyi' : 'kotu'}">${ik(mission.ok ? 'tamam' : 'kapat')}<span>${mission.text}</span></p>` : '',
     fark > 0 && fark < 10 ? `<p class="fark">${ik('kupa')}<span>${cev('Birinciliği {0} sn farkla kaçırdın', fark.toFixed(2))}</span></p>` : '',
     kd ? `<p class="fark">${ik('ileri')}<span>${cev(kd === 1 ? 'Bir yarış daha: sonraki bölüm açılır' : '{0} yarış daha: sonraki bölüm açılır', kd)}</span></p>` : '',
+    gunluk && finished ? `<p class="${gunOnce == null || ben.time < gunOnce ? 'iyi' : 'fark'}">${ik('sure')}<span>${gunOnce == null ? cev('Bugünkü ilk süren') : ben.time < gunOnce ? `${cev('Bugünkü en iyi süren')} <small>(-${((gunOnce - ben.time) / 1000).toFixed(2)})</small>` : cev('Bugünkü en iyi süren: {0}', sureYaz(gunOnce))}</span></p>` : '',
     kayit && kayit.yeniRekor ? `<p class="rekor">${ik('sure')}<span>${cev('Yeni rekor: {0}', sureYaz(ben.time))} <small>(-${((kayit.onceki - ben.time) / 1000).toFixed(2)})</small></span></p>` : '',
     ...biten.map((m) => `<p class="iyi">${ik('gorev')}<span>${cev('Günlük görev bitti: {0}', m)}</span></p>`)].join('');
   const sat = (ikon, ad, n) => (n ? `<div>${ik(ikon)}<span>${cev(ad)}</span><b>+${n}</b></div>` : '');
-  $('rewardBox').innerHTML = `${sat('altin', 'Toplanan altın', race.coinGold)}${sat('trick', 'Takla ödülü', race.trickGold)}${sat('madalya', 'Derece ödülü', pr)}${sat('hedef', 'Görev ödülü', missionGold)}<div class="top">${ik('altin')}<span>${cev('Kasan')}</span><b id="kasaSay">${kasa0}</b></div>`;
+  $('rewardBox').innerHTML = `${sat('altin', 'Toplanan altın', race.coinGold)}${sat('trick', 'Takla ödülü', race.trickGold)}${sat('madalya', gunluk ? 'Bitirme ödülü' : 'Derece ödülü', pr)}${sat('hedef', 'Görev ödülü', missionGold)}<div class="top">${ik('altin')}<span>${cev('Kasan')}</span><b id="kasaSay">${kasa0}</b></div>`;
   setTimeout(() => { const el = $('kasaSay'); if (el) { sayarak(el, kasa0, kasa0 + total); if (total) sfx.play('cash'); } }, 900);
   if (kayit) [1, 2, 4].forEach((b, i) => { if (maske & b) setTimeout(() => { if (curScreen === 'results') sfx.play('star', { hiz: 1 + i * 0.12 }); }, 250 + i * 260); });
   if (kayit && kayit.yeniRekor) setTimeout(() => { if (curScreen === 'results') sfx.play('record'); }, 1300); else if (mission && !mission.ok) sfx.play('fail');
-  $('nextLevel').classList.toggle('hidden', !(soloMode && LEVELS[li + 1] && levelUnlocked(li + 1)));
+  $('nextLevel').classList.toggle('hidden', !(soloMode && !gunluk && LEVELS[li + 1] && levelUnlocked(li + 1)));
   $('retryLevel').classList.toggle('hidden', !soloMode);
-  $('retryLevel').classList.toggle('oynaB', !!soloMode && !mission.ok); $('nextLevel').classList.toggle('oynaB', !!mission && mission.ok); $('nextLevel').classList.toggle('alt', !!mission && !mission.ok); // öne çıkan tuş: görev olduysa sonraki, olmadıysa tekrar
-  $('backLobby').textContent = cev(soloMode ? 'Bölümler' : 'Lobiye dön');
+  $('retryLevel').classList.toggle('oynaB', !!soloMode && !(mission && mission.ok)); $('nextLevel').classList.toggle('oynaB', !!mission && mission.ok); $('nextLevel').classList.toggle('alt', !!mission && !mission.ok); // öne çıkan tuş: görev olduysa sonraki, olmadıysa tekrar
+  $('backLobby').textContent = cev(gunluk ? 'Sıralama' : soloMode ? 'Bölümler' : 'Lobiye dön');
   const akis = olcum.bitir(world); world.prKaydet();
   yarisBitti({ sira: finished ? myPlace : 0, kisi: r.results.length, ...(mission && { ok: mission.ok ? 1 : 0, y: maske }), ...(finished && { sn: Math.round(ben.time / 100) / 10 }), ...(fark > 0 && { fark: +fark.toFixed(2) }), kaza: race.crashes, ...gorevOzet(), ...akisOzet(akis) });
   // kürsüye ilk üç kayakçı kendi kıyafetiyle çıkar; tek başına yarışta oyuncu tek durur
   const kisi = r.results.filter((x) => x.time != null).slice(0, 3).map((x) => { const e = race.entries.get(x.pid); return { color: x.color, name: x.name, look: x.pid === myId ? lookOf(profile) : (e && e.ro.look) || randomLook(x.pid + x.name) }; });
   yarisKapat(); kursuKaldir();
-  if (kisi.length) kursu = new Kursu(world, kisi);
-  show('results'); sonucSigdir();
+  if (kisi.length) kursu = new Kursu(world, kisi, !!gunluk);
+  show('results'); if (gunluk && finished) sira.gonder(); sonucSigdir();
   menu.rozet();
   sfx.play(finished ? 'cheer' : 'fail');
   checkRotate();
@@ -1207,11 +1223,16 @@ let soloMode = null;
 const levelUnlocked = (i) => i === 0 || gecildi(profile, LEVELS[i - 1].id);
 const menu = createMenu({ profile, sfx, basla: (lv) => startSolo(lv), acikMi: levelUnlocked, uyar: flashMsg, cuzdan: updateWallet });
 menu.rozet();
+const sira = createSiralama({ profile, sfx, basla: () => startSolo(gunlukYaris()), uyar: flashMsg, cuzdan: updateWallet, ekranda: () => curScreen, sigdir: () => sonucSigdir() });
+// günlük yarış da tek oyunculu bir bölüm gibi oynanır: görevi, yıldızı ve rakibi yoktur
+function gunlukYaris(gun = sira.gun()) { const g = gunBilgi(gun); return { id: 'gunluk', gunluk: true, gun, name: g.tur.ad, base: g.base.id, bots: 0, mission: null }; }
 async function startSolo(lv) {
   soloMode = lv;
+  const bilet = lv.gunluk ? sira.bilet(lv) : null; // pist hazırlanırken
   await prepare();
-  const mapId = levelMapId(lv), tr = await pistBekle(mapId);
+  const mapId = lv.gunluk ? gunHaritasi(lv.gun) : levelMapId(lv), tr = await pistBekle(mapId);
   if (!tr) return;
+  if (bilet) { await Promise.race([bilet, new Promise((r) => setTimeout(r, 3000))]); if (soloMode !== lv) return; }
   socket.offline();
   await new Promise((r) => setTimeout(r, 60));
   socket.emit('config', { mapId, bots: lv.bots });
@@ -1223,6 +1244,8 @@ function leaveSolo() {
   socket.close();
   soloMode = null; room = null; myId = null; joined = false;
 }
+function soloGeri() { const g = soloMode.gunluk; leaveSolo(); if (g) { show('gunYaris'); sira.ac(); } else { show('solo'); menu.bolumler(); } }
+const soloTekrar = () => { const lv = soloMode; leaveSolo(); startSolo(lv.gunluk ? gunlukYaris() : lv); };
 $('soloBtn').onclick = () => { sfx.play('pick'); show('solo'); menu.bolumler(); };
 $('soloClose').onclick = () => { sfx.play('tap'); show('menu'); siradakiYaz(); };
 function siradakiYaz() { const l = siradakiBolum(); $('siradaki').textContent = `${LEVELS.indexOf(l) + 1}. ${cev(l.name)}`; }
@@ -1233,7 +1256,7 @@ $('nextLevel').onclick = () => {
   leaveSolo();
   if (nx) startSolo(nx); else { show('solo'); menu.bolumler(); }
 };
-$('retryLevel').onclick = () => { const lv = soloMode; leaveSolo(); startSolo(lv); };
+$('retryLevel').onclick = soloTekrar;
 function toast(msg, color = '#fff') {
   const el = $('toast');
   el.textContent = msg;
@@ -1355,7 +1378,23 @@ function sesler(st, dt, now) {
 // kendi en iyi koşunun izi: saydam mavi kayakçı; oyuncunun dibine girince kaybolur ki görüşü kapatmasın
 function hayaletCiz(dt, ms) {
   const v = race.hayalet.an(ms); if (v.bitti && ms > 0) { world.removeSkier('hayalet'); race.hayalet = null; return; }
-  world.updateSkier('hayalet', { x: v.x, z: v.z, y: v.y - 1, heading: v.heading, vdir: v.heading, speed: v.speed, steer: 0, drift: 0, ghost: true, iz: true, ready: ms < 0, readyT: -ms / 1000 }, dt);
+  world.updateSkier('hayalet', { x: v.x, z: v.z, y: v.y - 1, heading: v.heading, vdir: v.heading, speed: v.speed, steer: 0, drift: 0, ghost: true, iz: race.lider ? 0.62 : 0.42, ready: ms < 0, readyT: -ms / 1000 }, dt);
+}
+// günlük yarış: yanında günün birincisi kayar; yolun dörtte birinde, yarısında ve dörtte üçünde ona göre fark yazılır
+function gunlukKur() {
+  race.gunluk = true;
+  const o = sira.lider(soloMode); if (o) { race.lider = o; race.hayalet = hayaletAc(o.v, o.ms); }
+  const v = race.hayalet && race.hayalet.v, G = race.ara = { i: 0, d: [0.25, 0.5, 0.75].map((k) => track.startD + (track.finishD - track.startD) * k), t: [] };
+  if (v) { let h = 0, d0 = 0; for (let i = 0, k = 0; i < v.length / 5 && k < 3; i++) { const l = locate(track, v[i * 5] / 10, v[i * 5 + 1] / 10, h); h = l.i; while (k < 3 && l.d >= G.d[k]) { G.t.push((i - (l.d - G.d[k]) / Math.max(0.1, l.d - d0)) * 100); k++; } d0 = l.d; } }
+  $('missionTxt').textContent = race.hayalet ? `${race.lider ? cev('Günün birincisi {0}', race.lider.ad) : cev('En iyi süren')}: ${fmtTime(race.hayalet.ms)}` : cev('Günün ilk süresini sen yap');
+  $('missionHud').className = ''; race.mhT = 0;
+}
+function gunlukFark(st, now) {
+  const G = race.ara;
+  if (G.i < 3 && st.trackD >= G.d[G.i]) {
+    const t = G.t[G.i++]; if (t !== undefined) { const f = (now - race.startAt - t) / 1000; $('missionTxt').textContent = `${cev(race.lider ? 'Birinciye göre' : 'En iyi sürene göre')} ${f > 0 ? '+' : '-'}${Math.abs(f).toFixed(2)}`; $('missionHud').className = f > 0 ? 'kotu' : 'iyi'; race.mhT = now; }
+  }
+  $('missionHud').classList.toggle('kis', now > race.startAt && now - Math.max(race.startAt, race.mhT) > 4000);
 }
 // tek oyuncuda bitince arkadakiler uzun uzun beklenmez: kalan yollarına göre süreleri yazılır, sonuç gelir
 function kutlaBitir(now) {
@@ -1464,6 +1503,7 @@ function simStep(dt, now, oran = 1) {
     if (st.trackD >= track.finishD && !st.finished) {
       st.finished = true;
       st.finishTime = now - race.startAt;
+      if (race.gunluk) st.finishTime = Math.round(st.finishTime - (st.trackD - track.finishD) / Math.max(8, st.speed) * 1000); // kare hızı sıralamayı değiştirmesin
       socket.emit('finish', { pid: e.ro.id, time: st.finishTime });
       if (e.ro.id === myId) {
         race.myFinished = true; race.bitisT = now;
@@ -1621,7 +1661,7 @@ function gostYaz(st, kmh, hizli, tms, fill, pend, now) {
   // sıra: değişince büyüyüp yeşil ya da kırmızı yanar; sıralama kutusu birkaç saniye görünür
   if (race.sira) {
     const t = Math.min(1, (now - (race.posT || -1e9)) / 500), k = 1 - Math.pow(1 - t, 1.65), b = race.posIyi ? 1.5 : 1.3, c = race.posIyi ? GR.iyi : GR.kotu; posRenk[0] = c[0] + (255 - c[0]) * k; posRenk[1] = c[1] + (255 - c[1]) * k; posRenk[2] = c[2] + (255 - c[2]) * k;
-    G.buyut(b + (1 - b) * k, Y.pos.x, Y.pos.y + Y.pos.h / 2); const en = G.yazi('pos', String(race.sira), Y.pos.x, Y.pos.y, 0, posRenk); G.yazi('ek', '/' + race.siraN, Y.pos.x + en, Y.ek.y, 0, posRenk); G.buyut(1);
+    G.buyut(b + (1 - b) * k, Y.pos.x, Y.pos.y + Y.pos.h / 2); if (race.siraN > 1) { const en = G.yazi('pos', String(race.sira), Y.pos.x, Y.pos.y, 0, posRenk); G.yazi('ek', '/' + race.siraN, Y.pos.x + en, Y.ek.y, 0, posRenk); } G.buyut(1);
     const hz = race.siraGor ? 1 : 0, o = race.siraOp = Math.max(0, Math.min(1, (race.siraOp || 0) + (hz ? 1 : -1) * Math.min(0.1, (now - (race.siraAn || now)) / 1000) / 0.3)); race.siraAn = now;
     if (o > 0 && race.siraL) { const q = Y.sira, al = (r) => [r[0], r[1], r[2], r[3] * o], w = q.ad + Math.max(...race.siraL.map((x) => G.ad(x.name, 0, 0))) + q.sag;
       race.siraL.forEach((x, i) => { const y = q.y + i * q.adim, ben = x.id === myId, r = al(ben ? q.yazi : GR.beyaz); G.kutu(q.x, y, w, q.h, al(ben ? q.ben : q.zemin)); G.yazi('siraNo', String(race.siraA + i + 1), q.x + q.no, y + q.noY, 0, r); G.kutu(q.x + q.kare, y + q.kareY, q.kareEn, q.kareEn, al(hx(x.color))); G.ad(x.name, q.x + q.ad, y + q.adY, r); }); }
@@ -1662,6 +1702,7 @@ function updateHud(dt, now) {
   const kmh = Math.round(st.speed * 3.6);
   const boosting = st.boostT > 0 || st.itemBoostT > 0 || st.turboT > 0;
   if (tik && !ciz) yaz('spdNum', String(kmh));
+  if (race.gunluk) gunlukFark(st, now);
   if (race.mission) {
     const pg = missionProgress(race.mission, race, st);
     const txt = missionText(race.mission) + (pg && race.mission.type !== 'clean' ? `: ${Math.min(pg[0], pg[1])}/${pg[1]}` : ''), durum = race.mission.type === 'clean' && race.crashes ? 'kotu' : pg && race.mission.type !== 'clean' && pg[0] >= pg[1] ? 'iyi' : '';
@@ -2035,9 +2076,9 @@ if (davet) { menu.arkadasEkrani(); show('ark'); }
 watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
 
 istatistikKur({ izin: () => settings.kayit !== false, durum: yarisDurum, ekran: () => (race ? 'yaris' : curScreen), cokme: cokmeIzi, eskiOyuncu: Object.keys(profile.levels).length > 0 || (profile.stats.races || 0) > 0 });
-setTimeout(istatistikHazir, 12000); // düşük grafikte kayakçılı ana ekran kurulmaz: süre yazılmadan hazır sayılır
+setTimeout(istatistikHazir, 12000); setTimeout(() => { if (!race) sira.acilis(); }, 6000); // düşük grafikte kayakçılı ana ekran kurulmaz: süre yazılmadan hazır sayılır
 
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
 onHazirla();
-window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, gost, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]) };
+window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, gost, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]), gunluk: (g) => startSolo(gunlukYaris(g)), sira };

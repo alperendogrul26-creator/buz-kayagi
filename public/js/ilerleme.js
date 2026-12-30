@@ -36,16 +36,20 @@ export class HayaletKayit {
     try { const a = new Int32Array(this.v), b = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < b.length; i += 4096) s += String.fromCharCode(...b.subarray(i, i + 4096)); localStorage.setItem(HK + id, JSON.stringify({ imza, ms: Math.round(ms), d: btoa(s) })); } catch (e) { /* yer yok: hayalet saklanmaz */ }
   }
 }
+// v: beşer beşer x, z, y (x10), yön (x1000), hız (x10)
+export function hayaletAc(v, ms) {
+  const n = v.length / 5 | 0;
+  return { ms, v, an(ms) {
+      const f = Math.max(0, ms * HZ / 1000), i = Math.min(n - 1, Math.floor(f)), j = Math.min(n - 1, i + 1), t = Math.min(1, f - i), al = (q) => v[i * 5 + q] + (v[j * 5 + q] - v[i * 5 + q]) * t;
+      const h0 = v[i * 5 + 3] / 1000, dh = Math.atan2(Math.sin(v[j * 5 + 3] / 1000 - h0), Math.cos(v[j * 5 + 3] / 1000 - h0));
+      return { x: al(0) / 10, z: al(1) / 10, y: al(2) / 10, heading: h0 + dh * t, speed: al(4) / 10, bitti: f > n + 5 };
+  } };
+}
 export function hayaletOku(id, imza) {
   try {
     const k = JSON.parse(localStorage.getItem(HK + id)); if (!k || k.imza !== imza) return null;
     const s = atob(k.d), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-    const v = new Int32Array(b.buffer), n = v.length / 5 | 0;
-    return { ms: k.ms, an(ms) {
-      const f = Math.max(0, ms * HZ / 1000), i = Math.min(n - 1, Math.floor(f)), j = Math.min(n - 1, i + 1), t = Math.min(1, f - i), al = (q) => v[i * 5 + q] + (v[j * 5 + q] - v[i * 5 + q]) * t;
-      const h0 = v[i * 5 + 3] / 1000, dh = Math.atan2(Math.sin(v[j * 5 + 3] / 1000 - h0), Math.cos(v[j * 5 + 3] / 1000 - h0));
-      return { x: al(0) / 10, z: al(1) / 10, y: al(2) / 10, heading: h0 + dh * t, speed: al(4) / 10, bitti: f > n + 5 };
-    } };
+    return hayaletAc(new Int32Array(b.buffer), k.ms);
   } catch (e) { return null; }
 }
 

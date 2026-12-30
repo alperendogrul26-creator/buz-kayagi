@@ -69,7 +69,7 @@ export const EN = {
   // sonuçlar
   '🏁 Sonuçlar': '🏁 Results', 'bitiremedi': 'did not finish', 'Sonraki bölüm ▶': 'Next level ▶', 'Tekrar dene ↻': 'Try again ↻',
   'Lobiye dön': 'Back to lobby', 'Bölümlere dön': 'Back to levels', '✅ Görev tamam!': '✅ Mission complete!', '❌ Görev başarısız': '❌ Mission failed',
-  'Toplanan altın': 'Gold collected', 'Takla ödülü': 'Trick bonus', '({0} hareket)': '(tricks: {0})', 'Derece ödülü': 'Placement bonus', 'Görev ödülü': 'Mission reward',
+  'Toplanan altın': 'Gold collected', 'Takla ödülü': 'Trick bonus', '({0} hareket)': '(tricks: {0})', 'Derece ödülü': 'Placement bonus', 'Bitirme ödülü': 'Finish bonus', 'Görev ödülü': 'Mission reward',
   'Toplam': 'Total', 'Kasan': 'Your gold',
   // ayarlar
   'Yarışı bitir': 'End race', 'Devam': 'Resume', 'Grafik': 'Graphics', 'Otomatik': 'Auto', 'Düşük': 'Low', 'Orta': 'Medium', 'Yüksek': 'High',
@@ -163,6 +163,23 @@ export const EN = {
   'Dönmek için yan tuşlara basılı tut': 'Hold the side buttons to turn', 'Dönmek için telefonu direksiyon gibi çevir': 'Turn the phone like a steering wheel',
   'Dönerken ekrana basılı tut: drift': 'Hold the screen while turning: drift', 'Zıplamak için bu tuşa bas': 'Tap this button to jump', 'Halka doldu: BOOST tuşuna bas': 'The ring is full: tap BOOST',
   'Güç aldın: kullanmak için bas': 'You got a power-up: tap to use it',
+  // günlük yarış ve sıralama
+  'Günlük yarış': 'Daily race', 'Yeni': 'New', 'Yeni yarışa': 'Next race in', '{0} sa {1} dk': '{0} h {1} min', '{0} dk': '{0} min', 'Dün': 'Yesterday', 'Ödüller': 'Rewards',
+  'Klasik gün': 'Classic day', 'Rampa, engel ve güçler dengeli': 'A balance of ramps, obstacles and power-ups', 'Hız günü': 'Speed day', 'Çok hızlı, az engel, bol hız gücü': 'Very fast, few obstacles, lots of speed boosts',
+  'Rampa günü': 'Ramp day', 'Bol rampa, büyük atlayışlar': 'Lots of ramps and big jumps', 'Slalom günü': 'Slalom day', 'Sık engel, bol manevra': 'Tight obstacles, constant turns', 'Güç günü': 'Power-up day', 'Yol boyu hız ve hayalet güçleri': 'Speed and ghost power-ups all the way down',
+  'En iyi süren': 'Your best time', 'Sıran': 'Your rank', 'En iyi %{0}': 'Top {0}%', '{0} kişi içinde': 'of {0} players', 'Birincinin süresi': 'Leader time', 'Yarışa başla': 'Race now', 'Tekrar yarış': 'Race again', 'Takma adın': 'Your nickname', 'Değiştir': 'Change',
+  'Herkese aynı pist. İstediğin kadar dene, en iyi süren sayılır.': 'The same course for everyone. Try as often as you like; your best time counts.',
+  'Dün {0}. oldun': 'You placed #{0} yesterday', 'Önceki yarışta {0}. oldun': 'You placed #{0} in an earlier race', 'Gün bitince sırana göre altın gelir. Yarış her gece yarısı değişir.': 'When the day ends you get gold for your rank. The race changes at midnight Türkiye time.',
+  '{0}.': '#{0}', 'Birinci': '1st place', '2. ve 3.': '2nd and 3rd', '4. ile 10. arası': '4th to 10th', 'İlk %10': 'Top 10%', 'İlk %50': 'Top 50%', 'Bitiren herkes': 'Everyone who finishes',
+  'Sıralama geliyor…': 'Loading the ranking…', 'Sıralamaya bağlanılamadı. İnternetsiz de yarışabilirsin, ama süren sıralamaya girmez.': 'Could not reach the ranking. You can still race offline, but your time will not be ranked.',
+  'Dün yarışan olmadı.': 'Nobody raced yesterday.', 'Bugün henüz kimse yarışmadı. İlk süreyi sen yap.': 'Nobody has raced today yet. Set the first time.',
+  'Vazgeç': 'Cancel', 'Tamam': 'OK', 'Sıralamada bütün oyuncular görür. Gerçek adını yazma.': 'All players see it in the ranking. Do not use your real name.', '3 ile 14 harf arası bir ad yaz.': 'Enter a name of 3 to 14 letters.', 'Bu ad kullanılamıyor, başka bir ad yaz.': 'This name is not available. Try another one.',
+  'Oyunun yeni sürümü var. Oyunu kapatıp açınca sıralamaya girebilirsin.': 'There is a new version of the game. Close and reopen it to enter the ranking.', 'Bu yarışın günü bitti, süren sıralamaya girmedi.': 'The day of this race is over, so your time was not ranked.', 'Bu süre sıralamaya alınmadı.': 'This time was not accepted into the ranking.',
+  ', en iyi %{0}': ', top {0}%', 'Bugün dünyada {0}. sıradasın': 'You are #{0} in the world today', 'Birinciyle fark: {0} sn': 'Behind the leader: {0} s', 'Yarış başlarken internet yoktu, bu süre sıralamaya girmez.': 'You were offline when the race started, so this time is not ranked.',
+  'Sıralamaya gir': 'Enter the ranking', 'Sıran hesaplanıyor…': 'Working out your rank…', 'Bağlantı yok. Süren saklandı, internet gelince sıralamaya girer.': 'No connection. Your time is saved and will be ranked when you are back online.',
+  'Bugünkü ilk süren': 'Your first time today', 'Bugünkü en iyi süren': 'Your best time today', 'Bugünkü en iyi süren: {0}': 'Your best time today: {0}', 'Sıralama': 'Ranking',
+  'Günün birincisi {0}': 'Leader today {0}', 'Günün ilk süresini sen yap': 'Set the first time of the day', 'Birinciye göre': 'vs leader', 'En iyi sürene göre': 'vs your best',
+  'Sıralamadaki kaydımı sil': 'Delete my ranking record', 'Emin misin? Silmek için bir daha dokun': 'Are you sure? Tap again to delete', 'Sıralamadaki kaydın silindi': 'Your ranking record was deleted',
 };
 
 // index.html'de data-cev ile işaretli, içinde kalın yazı olan metinler
@@ -171,9 +188,12 @@ export const EN_HTML = {
         <h3>What we record</h3>
         <ul><li>The level played, which attempt it was, the result and where a race was abandoned</li><li>Error messages, frame rate and loading time</li><li>The type of phone (for example iPhone), system version, screen size and game language</li></ul>
         <h3>What we do not record</h3>
-        <ul><li>Name, email, phone number, location, contacts, photos or advertising ID</li><li>We do not give players a number and we do not know who a record belongs to</li></ul>
+        <ul><li>Name, email, phone number, location, contacts, photos or advertising ID</li><li>These records carry no player number and we do not know who a record belongs to</li></ul>
         <h3>Where it is kept</h3>
         <p>Records stay on a server in Germany (Supabase) for at most 6 months and are then deleted. They are not sold or used for advertising. As with any internet connection, the server company can see your connection address (IP) for a short time; we do not write it into the game records.</p>
+        <h3>Daily race ranking</h3>
+        <p>If you want to enter the ranking, you choose a nickname. Your nickname, time, the trace of your run and your outfit are kept on the same server, separate from the game records. All players see your nickname and time; if you are the leader of the day, they also see your ghost with your outfit. We recognise you by a random key created on your phone; we do not ask for your email or real name.</p>
+        <p>Run traces are deleted after 3 days, times after 60 days and your nickname 6 months after your last race. You can delete all of it at any time with the "Delete my ranking record" button on this screen.</p>
         <h3>Online races</h3>
         <p>Players in your room see the player name you typed, your color and your outfit. For phones to find each other, your connection address passes through matching servers (PeerJS, Google, Twilio).</p>
         <h3>What stays on your phone</h3>
