@@ -29,6 +29,12 @@ jobs:
             mkdir -p public/deneme
             git archive origin/deneme public | tar -x --strip-components=1 -C public/deneme
           fi
+      # telefonda saklanan görsellerin içerik damgaları (sw.js); elle üretmek unutulsa da eski dosya kalmaz
+      - name: Dosya damgaları
+        shell: bash
+        run: |
+          python3 tools/surum.py public
+          if [ -f public/deneme/sw.js ]; then python3 tools/surum.py public/deneme; fi
       - name: Önbellek kırıcı sürüm damgası (iOS eski dosyaları tutmasın)
         shell: bash
         run: |
