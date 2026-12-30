@@ -30,6 +30,8 @@ export const CEVRE = {
   yilan: { ozel: gece },
 };
 export const cevresi = (track) => CEVRE[track.map.id] || CEVRE.kartal;
+// haritanın kullandığı pişmiş parça takımları (önden indirmek için)
+export const cevreTakimi = (id) => { const C = CEVRE[id] || CEVRE.kartal; return ['evler', ...(C.parca ? ['kayalik'] : []), ...(C.parca && C.parca.buz ? ['buzul'] : []), ...(id === 'park' ? ['karlar'] : [])]; };
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), E = new THREE.Euler(0, 0, 0, 'YXZ');
 const rand = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

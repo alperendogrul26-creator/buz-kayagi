@@ -6,12 +6,13 @@
 // Ağaç/kaya, çit ve diğer kayakçılarla temaslar momentumla (itme ve sekme) hesaplanır.
 import { PHYS, angWrap, controlPhase, endDrift, chargeDrift, driftAutoEnd, cornerAhead } from './sim.js';
 import { TRICKS, pickTrick } from './tricks.js';
+import { RAPIER_YOL } from './dosya.js';
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 import { locate } from './tracks.js';
 
 let RAPIER = null;
 let loading = null;
-export function loadPhysics(url = '../vendor/rapier.mjs') {
+export function loadPhysics(url = RAPIER_YOL) {
   if (!loading) {
     loading = import(url)
       .then(async (m) => { const R = m.default || m; await R.init(); RAPIER = R; return R; })

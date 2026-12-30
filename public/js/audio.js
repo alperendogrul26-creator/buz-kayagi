@@ -1,6 +1,7 @@
 // Oyun sesleri ve müzik. Dosyalar assets/ses/ içindedir, tools/ses.py üretir (kayıtlar CC0, müzik kendimize ait).
 // Döngü dosyaları başa ve sona taşan payla yazılır: DONGU gerçek uzunluğu saniyeyle verir, tekrar payın içinden yapılır.
-const SURUM = new URL(import.meta.url).search, KOK = 'assets/ses/';
+import { dosya } from './dosya.js';
+
 const DONGU = { ruzgar: 11, kayma: 4, kazima: 4, kalabalik: 9, menu: 40, yaris_alt: 32 * 4 * 60 / 132, yaris_ust: 32 * 4 * 60 / 132 };
 const PAY = 0.1;
 // oyundaki olay -> [dosya, ses düzeyi, hız oynaması (aynı ses üst üste gelince makine gibi duyulmasın)]
@@ -53,7 +54,7 @@ export class Sfx {
 
   async _yukle(ad) {
     if (this.tampon.has(ad)) return this.tampon.get(ad);
-    const p = fetch(KOK + ad + '.mp3' + SURUM).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, hata) => this.ctx.decodeAudioData(b, ok, hata))).catch(() => { this.tampon.delete(ad); return null; });
+    const p = fetch(dosya('ses/' + ad + '.mp3')).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, hata) => this.ctx.decodeAudioData(b, ok, hata))).catch(() => { this.tampon.delete(ad); return null; });
     this.tampon.set(ad, p);
     const b = await p; if (b && this.tampon.get(ad) === p) this.tampon.set(ad, b);
     return b;

@@ -56,11 +56,19 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="assets/font/barlow-condensed-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js?h=512c8b83", "three/addons/": "./vendor/addons/" } }</script>
   <!-- Oyun dosyaları sırayla değil birlikte insin. js/ içine yeni dosya eklenirse buraya da eklenir. -->
   <link rel="modulepreload" href="js/main.js">
-  <link rel="modulepreload" href="vendor/three.module.min.js">
+  <link rel="modulepreload" href="vendor/three.module.min.js?h=512c8b83">
   <link rel="modulepreload" href="js/adim.js">
+  <link rel="modulepreload" href="js/agac.js">
+  <link rel="modulepreload" href="js/cevre.js">
+  <link rel="modulepreload" href="js/dosya.js">
+  <link rel="modulepreload" href="js/duvar.js">
+  <link rel="modulepreload" href="js/evler.js">
+  <link rel="modulepreload" href="js/kayalik.js">
+  <link rel="modulepreload" href="js/parca.js">
+  <link rel="modulepreload" href="js/saklama.js">
   <link rel="modulepreload" href="js/air.js">
   <link rel="modulepreload" href="js/assets.js">
   <link rel="modulepreload" href="js/audio.js">
@@ -169,9 +177,9 @@
   <!-- Giriş jeneriği: oyun arkada inerken hemen oynar, dokununca geçilir. Biçimi style.css'te, harfler tools/glyphs.py'den. -->
   <div id="jenerik" role="img" aria-label="Ski Cross">
     <div class="jSahne">
-      <img class="jZemin" alt="" src="assets/jenerik/zemin.webp" fetchpriority="high">
-      <div class="jK jYesil"><img alt="" src="assets/jenerik/yesil.webp" fetchpriority="high"></div>
-      <div class="jK jMavi"><img alt="" src="assets/jenerik/mavi.webp" fetchpriority="high"></div>
+      <img class="jZemin" alt="" src="assets/jenerik/zemin.webp?h=7440af11" fetchpriority="high">
+      <div class="jK jYesil"><img alt="" src="assets/jenerik/yesil.webp?h=a0bc1c32" fetchpriority="high"></div>
+      <div class="jK jMavi"><img alt="" src="assets/jenerik/mavi.webp?h=04bb994a" fetchpriority="high"></div>
       <div class="jYazi">
         <svg class="jUst" viewBox="0 0 4100 1540"><use href="#jHarf"/></svg>
         <svg class="jAlt" viewBox="0 0 4100 1540"><use href="#jHarf"/></svg>
@@ -180,8 +188,8 @@
         <svg class="jB" viewBox="0 0 4100 1540"><path fill="#1f6bff" d="M2124 514L2153 372 3883 372 3854 514z"/></svg>
         <svg class="jB" viewBox="0 0 4100 1540"><path fill="#ffc400" d="M2087 700L2115 558 3515 558 3487 700z"/></svg>
       </div>
-      <div class="jK jKirmizi"><img alt="" src="assets/jenerik/kirmizi.webp" fetchpriority="high"></div>
-      <div class="jK jSari"><img alt="" src="assets/jenerik/sari.webp" fetchpriority="high"></div>
+      <div class="jK jKirmizi"><img alt="" src="assets/jenerik/kirmizi.webp?h=0d0ace07" fetchpriority="high"></div>
+      <div class="jK jSari"><img alt="" src="assets/jenerik/sari.webp?h=60f9dc57" fetchpriority="high"></div>
       <div class="jKar"></div><div class="jKar jKar2"></div>
       <span class="jGec">Geçmek için dokun</span>
     </div>
@@ -206,7 +214,7 @@
   </script>
   <canvas id="game"></canvas>
   <!-- Pist kurulana kadar menünün arkasındaki görüntü (oyunun kendi ekranından) -->
-  <img id="poster" alt="" src="assets/menu.webp" srcset="assets/menu_k.webp 1000w, assets/menu.webp 1600w" sizes="max(100vw, 178vh)" fetchpriority="high" decoding="async">
+  <img id="poster" alt="" src="assets/menu.webp?h=fee0b7fd" srcset="assets/menu_k.webp?h=9ddfc819 1000w, assets/menu.webp?h=fee0b7fd 1600w" sizes="max(100vw, 178vh)" fetchpriority="high" decoding="async">
   <script>
     // oyun kodu inmeden basılan tuş kaybolmasın: hazır olunca çalışır
     window.__bekleyen = [];

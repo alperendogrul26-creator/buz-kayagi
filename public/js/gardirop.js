@@ -4,11 +4,12 @@ import { ESYA, YUVALAR, SEVIYE, CAM, PALET, TAKIMLAR, takimAc, gorunum, bul } fr
 import { STICKERS, lookOf, saveProfile } from './profile.js';
 import { createKutu } from './kutu.js';
 import { cev } from './dil.js';
+import { dosya } from './dosya.js';
 import { ik } from './simge.js';
 import { FIYAT, sahip, satinAl } from './ekonomi.js';
 
 const $ = (id) => document.getElementById(id);
-const SURUM = new URL(import.meta.url).search, RESIM = (y, id) => `assets/takim/kucuk/${y}_${id}.webp${SURUM}`;
+const RESIM = (y, id) => dosya(`takim/kucuk/${y}_${id}.webp`);
 const SEKME = ['takim', ...YUVALAR, 'cikartma'];
 const AD = { takim: 'Takımlar', cikartma: 'Çıkartma', ...Object.fromEntries(YUVALAR.map((y) => [y, ESYA[y].ad])) };
 // önizleme kamerası: [uzaklık, baktığı yükseklik (kayakçı boyuna göre metre), kayakçının dönüşü, ortalanacak kemikler]

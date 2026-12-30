@@ -20,12 +20,13 @@ import { Olcum, olcumHtml, olcumMetni } from './olcum.js';
 import { ik, altin } from './simge.js';
 import { titre, titresimAc } from './titresim.js';
 import { watchUpdates } from './update.js';
+import { sakla } from './saklama.js';
 import { cev, dil, dilSec } from './dil.js';
 import { Tempo } from './tempo.js';
 import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
 import { yukleme } from './perf.js';
 import { iskeletSaat } from './takim.js';
-import { SKIES, autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
+import { autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -41,7 +42,6 @@ const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(sett
 
 const profile = loadProfile();
 const world = new World($('game'));
-const fizik = world.assets._say(loadPhysics()); // gerçek fizik motoru arka planda yüklenir
 const sfx = new Sfx();
 const shop = createGardirop({
   profile, world, sfx, getColor: () => settings.color,
@@ -722,7 +722,9 @@ const pist = { key: null, track: null, p: null, sira: 0, acele: false };
 const pistKey = (id, speed, obst) => [id, speed || 'normal', obst || 'normal', gfxQuality(), dil()].join('|');
 let sahneCanli = false; // 3D sahne çiziliyor mu; değilse menünün arkasında durağan görüntü durur
 function canli(on) { sahneCanli = on; document.body.classList.toggle('canli', on); }
-function pistBirak() { pist.sira++; pist.key = pist.track = pist.p = null; }
+function pistBirak() { pist.sira++; pist.key = pist.track = pist.sahne = pist.p = null; }
+// Giriş jeneriği menüyü örterken dokunulacak bir şey yoktur (jenerik kodsuz oynar): hazırlık ara vermeden yürür, jenerik bitince ana ekran hazır olur.
+const ortulu = () => !!document.getElementById('jenerik');
 
 function pistHazirla(id, speed, obst) {
   const key = pistKey(id, speed, obst);
@@ -730,19 +732,23 @@ function pistHazirla(id, speed, obst) {
   pistBirak();
   const sira = pist.sira, iptal = () => sira !== pist.sira, map = tuneMap(getMap(id), speed, obst);
   pist.key = key;
-  if (SKIES[map.id]) world.assets.sky(SKIES[map.id]); // gökyüzü de öbür dosyalarla birlikte insin
-  // kayakçıların desen dosyaları da pist kurulurken insin
-  const bot = Math.max(3, room ? room.bots : 0);
-  world.assets.promise.then(() => { if (!iptal() && world.assets.takim) world.assets.takim.onIndir(lookOf(profile).g, BOT_NAMES.slice(0, bot).map((ad, i) => randomLook('bot' + i + ad).g)); });
+  world.onIndir(map.id); // gökyüzü, uzak dağlar ve çevre parçaları da öbür dosyalarla birlikte insin
+  // kayakçıların desen dosyaları da insin: kendi kayakçın hemen, rakipler ana ekranın sahnesi hazır olunca
+  const desen = (bot) => world.assets.takimSoz.then((T) => { if (T && !iptal()) T.onIndir(lookOf(profile).g, bot); });
+  desen([]);
   return pist.p = (async () => {
     canli(false); track = null;
-    const pace = () => (pist.acele ? 0 : 20);
+    const pace = () => (pist.acele || ortulu() ? 0 : 6);
     const t = await parcali(trackSteps(map), iptal, pace);
     if (iptal()) return null;
     await parcali(world.onHazirlik(), iptal, pace);
-    await Promise.all([world.assets.promise, fizik]);
+    await world.assets.promise;
     if (iptal() || !await world.loadTrackYavas(t, iptal, pace)) return null;
-    pist.track = track = t; menuSahne();
+    pist.sahne = track = t; menuSahne();
+    const bot = Math.max(3, room ? room.bots : 0); desen(BOT_NAMES.slice(0, bot).map((ad, i) => randomLook('bot' + i + ad).g));
+    await loadPhysics(); // 1,6 MB: ana ekran beklemez (görseller önce insin), yarış bekler
+    if (iptal()) return null;
+    pist.track = t;
     return t;
   })().catch((e) => { console.warn('pist hazırlığı', e); if (!iptal()) pistBirak(); return null; });
 }
@@ -758,11 +764,13 @@ function onHazirla() {
   }, curScreen === 'lobby' ? 900 : 0);
 }
 document.addEventListener('visibilitychange', onHazirla);
+// durağan menüde (Düşük grafik) kayakçı sahnesi açılmaz: inen dosyalar yine saklansın, yarışa denk gelirse sonraya kalır
+const saklaSonra = () => setTimeout(() => (race ? saklaSonra() : sakla()), 20000); saklaSonra();
 // Menüde pist hazır olunca durağan görüntünün yerini oyuncunun kendi kayakçısı alır. Düşük grafikte ve az bellekte görüntü durur.
 const kayakciliMenu = () => gfxQuality() !== 'low' && !crashSafe() && !race && !bekleme.on && ['menu', 'ark', 'profil', 'gorev'].includes(curScreen);
 let menude = false;
 function menuSahne() {
-  if (kayakciliMenu() && track && (sahneCanli || (pist.track === track && track))) {
+  if (kayakciliMenu() && track && (sahneCanli || pist.sahne === track)) {
     if (!menude) world.prevRot = world.prevVel = 0;
     if (!sahneCanli) { menuIsit(); return; } // durağan görüntü dururken hazırlanır, bitince canlı sahneye geçilir
     world.setPreview(lookOf(profile), settings.color); menude = true;
@@ -770,7 +778,7 @@ function menuSahne() {
 }
 // Menü sahnesinin ilk gösterimi: kayakçının dokuları ve gölgelendiricileri tek karede hazırlanınca ekran 1-2 sn donuyordu.
 // Durağan görüntü ekrandayken parça parça hazırlanır; her parçanın arasında tarayıcı dokunuşlara bakabilir.
-const ara = () => new Promise((r) => setTimeout(r, 24));
+const ara = () => new Promise((r) => setTimeout(r, ortulu() ? 0 : 8));
 let isinan = null;
 async function menuIsit() {
   const t = track; if (isinan === t) return; isinan = t;
@@ -786,8 +794,8 @@ async function menuIsit() {
     for (let i = 0; i < 2 && ayni(); i++) { menuCiz(0.016); await ara(); } // ilk çizim görünmeden yapılır: kalan hazırlık burada biter
     tam = ayni() && menude;
   } catch (e) { console.warn('menü sahnesi', e); } finally { isinan = null; }
-  if (tam && kayakciliMenu()) canli(true);
-  else if (gecerli() && kayakciliMenu() && pist.track === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
+  if (tam && kayakciliMenu()) { canli(true); performance.mark('anaekran'); setTimeout(() => { if (!race) sakla(); }, 3000); }
+  else if (gecerli() && kayakciliMenu() && pist.sahne === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
 }
 function menuCiz(dt) {
   // kayakçı ekranın ortasında, OYNA tuşunun üstünde
@@ -799,7 +807,7 @@ const siradakiBolum = () => LEVELS.find((l, i) => levelUnlocked(i) && !(profile.
 // Yükleme ekranı: pist hazır olana kadar durur; oyuncu isterse geri döner.
 const bekleme = { on: false, no: 0, t: 0 };
 function yukleAc() {
-  bekleme.on = true; pist.acele = true;
+  bekleme.on = true; pist.acele = true; loadPhysics();
   $('yukleYazi').textContent = cev('Pist hazırlanıyor');
   $('yukle').classList.remove('yaris'); $('yukle').classList.add('on');
   clearInterval(bekleme.t);
