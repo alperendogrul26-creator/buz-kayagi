@@ -151,7 +151,13 @@ const gozAc = (sh, govde) => {
       #endif
       #include <map_fragment>`);
 };
-export function firMaterials(branchTex, barkTex, sway = false) {
+// yeni ladin (agac.js): vSnow iç gölgedir; dalın altından bakınca üstteki kar görünmez
+const LADIN = `{ vec2 dx = dFdx(vMapUv) * vec2(1024.0, 1536.0), dy = dFdy(vMapUv) * vec2(1024.0, 1536.0);
+          diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.34; }
+        { float karL = smoothstep(0.30, 0.62, diffuseColor.r);
+          if (gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb * vSnow, vec3(0.76, 0.85, 0.98) * min(1.0, vSnow * 0.5 + 0.55), karL);
+          else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.095, 0.055), smoothstep(0.12, 0.26, diffuseColor.r)) * vSnow * 0.8; }`;
+export function firMaterials(branchTex, barkTex, sway = false, ladin = false) {
   const foliage = new THREE.MeshStandardMaterial({ map: branchTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, color: new THREE.Color(0.9, 0.95, 0.9) });
   if (sway) foliage.defines = { ...foliage.defines, FIR_SWAY: '' };
   foliage.userData.onGecis = true; // perf.js onGecis: yaprak önce yalnız derinliğe, sonra tek kat renkle çizilir
@@ -172,16 +178,18 @@ vSnow = aSnow;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <alphatest_fragment>', '#ifndef ON_RENK\n#include <alphatest_fragment>\n#endif\n#ifdef ON_GECIS\n  gl_FragColor = vec4(0.0); return;\n#endif')
       .replace('#include <common>', '#include <common>\nvarying float vSnow;')
+      .replace('#include <lights_physical_fragment>', ladin ? '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.3; material.specularF90 = 0.12;' : '#include <lights_physical_fragment>') // iğneler alçak güneşte sarı parlamasın
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0); // uzakta dal incelip delik deşik olmasın
+${ladin ? LADIN : `{ vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0); // uzakta dal incelip delik deşik olmasın
           diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.3; }
         { vec2 q = vMapUv * vec2(9.0, 5.0);
           // kar kümeleri: dal boyunca yumuşak lekeler (iğne iğne serpinti değil), uca doğru azalır
           float n = sin(q.x * 1.7 + sin(q.y * 2.3) * 1.5) * sin(q.y * 3.1 + q.x * 0.6) * 0.5 + 0.5;
           float s = vSnow * smoothstep(0.25, 1.0, n) * (1.0 - smoothstep(0.75, 1.0, vMapUv.x)) * 0.5;
           if (!gl_FrontFacing) s *= 0.3;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(s, 0.0, 1.0)); }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), clamp(s, 0.0, 1.0)); }`}`);
   };
+  if (ladin) foliage.customProgramCacheKey = () => 'ladin' + ('FIR_SWAY' in (foliage.defines || {}));
   const trunk = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95, metalness: 0, color: 0x8a8070 });
   trunk.onBeforeCompile = (sh) => gozAc(sh, true);
   return { foliage, trunk };

@@ -3,9 +3,11 @@
 import * as THREE from 'three';
 import { buildFir, buildDeadTree, firMaterials, firWind } from './fir.js';
 import { noiseTex } from './vista.js';
+import { buildLadin } from './agac.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadTakim } from './takim.js';
 import { acik } from './features.js';
+import { parcaYukle, tasGeo } from './parca.js';
 
 const BASE = 'assets/';
 
@@ -112,8 +114,9 @@ export const SKIES = {
 
 // ağaç görsellerinin ölçüleri (3 ağaç x 2 açı, her biri 512x1024)
 // ladin fidanı (fir_sapling_medium) görüntüleri: kare yüksekliği ve alt kenar
-const TREE_FRAME = [9.4, 8.5, 7.7]; // karttaki görünümler oyunun kendi 3D ladinlerinden pişirilir (tools/agac_kart.py)
-const TREE_BOTTOM = [-0.13, -0.12, -0.11];
+const LADIN = gfxQuality() !== 'low' && acik('duvar'); // yeni dallı ağaçlar (agac.js)
+const TREE_FRAME = LADIN ? [10.35, 10.35, 10.35] : [9.4, 8.5, 7.7]; // karttaki görünümler oyunun kendi 3D ladinlerinden pişirilir (tools/agac_kart.py)
+const TREE_BOTTOM = LADIN ? [-0.2, -0.2, -0.2] : [-0.13, -0.12, -0.11];
 export const TREE_KAT = TREE_FRAME.map((h) => 10.7 / h); // 3D ağaçla aynı boya getiren kat
 
 export class Assets {
@@ -144,20 +147,22 @@ export class Assets {
     const glb = (name) => this._say(new Promise((res) => new GLTFLoader().load(BASE + name, (g) => res(g), undefined, () => res(null))));
     // yapı kitinin dokuları da şimdiden insin (Düşük'te kullanılmaz); kit.js bunları alır
     if (gfxQuality() !== 'low') this.kitTex = Object.fromEntries([['wood_diff.jpg', true], ['wood_nor.jpg', false], ['stone_diff.jpg', true], ['stone_nor.jpg', false]].map(([n, s]) => [n, this._t(n, s)]));
+    const taslar = gfxQuality() !== 'low' && acik('duvar') ? parcaYukle(this, 'taslar') : null;
     // parçalı kayakçı; ağ hatasında bir kez daha denenir
     const takim = this._say(loadTakim(this.renderer, lowMem()).catch(() => new Promise((r) => setTimeout(r, 900)).then(() => loadTakim(this.renderer, lowMem()))).catch(() => null));
     const [snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, info, rock, firBranch, firBark, rockSet, cliffDiff, cliffNor, karTozu, pistIz] = await Promise.all([
       this._t('snow_diff.jpg', true), this._t('snow_nor.jpg', false), this._t('snow_rough.jpg', false),
       this._t('rock_diff.jpg', true), this._t('rock_nor.jpg', false),
-      this._t('trees.webp', true, false),
+      this._t(LADIN ? 'agaclar.webp' : 'trees.webp', true, false),
       fetch(BASE + 'sky_info.json').then((r) => r.json()).catch(() => ({})),
       glb('rock_07.glb'),
-      this._t('fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
+      this._t((this.ladin = LADIN) ? 'dallar.webp' : 'fir_branch.webp', true, false), this._t('fir_bark.jpg', true),
       glb('rocks.glb'),
       this._t('cliff_diff.jpg', true), this._t('cliff_nor.jpg', false), this._t('kar_tozu.webp', false, false),
       gfxQuality() !== 'low' ? this._t('pist_iz.jpg', false) : null,
     ]);
     this.takim = await takim;
+    const T = await taslar; if (taslar) parcaYukle(this, 'evler'); /* bütün haritalarda var: önden iner, yarışı bekletmez */ if (T) this.taslar = { T, geo: tasGeo(T, ['tas0', 'tas1', 'tas2', 'yassi', 'buz0', 'buz1']) };
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu, pistIz });
     if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB
@@ -225,7 +230,7 @@ export class Assets {
     // gerçek 3D ladinler (yakındaki ağaçlar); uzaktakiler görsel kartlarla kalır
     if (firBranch && firBark) {
       firBranch.generateMipmaps = true; firBranch.minFilter = THREE.LinearMipmapLinearFilter;
-      this.fir = firMaterials(firBranch, firBark);
+      this.fir = firMaterials(firBranch, firBark, false, this.ladin);
       this.buildFirs();
     }
     this.ready = true;
@@ -234,13 +239,16 @@ export class Assets {
 
   buildFirs() {
     const q = gfxQuality(), hi = q === 'high';
-    this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, q === 'low' ? 0.75 : 1, 'fir', hi ? 0.3 : 0));
+    if (this.ladin) { // yeni dallı ağaçlar; Orta'da dal sayısı az
+      const k = hi ? 1 : q === 'low' ? 0.6 : 0.75; this.firGeos = [0, 1, 2].map((i) => buildLadin(i + 1, 10, 'fir', k));
+      this.treeKinds = hi ? { pine: [6, 7].map((i) => buildLadin(i, 10, 'pine', k)), young: [8, 9].map((i) => buildLadin(i, 10, 'young', k)), dead: [1, 2].map((i) => buildDeadTree(i, 10)) } : null;
+    } else { this.firGeos = [0, 1, 2].map((i) => buildFir(i + 1, 10, q === 'low' ? 0.75 : 1, 'fir', hi ? 0.3 : 0));
     // Yüksek: başka türler
     this.treeKinds = hi ? {
       pine: [6, 7].map((i) => buildFir(i, 10, 1, 'pine', 0.3)),
       young: [8, 9].map((i) => buildFir(i, 10, 1, 'young', 0.3)),
       dead: [1, 2].map((i) => buildDeadTree(i, 10)),
-    } : null;
+    } : null; }
     const f = this.fir.foliage, on = 'FIR_SWAY' in f.defines;
     if (hi !== on) { if (hi) f.defines.FIR_SWAY = ''; else delete f.defines.FIR_SWAY; f.needsUpdate = true; }
     this.deadMat ||= addSnowCap(new THREE.MeshStandardMaterial({ map: this.fir.trunk.map, color: 0x9a948c, roughness: 0.95, metalness: 0 }), 0.7);
@@ -257,6 +265,11 @@ export class Assets {
   gokIsik(id) {
     if (!((this.skyInfo || {})[id] || {}).isik) return null;
     return new Promise((res) => this.tex.load(`${BASE}sky_${id}_isik.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; res(t); }, undefined, () => res(null)));
+  }
+
+  // uzak dağların manzarası (tools/cevre/pano.py): kendi haritasıyla birlikte atılır, bellekte tek manzara durur
+  ufuk(id) {
+    return new Promise((res) => this.tex.load(`${BASE}ufuk_${id}.webp`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; res(t); }, undefined, () => res(null)));
   }
 
   // gökyüzü fotoğrafı (harita başına, ihtiyaç olunca yüklenir)

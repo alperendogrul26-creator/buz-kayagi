@@ -15,8 +15,13 @@ const ridged = (x, z, o = 5) => { let s = 0, a = 0.54, f = 1; for (let i = 0; i 
 // Değer ortak nesnedir; 0 iken (Düşük) sonuç eskisiyle aynıdır.
 export const fogValley = { x: 0, y: 0 };
 THREE.ShaderChunk.fog_pars_vertex = THREE.ShaderChunk.fog_pars_vertex.replace('varying float vFogDepth;', 'varying float vFogDepth;\n uniform vec2 fogValley;');
-THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z * (1.0 + fogValley.x * (1.0 - smoothstep(-75.0, -5.0, dot(viewMatrix[1].xyz, mvPosition.xyz))));');
-for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms && s.uniforms.fogDensity) s.uniforms.fogValley = { value: fogValley };
+THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z * (1.0 + fogValley.x * (1.0 - smoothstep(-75.0, -5.0, dot(viewMatrix[1].xyz, mvPosition.xyz)))); { float fg = max(dot(normalize(mvPosition.xyz), mat3(viewMatrix) * fogYon), 0.0); fg *= fg; vFogG = fg * fg * fg; }');
+// güneşe doğru bakınca havadaki pus parlar (kamera ışığa dönünce film gibi süt beyazı ışık); renk 0 iken eski görüntü
+export const fogGunes = { x: 0, y: 0, z: 0 }, fogYon = { x: 0, y: 1, z: 0 }; // düz nesne: three.js malzeme başına kopyalamasın
+THREE.ShaderChunk.fog_pars_vertex += '\n#ifdef USE_FOG\n varying float vFogG; uniform vec3 fogYon;\n#endif\n';
+THREE.ShaderChunk.fog_pars_fragment += '\n#ifdef USE_FOG\n varying float vFogG; uniform vec3 fogGunes;\n#endif\n';
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, fogColor + fogGunes * vFogG, fogFactor )');
+for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms && s.uniforms.fogDensity) { s.uniforms.fogValley = { value: fogValley }; s.uniforms.fogGunes = { value: fogGunes }; s.uniforms.fogYon = { value: fogYon }; }
 
 // ---------------- ortak gürültü dokusu (yinelenir) ----------------
 // R: yumuşak bulut, G: ince ayrıntı, B: rüzgâr yönünde uzamış çizgi
@@ -77,11 +82,26 @@ function koniGeo() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aH', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); g.computeVertexNormals();
   return (_koni = { g, hz: 0.04, koni: true });
 }
+// Uzak dağların manzarası: gerçek yükseklik verisinden önceden çizilmiş 360 derecelik şerit (-13..12 derece), tek çizim
+export function buildUfuk(uni, tex) {
+  const P = [], U = [], I = [], NA = 64, NR = 6;
+  for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { const u = i / NA, b = (u - 0.5) * TAU, e = (-13 + 25 * j / NR) * Math.PI / 180; P.push(-Math.sin(b) * Math.cos(e) * 1200, Math.sin(e) * 1200, Math.cos(b) * Math.cos(e) * 1200); U.push(u, j / NR); }
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) { const a = j * (NA + 1) + i, b = a + NA + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...uni, uT: { value: tex } }, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.99998; }',
+    fragmentShader: `uniform sampler2D uT; varying vec2 vU; void main(){ vec4 t = texture2D(uT, vU); gl_FragColor = vec4(t.rgb * 1.6, t.a);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ }` }));
+  m.renderOrder = 3; m.frustumCulled = false; m.name = 'ufukDagi'; return m;
+}
+
 export function buildRanges(uni, seed, pus = [0.13, 0.4], kim = {}, yon = 0) { // pus: ufuk pusunun başlayıp bittiği yükseklik (tipide göğü de kaplar)
   const grp = new THREE.Group(), tail = '\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n';
   const turn = new THREE.Group(); turn.rotation.y = seed * 1.7; grp.add(turn);
   uni.uAmb ||= { value: 1 }; uni.uKaya ||= { value: new THREE.Vector3(...(kim.kaya || [1, 1, 1])) };
-  [...rangeGeos(), ...(kim.koni ? [koniGeo()] : [])].forEach((r, li) => {
+  (kim.ufuk ? [] : [...rangeGeos(), ...(kim.koni ? [koniGeo()] : [])]).forEach((r, li) => {
     const m = new THREE.Mesh(r.g, new THREE.ShaderMaterial({
       uniforms: { ...uni, uN: { value: noiseTex() }, uHaze: { value: r.hz } }, side: THREE.DoubleSide,
       vertexShader: 'attribute vec2 aH; varying vec3 vN; varying vec2 vH; void main(){ vN = mat3(modelMatrix) * normal; vH = aH; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -112,8 +132,8 @@ export function buildRanges(uni, seed, pus = [0.13, 0.4], kim = {}, yon = 0) { /
     vertexShader: 'attribute vec2 aE; varying vec2 vE; void main(){ vE = aE; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform vec3 uHz, uSunC; uniform sampler2D uN; uniform float uWind; varying vec2 vE;
       void main(){ float n = texture2D(uN, vec2(vE.y * 5.0 + uWind * 0.0011, vE.x * 1.3 + 0.2)).r, n2 = texture2D(uN, vec2(vE.y * 13.0 - uWind * 0.0017, vE.x * 3.1)).r;
-        float top = -0.022 + (n - 0.42) * 0.15 + (n2 - 0.5) * 0.045, a = 1.0 - smoothstep(top - 0.035, top + 0.03, vE.x);
-        a = max(a, (1.0 - smoothstep(-0.04, 0.11, vE.x)) * 0.4);                                              // bulutun üstünde ince pus
+        float top = ${kim.ufuk ? '-0.19' : '-0.022'} + (n - 0.42) * 0.15 + (n2 - 0.5) * 0.045, a = 1.0 - smoothstep(top - 0.035, top + 0.03, vE.x);
+        a = max(a, (1.0 - smoothstep(${kim.ufuk ? '-0.2, -0.03' : '-0.04, 0.11'}, vE.x)) * 0.4);                                              // bulutun üstünde ince pus
         vec3 c = mix(uHz, uHz * 0.86 + uSunC * 0.17, smoothstep(top - 0.06, top + 0.01, vE.x));
         gl_FragColor = vec4(c, a);${tail} }`,
   }));
