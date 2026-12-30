@@ -147,7 +147,7 @@ export const EN = {
   'Oyuncu bekleniyor. Yarış {0} saniye sonra başlar.': 'Waiting for players. The race starts in {0} seconds.',
   'Oyun çöktüğü için bellek tasarrufu açıldı; kapatmak istersen Yüksek\'e basıp uygula.': 'The game crashed, so memory saving was turned on; to turn it off, tap High and apply.',
   'Online yarış durmaz, kayakçın kaymaya devam eder.': 'An online race does not stop, your skier keeps going.', 'Yarış bitti': 'Race over', 'KAZANDIN!': 'YOU WON!', '{0}. oldun': 'You placed #{0}', '{0}. OLDUN': 'PLACE #{0}',
-  'Bitirdin!': 'Finished!', 'Yeni rekor: {0}': 'New record: {0}', 'Günlük görev bitti: {0}': 'Daily task done: {0}', 'Rakip aranıyor…': 'Looking for opponents…',
+  'Bitirdin!': 'Finished!', 'Yeni rekor: {0}': 'New record: {0}', 'Birinciliği {0} sn farkla kaçırdın': 'You missed first place by {0} s', '{0} yarış daha: sonraki bölüm açılır': '{0} more races unlock the next level', 'Bir yarış daha: sonraki bölüm açılır': 'One more race unlocks the next level', 'Günlük görev bitti: {0}': 'Daily task done: {0}', 'Rakip aranıyor…': 'Looking for opponents…',
   'Bağlantı kurulamadı. İnternetini kontrol et.': 'Could not connect. Check your internet.', 'Duraklatıldı': 'Paused', 'Duraklat': 'Pause', 'Yarış sürüyor': 'Race in progress', 'Bölümler': 'Levels', 'Mağaza': 'Shop',
   'Görevler': 'Tasks', 'Arkadaşlarla': 'Friends', 'Hızlı yarış': 'Quick race', 'OYNA': 'PLAY', 'Oda kur': 'Create room',
   'Sana 4 haneli bir kod çıkar, arkadaşların o kodla katılır.': 'You get a 4-character code, your friends join with it.', 'Odaya katıl': 'Join room', 'Arkadaş sıralaması': 'Friend ranking', 'Profil': 'Profile', 'Bugün': 'Today',

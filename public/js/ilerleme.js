@@ -12,6 +12,13 @@ const kayit = (p, id) => p.levels[id] || {};
 // eski kayıtta yalnız done var: görevi yapılmış bölüm bir yıldızla gelir
 export const yildizi = (p, id) => { const k = kayit(p, id); return k.y ?? (k.done ? 1 : 0); };
 export const toplamYildiz = (p) => LEVELS.reduce((n, l) => n + say(yildizi(p, l.id)), 0);
+// Sonraki bölüm: görev yapılınca, bu bölümde iki yıldız olunca ya da DENEME kez yarışınca açılır; kimse bir bölümde kilitli kalmaz.
+export const DENEME = 3;
+export const gecildi = (p, id) => { const k = kayit(p, id); return !!k.done || say(yildizi(p, id)) >= 2 || (k.d || 0) >= DENEME; };
+export const kalanDeneme = (p, id) => (gecildi(p, id) ? 0 : DENEME - (kayit(p, id).d || 0));
+export function denemeSay(p, id) { const k = kayit(p, id); if (!k.done) p.levels[id] = { ...k, d: Math.min(DENEME, (k.d || 0) + 1) }; }
+// oynanacak sıradaki bölüm: ilk geçilmemiş; hepsi geçildiyse ilk eksik yıldızlı
+export function siradakiNo(p) { let i = LEVELS.findIndex((l) => !gecildi(p, l.id)); if (i < 0) i = LEVELS.findIndex((l) => say(yildizi(p, l.id)) < 3); return i < 0 ? LEVELS.length - 1 : i; }
 export const rekor = (p, id) => kayit(p, id).ms || null;
 export function bolumKaydet(p, lv, maske, ms) {
   const k = kayit(p, lv.id), eski = yildizi(p, lv.id), y = eski | maske, yeniRekor = ms != null && (!k.ms || ms < k.ms);
