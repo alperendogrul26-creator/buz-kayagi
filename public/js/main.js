@@ -648,7 +648,7 @@ $('langSeg').onclick = (e) => {
   if (adsiz[1]) settings.name = cev('Kayakçı');
   saveSettings();
   $('connInfo').textContent = '';
-  lobiSecenekleri(); renderLobby(); renderSettings();
+  lobiSecenekleri(); arkadas.ciz(); renderLobby(); renderSettings();
   hudAir = null; // zıplama tuşunun yazısı yenilensin
   $('langNote').classList.toggle('hidden', !race);
   if (!race) { pistBirak(); track = null; world.dropTrack(); canli(false); }

@@ -26,3 +26,14 @@ Oyun tarafı: `public/js/meydan.js`. Link: `…/#m` + 8 harfli kod.
 - Pist günlük yarışın günü ya da bir bölümdür; uç işlev bölümün pistini de `levels.js`'ten kurar. **Bölümlerin haritası, hızı ya da engelleri değişirse uç işlev yeniden yüklenmeli.** Eski meydan okumalar o zaman "pist değişti" der.
 - 25 bölümün hepsinde bilgisayar sürücünün koşusu denetimden geçti (0,5 sn'lik en yüksek hız 48-70).
 - Oyuncu başına günde 30 meydan okuma, link başına 200 deneyen.
+
+# Arkadaşlar
+
+Oyun tarafı: `public/js/arkadas.js`. Arkadaş linki: `…/#a` + 6 harfli arkadaş kodu.
+
+- `arkadas.sql` (`meydan.sql`'den sonra kurulur): `kart` (arkadaş kodu, gizli haber kanalı, açık mı), `arkadas` (karşılıklı iki satır ya da engel), `mesaj` (hazır söz numarası, meydan okuma kodu, oda kodu), `sira_ark*` işlevleri. Mesajlar 30 gün, çağrılar 1 gün sonra silinir. `sira_meydanlar` işlevini yenisiyle değiştirir (arkadaştan gelen meydan okumalar da listede).
+- Uç işlev aynı: `sira/index.ts` (`ark`, `arkGit`, `arkEkle`, `arkCikar`, `arkYolla`, `arkSohbet`).
+- Haber: bir şey gelince `realtime.send` ile oyuncunun gizli kanalına (`ark-` + uuid) boş ileti gider, oyun da listesini `ark` ile ister. Realtime ayarlarında "Allow public access" açık olmalı; kapalıysa oyun listeyi 20 saniyede bir ister. Yarış sürerken bağlantı kapalıdır.
+- Arkadaşlık yalnız kodu bilen ekleyince kurulur. Odada "Ekle" tuşu, isteyenin kodunu odanın içinden (sunucusuz) karşıdakine yollar; o kabul ederse eklenir.
+- Sınırlar: 100 arkadaş, dakikada 15 ve günde 300 mesaj, günde 30 yanlış kod.
+- Hazır sözlerin sırası (`arkadas.js` SOZ) değişmez, yenisi sona eklenir.

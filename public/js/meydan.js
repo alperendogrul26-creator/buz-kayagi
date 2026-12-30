@@ -33,8 +33,9 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
   function kosu(lv, ms, v, imza) { // yarış bitti
     const g = lv.gunluk ? { tur: 'gun', no: String(lv.gun) } : lv.meydan ? { tur: lv.meydan.tur, no: lv.meydan.no } : { tur: 'bolum', no: lv.id };
     son = { ...g, ms: Math.round(ms), imza, iz: izPaketle(v), look: lookOf(profile) };
-    $('meydanOku').lastElementChild.textContent = hedef ? cev('Meydan oku: {0}', hedef.ad) : cev('Meydan oku');
+    etiket();
   }
+  const etiket = () => { $('meydanOku').lastElementChild.textContent = hedef ? cev('Meydan oku: {0}', hedef.ad) : cev('Meydan oku'); };
   const linkNot = (t, kotu) => { $('linkNot').textContent = t; $('linkNot').classList.toggle('kotu', !!kotu); };
   let gonderen = null; // linki gönderilecek meydan okuma
   function linkEkrani(m, hazir) {
@@ -59,7 +60,7 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
     if (!m.hazir) { await (m.yuk ||= yukle(m)); if (!m.hazir) { m.yuk = null; b.disabled = false; return; } }
     const j = await ark().yolla(no, 'meydan', m.kod);
     if (j.hata) { b.disabled = false; if (gonderen === m) linkNot(cev(ark().HATA[j.hata] || ark().HATA.ag), 1); return; }
-    m.gitti.add(no); if (hedef?.no === no) hedef = null; if (gonderen === m) arkCiz(m);
+    m.gitti.add(no); if (hedef?.no === no) { hedef = null; etiket(); } if (gonderen === m) arkCiz(m);
   }
   async function yukle(s) {
     s.kod ||= kodUret(); $('linkTamam').disabled = true; linkNot(cev('Link hazırlanıyor…'));

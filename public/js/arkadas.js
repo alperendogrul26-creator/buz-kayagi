@@ -31,7 +31,7 @@ export function createArkadas({ sfx, goster, ekranda, bos, oda, odadakiler, odaK
       if (j.hata) return false;
       Object.assign(a, { no: j.no, kod: j.kod, kanal: j.kanal, L: j.ark });
       if (!ilk) for (const x of j.ark) if (!once.has(x[0]) && x[0] !== eklenen) kart({ tur: 'yeni', no: x[0], ad: x[1] });
-      gelen(j.mesaj); yaz(); ciz(); return true;
+      gelen(j.mesaj); yaz(); ciz(); canliAc(); if (ilk) plan(); return true;
     })().catch(() => false).finally(() => { istek = null; if (yine) { yine = false; yenile(); } });
     return istek;
   }
@@ -127,7 +127,7 @@ export function createArkadas({ sfx, goster, ekranda, bos, oda, odadakiler, odaK
   async function ekleAc(kod = '') {
     if (!D.ad && !(await adSor())) return;
     $('ekKod').value = kod; ekNot('', 1); $('ekBenim').textContent = A().kod || '······'; $('ekPaylas').disabled = !A().kod; $('arkEkle').classList.remove('hidden');
-    if (!A().kod) { if (await yenile()) { $('ekBenim').textContent = A().kod; $('ekPaylas').disabled = false; canliAc(); plan(); } else ekNot(cev(HATA.ag)); }
+    if (!A().kod) { if (await yenile()) { $('ekBenim').textContent = A().kod; $('ekPaylas').disabled = false; } else ekNot(cev(HATA.ag)); }
   }
   async function ekle(kod) {
     if (!D.ad && !(await adSor())) return false;
@@ -136,7 +136,7 @@ export function createArkadas({ sfx, goster, ekranda, bos, oda, odadakiler, odaK
       if (j.hata) { const t = cev({ yok: 'Bu kodla bir oyuncu bulunamadı.', kendin: 'Bu senin kodun. Arkadaşının kodunu yaz.', dolu: 'Arkadaş listesi dolu.', cok: 'Bugün çok fazla kod denedin. Yarın yine dene.' }[j.hata] || HATA.ag); if ($('arkEkle').classList.contains('hidden')) uyar(t); else ekNot(t); return false; }
       const once = bul(j.no); eklenen = j.no; await yenile(); eklenen = 0; $('arkEkle').classList.add('hidden');
       if (once) uyar(cev('{0} zaten arkadaşın', j.ad)); else kart({ tur: 'yeni', no: j.no, ad: j.ad });
-      canliAc(); plan(); return true;
+      return true;
     } catch (e) { if ($('arkEkle').classList.contains('hidden')) uyar(cev(HATA.ag)); else ekNot(cev(HATA.ag)); return false; }
   }
   $('ekBtn').onclick = () => { sfx.play('tap'); ekleAc(); };

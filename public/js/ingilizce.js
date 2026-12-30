@@ -1,7 +1,7 @@
 // İngilizce karşılıklar: anahtar koddaki ya da index.html'deki Türkçe yazının aynısıdır. {0} yerine sayı/isim gelir.
 export const EN = {
   // arkadaşlar
-  '{0} sn öndesin': '{0} s ahead', '{0} sn geridesin': '{0} s behind',
+  '{0} sn öndesin': 'you are {0} s ahead', '{0} sn geridesin': 'you are {0} s behind',
   'Yarışa var mısın?': 'Up for a race?',
   'Rövanş isterim!': 'I want a rematch!',
   'İyi yarıştı!': 'Good race!',
@@ -35,8 +35,8 @@ export const EN = {
   '{0} zaten arkadaşın': '{0} is already your friend',
   'Arkadaşının 6 harfli kodunu yaz.': 'Enter your friend\'s 6-letter code.',
   'Ski Cross\'ta arkadaş olalım! Kodum: {0}': 'Be my friend in Ski Cross! My code: {0}',
-  'Çağrıya katıl': 'Join the race',
-  'Yarışa çağır': 'Invite to race',
+  'Çağrıya katıl': 'Join race',
+  'Yarışa çağır': 'Invite',
   'Yarışa çağrı': 'Race invite',
   'Meydan okuma (süresi doldu)': 'Challenge (expired)',
   'Mesajlar geliyor…': 'Loading messages…',
