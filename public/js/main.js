@@ -18,6 +18,7 @@ import { createMenu, sureYaz, yildizlar } from './menu.js';
 import { Ders } from './ders.js';
 import { Kursu } from './kutlama.js';
 import { Olcum, olcumHtml, olcumMetni } from './olcum.js';
+import { gonder, istatistikAyar, istatistikHazir, istatistikKur, yarisBasla, yarisBirak, yarisBitti } from './istatistik.js';
 import { ik, altin } from './simge.js';
 import { titre, titresimAc } from './titresim.js';
 import { watchUpdates } from './update.js';
@@ -27,7 +28,7 @@ import { Tempo } from './tempo.js';
 import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
 import { yukleme } from './perf.js';
 import { iskeletSaat } from './takim.js';
-import { autoLevel, autoReport, clearLowMem, crashSafe, gfxQuality, lowMem } from './assets.js';
+import { autoLevel, autoReport, clearLowMem, cokmeIzi, crashSafe, gfxQuality, lowMem } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -36,7 +37,7 @@ const ITEM_COLOR = { speed: 0xffc531, ghost: 0x9fe8ff, bullet: 0xff4d4d };
 const ITEM_NAME = { speed: 'HIZ!', ghost: 'HAYALET MODU', bullet: 'MERMİ' };
 
 // ---------------- Ayarlar ----------------
-const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0, autoCenter: true, btnFeel: 'normal', efekt: 1, muzik: 0.7, boy: 'normal', solak: false, titresim: true, yardim: false },
+const settings = Object.assign({ name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], sens: 24, invert: false, sound: true, center: 0, autoCenter: true, btnFeel: 'normal', efekt: 1, muzik: 0.7, boy: 'normal', solak: false, titresim: true, yardim: false, kayit: true },
   JSON.parse(localStorage.getItem('buzkayagi') || '{}'));
 if (settings.sound === false) { settings.efekt = settings.muzik = 0; settings.sound = true; } // eski kayıt: tek ses düğmesi vardı
 const saveSettings = () => localStorage.setItem('buzkayagi', JSON.stringify(settings));
@@ -129,7 +130,7 @@ function leaveToMenu(msg) {
   socket.close();
   hazirlik = null;
   yukleKapat();
-  if (race) { yarisKapat(); kursuKaldir(); }
+  if (race) { yarisBirak('koptu', yarisDurum()); yarisKapat(); kursuKaldir(); }
   $('connInfo').textContent = msg || '';
   show(msg ? 'ark' : 'menu');
   checkRotate();
@@ -225,16 +226,17 @@ $('shareBtn').onclick = async () => {
   } catch (e) { /* vazgeçildi */ }
 };
 
-const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum'];
+const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum', 'gizlilik'];
 const UYGULAMA = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); // iPhone/Android uygulaması içinde
 let curScreen = 'menu', shopReturn = 'menu', settingsReturn = 'menu';
 function show(screen) {
   if (screen === 'shop' && curScreen !== 'shop') { shopReturn = curScreen; shop.show(); }
   if (screen !== 'shop' && shop.open) shop.hide();
-  if (screen === 'settings' && curScreen !== 'settings' && curScreen !== 'olcum') settingsReturn = curScreen;
+  if (screen === 'settings' && curScreen !== 'settings' && curScreen !== 'olcum' && curScreen !== 'gizlilik') settingsReturn = curScreen;
   if (screen !== 'results' && !(screen === 'shop' && curScreen === 'results')) kursuKaldir();
   curScreen = screen;
   onHazirla();
+  if (!race) setTimeout(gonder, 900);
   updateWallet();
   for (const s of EKRAN) $(s).classList.toggle('hidden', s !== screen);
   $('hud').classList.toggle('hidden', screen !== 'hud' && !(race && (screen === 'dur' || screen === 'settings')));
@@ -579,7 +581,7 @@ function renderSettings() {
   $('fpsInfo').textContent = hz > az + 5 ? cev('Kapalıyken yarış saniyede {0} kare çizer. Açınca {1} kareye çıkar: daha akıcı, ama telefon daha çok ısınır.', az, hz)
     : cev('Bu telefonda oyun zaten saniyede en çok {0} kare çizebiliyor, bu seçenek bir şey değiştirmez.', hz);
   $('efektR').value = settings.efekt * 100; $('muzikR').value = settings.muzik * 100;
-  markSeg('boySeg', settings.boy); $('solak').checked = settings.solak; $('titresim').checked = settings.titresim; $('yardim').checked = settings.yardim;
+  markSeg('boySeg', settings.boy); $('solak').checked = settings.solak; $('titresim').checked = settings.titresim; $('yardim').checked = settings.yardim; $('kayitAc').checked = settings.kayit;
   markSeg('langSeg', dil());
   markSeg('ctrlSeg', btnMode() ? 'btn' : 'tilt');
   markSeg('feelSeg', settings.btnFeel);
@@ -619,6 +621,9 @@ $('boySeg').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; set
 $('solak').onchange = () => { settings.solak = $('solak').checked; saveSettings(); tusDuzeni(); };
 $('titresim').onchange = () => { settings.titresim = $('titresim').checked; titresimAc(settings.titresim); saveSettings(); titre(40); };
 $('yardim').onchange = () => { settings.yardim = $('yardim').checked; saveSettings(); };
+$('kayitAc').onchange = () => { settings.kayit = $('kayitAc').checked; saveSettings(); istatistikAyar(); };
+$('gizlilikBtn').onclick = () => { sfx.play('tap'); show('gizlilik'); };
+$('gizlilikGeri').onclick = () => { show('settings'); renderSettings(); };
 $('olcumBtn').onclick = () => { $('olcumListe').innerHTML = olcumHtml(); show('olcum'); };
 $('olcumGeri').onclick = () => { show('settings'); renderSettings(); };
 $('olcumKopya').onclick = async () => { try { await navigator.clipboard.writeText(olcumMetni()); flashMsg(cev('Kopyalandı')); } catch (e) { flashMsg(cev('Kopyalanamadı')); } };
@@ -795,7 +800,7 @@ async function menuIsit() {
     for (let i = 0; i < 2 && ayni(); i++) { menuCiz(0.016); await ara(); } // ilk çizim görünmeden yapılır: kalan hazırlık burada biter
     tam = ayni() && menude;
   } catch (e) { console.warn('menü sahnesi', e); } finally { isinan = null; }
-  if (tam && kayakciliMenu()) { canli(true); performance.mark('anaekran'); setTimeout(() => { if (!race) sakla(); }, 3000); }
+  if (tam && kayakciliMenu()) { canli(true); performance.mark('anaekran'); istatistikHazir(performance.now()); setTimeout(() => { if (!race) sakla(); }, 3000); }
   else if (gecerli() && kayakciliMenu() && pist.sahne === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
 }
 function menuCiz(dt) {
@@ -926,8 +931,15 @@ $('durOlc').onclick = async () => {
   (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0, prTavan: world.maxPR, tasarruf: !!world.lowMem });
 };
 $('durAyar').onclick = openSettings;
-$('durTekrar').onclick = () => { const lv = soloMode; yarisKapat(); leaveSolo(); startSolo(lv); };
+// adsız kayıt: yarışın bırakıldığı yer ve o ana kadarki akıcılık
+const akisOzet = (o) => (o ? { fps: o.kare, enk: o.enk, tk: o.takilma, kal: o.kalite, pr: o.pr } : {});
+function yarisDurum() {
+  const e = race && race.entries.get(myId); if (!e || !track) return {};
+  return { yuzde: Math.max(0, Math.min(100, Math.round(100 * e.st.trackD / track.finishD))), sn: Math.max(0, Math.round((race.durdu || performance.now()) - race.startAt) / 1000 | 0), kaza: race.crashes, ...akisOzet(olcum.hesap(world)) };
+}
+$('durTekrar').onclick = () => { const lv = soloMode; yarisBirak('tekrar', yarisDurum()); yarisKapat(); leaveSolo(); startSolo(lv); };
 $('durCik').onclick = () => {
+  yarisBirak('cik', yarisDurum());
   if (soloMode) { yarisKapat(); leaveSolo(); show('solo'); menu.bolumler(); checkRotate(); } else { joined = false; leaveToMenu(''); }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { duraklat(true); if (!race || !race.durdu) sfx.sustur(true); } else if (!race || !race.durdu) sfx.sustur(false); });
@@ -984,6 +996,7 @@ function startRace(r) {
   if (soloMode) { race.iz = new HayaletKayit(); race.hayalet = hayaletOku(soloMode.id, race.imza); }
   if (race.hayalet) world.addSkier('hayalet', '#9fd4ff', '', true, lookOf(profile));
   race.ders = soloMode && soloMode.id === 'k1' && !profile.ders ? new Ders(btnMode()) : null;
+  yarisBasla({ cesit: soloMode ? 'bolum' : socket.hizliOda ? 'hizli' : 'oda', b: soloMode ? soloMode.id : '', h: track.map.id, kisi: race.entries.size, gecik: !!(soloMode && profile.levels[soloMode.id] && profile.levels[soloMode.id].done), ders: !!race.ders, kontrol: settings.control });
   race.boost = 0; race.gorulen = 0;
   $('hud').classList.remove('bitti');
   olcum.basla(cev(track.map.name || ''));
@@ -1103,7 +1116,8 @@ socket.on('results', (r) => {
   $('retryLevel').classList.toggle('hidden', !soloMode);
   $('retryLevel').classList.toggle('oynaB', !!soloMode && !mission.ok); $('nextLevel').classList.toggle('oynaB', !!mission && mission.ok); $('nextLevel').classList.toggle('alt', !!mission && !mission.ok); // öne çıkan tuş: görev olduysa sonraki, olmadıysa tekrar
   $('backLobby').textContent = cev(soloMode ? 'Bölümler' : 'Lobiye dön');
-  olcum.bitir(world); world.prKaydet();
+  const akis = olcum.bitir(world); world.prKaydet();
+  yarisBitti({ sira: finished ? myPlace : 0, kisi: r.results.length, ...(mission && { ok: mission.ok ? 1 : 0, y: maske }), ...(finished && { sn: Math.round(ben.time / 100) / 10 }), ...(fark > 0 && { fark: +fark.toFixed(2) }), kaza: race.crashes, ...akisOzet(akis) });
   // kürsüye ilk üç kayakçı kendi kıyafetiyle çıkar; tek başına yarışta oyuncu tek durur
   const kisi = r.results.filter((x) => x.time != null).slice(0, 3).map((x) => { const e = race.entries.get(x.pid); return { color: x.color, name: x.name, look: x.pid === myId ? lookOf(profile) : (e && e.ro.look) || randomLook(x.pid + x.name) }; });
   yarisKapat(); kursuKaldir();
@@ -2017,6 +2031,9 @@ function hizliKur() {
 
 if (davet) { menu.arkadasEkrani(); show('ark'); }
 watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
+
+istatistikKur({ izin: () => settings.kayit !== false, durum: yarisDurum, ekran: () => (race ? 'yaris' : curScreen), cokme: cokmeIzi, eskiOyuncu: Object.keys(profile.levels).length > 0 || (profile.stats.races || 0) > 0 });
+setTimeout(istatistikHazir, 12000); // düşük grafikte kayakçılı ana ekran kurulmaz: süre yazılmadan hazır sayılır
 
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar

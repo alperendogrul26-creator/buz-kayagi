@@ -54,6 +54,7 @@ export function autoReport(s) {
 // yeniden yüklenir, yani ya yükleme türü "reload" olur ya da son nabızdan hemen sonra açılır.
 // Tek belirti yetmez: uygulamayı kapatıp hemen açmak da aynı görünür (güçlü telefonda tasarrufu boşuna açıyordu; tasarrufta
 // yarış öncesi hazırlık atlandığı için oyun takılıyordu). Tasarruf ancak 10 dakika içinde ikinci belirtide açılır.
+export let cokmeIzi = false; // önceki oturum beklenmedik bitti (adsız kayda yazılır)
 const BOOT = 'buzkayagi_boot', SAFE = 'buzkayagi_lowmem', NABIZ = 'buzkayagi_nabiz', OLCUT = 'buzkayagi_lowmem_olcut', SUPHE = 'buzkayagi_cokme_suphe';
 try {
   // eski ölçütler elle kapatmayı (2'den önce) ya da kapatıp hemen açmayı (3'ten önce) çökme sayıyordu: öyle açılmış tasarruf bir kez kaldırılır
@@ -63,6 +64,7 @@ try {
   const nabiz = () => { if (document.visibilityState === 'visible') localStorage.setItem(NABIZ, Date.now()); };
   setInterval(nabiz, 1000);
   if (localStorage.getItem(BOOT) === '1' && cokme) {
+    cokmeIzi = true;
     const simdi = Date.now(), onceki = +localStorage.getItem(SUPHE) || 0;
     localStorage.setItem(SUPHE, simdi);
     if (simdi - onceki < 600000) {

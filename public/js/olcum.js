@@ -1,5 +1,5 @@
-// Akıcılık ölçümü ve hata kaydı. Her yarışta kare süreleri, çözünürlük ve en yavaş anlar toplanır; son yarışların özeti
-// yalnız bu telefonda durur (hiçbir yere gönderilmez), oyuncu isterse kopyalar.
+// Akıcılık ölçümü ve hata kaydı. Her yarışta kare süreleri, çözünürlük ve en yavaş anlar toplanır; son yarışların ayrıntısı
+// yalnız bu telefonda durur, oyuncu isterse kopyalar. Adsız kayda (istatistik.js) yalnız ortalama kare hızı ve takılma sayısı gider.
 import { cev } from './dil.js';
 import { kacis } from './simge.js';
 
@@ -35,16 +35,20 @@ export class Olcum {
     if (ms > beklenen * 1.8) { Y.yavas.push([Math.round(ms), Math.round(d)]); if (Y.yavas.length > 60) { Y.yavas.sort((a, b) => b[0] - a[0]); Y.yavas.length = 30; } }
   }
   bitir(world) {
-    const Y = this.y; this.y = null;
+    const o = this.hesap(world); this.y = null;
+    if (o) { const v = oku(); (v.yaris ||= []).unshift(o); v.yaris.length = Math.min(v.yaris.length, EN_COK); yaz(v); }
+    return o;
+  }
+  // o ana kadarki özet (yarış yarıda bırakılırsa da okunur)
+  hesap(world) {
+    const Y = this.y;
     if (!Y || Y.sure.length < 120) return null;
     const S = Y.sure, n = S.length, top = S.reduce((a, b) => a + b, 0), sirali = [...S].sort((a, b) => a - b), kesit = (a) => { const k = a.length; return k ? Math.round(1000 * k / a.reduce((x, y) => x + y, 0)) : 0; };
     // ilk ve son 15 saniyenin hızı: telefon ısındıkça yavaşlıyorsa burada görünür
     let i = 0, t = 0; while (i < n && t < 15000) t += S[i++]; let j = n; t = 0; while (j > 0 && t < 15000) t += S[--j];
-    Y.yavas.sort((a, b) => b[0] - a[0]);
-    const o = { at: Date.now(), harita: Y.harita, kare: Math.round(1000 * n / top), ilk: kesit(S.slice(0, i)), son: kesit(S.slice(j)), enk: Math.round(1000 / sirali[Math.floor(n * 0.99)]), takilma: S.filter((x) => x > 50).length,
-      kalite: world.quality, pr: +(Y.pr.reduce((a, b) => a + b, 0) / n).toFixed(2), prSon: +Y.pr[n - 1].toFixed(2), en: Math.round(innerWidth * Y.pr[n - 1]), boy: Math.round(innerHeight * Y.pr[n - 1]), yavas: Y.yavas.slice(0, 3), gpu: kart(world.renderer) };
-    const v = oku(); (v.yaris ||= []).unshift(o); v.yaris.length = Math.min(v.yaris.length, EN_COK); yaz(v);
-    return o;
+    const yavas = [...Y.yavas].sort((a, b) => b[0] - a[0]);
+    return { at: Date.now(), harita: Y.harita, kare: Math.round(1000 * n / top), ilk: kesit(S.slice(0, i)), son: kesit(S.slice(j)), enk: Math.round(1000 / sirali[Math.floor(n * 0.99)]), takilma: S.filter((x) => x > 50).length,
+      kalite: world.quality, pr: +(Y.pr.reduce((a, b) => a + b, 0) / n).toFixed(2), prSon: +Y.pr[n - 1].toFixed(2), en: Math.round(innerWidth * Y.pr[n - 1]), boy: Math.round(innerHeight * Y.pr[n - 1]), yavas: yavas.slice(0, 3), gpu: kart(world.renderer) };
   }
 }
 
