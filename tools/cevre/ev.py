@@ -166,6 +166,14 @@ elif ad=='odunluk':
         if j<3: 
             for sx in (-1,1): K.append(((.55,U*.95,.2),(sx*((n-1)/2*r*2.04),0,2*r+j*r*1.76+.04),(0,0,0)))
     K.append(((1.75,U*.97,.26),(0,0,4*r*1.76+.24),(0,0,0))); K.append(((1.05,U*.9,.3),(0,0,4*r*1.76+.44),(0,0,0))); karla(K,340,.06,.10,16)
+elif ad=='siper': # çığ siperi: eğik kalaslı ahşap çit, arkasında destekler, dibinde birikmiş kar (ön yüz -Y)
+    W,HH=5.2,3.5; eg=.20; M=lambda x,h,d=0:(x,h*math.sin(eg)-d*math.cos(eg),h*math.cos(eg)+d*math.sin(eg)); GR=mat('gri','weathered_brown_planks',(1.55,1.32,1.15),1.9,1.5,.75); KZ=[]
+    for x in (-2.05,0,2.05): silindir(KABUK,.13,HH+1.1,M(x,HH/2-.45),(-eg,0,0),n=6); silindir(KABUK,.10,3.3,(x+.16,1.42,1.05),(.72,0,0),n=5)
+    for i in range(7):
+        h=.42+i*.47; L=W*(.94+.10*R()); e=(R()-.5)*.045; x=(R()-.5)*.22; kutu(GR,(L,.075,.30+.05*R()),M(x,h,.15),(-eg,e,0),pah=.02)
+        if R()<.85 or i==6: KZ.append(((L*(.55+.42*R()) if i<6 else L*.98,.17,.10 if i<6 else .22),M(x+(R()-.5)*.5*(i<6),h+.20+.04*(i==6),.15),(0,e,0)))
+    for k in KZ: karla([k],26 if k is not KZ[-1] else 60,.035,.045,4)
+    karla([((W+.7,1.3,.5),(0,-.1,-.02),(0,0,0)),((W*.8,2.3,.4),(.1,.3,-.12),(.1,.03,0)),((W*.5,1.0,.7),(-1.25,.25,.22),(0,.16,0)),((W*.36,.9,.5),(1.5,.2,.16),(0,-.14,0))],210,.09,.20,22)
 elif ad=='istif': pass
 # birleştir, aç, pişir
 def birlestir(L,ad):

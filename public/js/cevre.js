@@ -1,6 +1,6 @@
 // Haritaların pist çevresi: her haritanın kendine has kenar parçaları (yalnız görüntü, fizik değişmez).
-// Kartalkaya kayalık, Kar Parkı kar blokları ve bayraklar, Sarıkamış sarıçam ve odun yığınları, Palandöken saçaklı kar tepeleri,
-// Kanyon yüksek kızıl duvarlar, Uludağ ışıklı kulübe ve fenerler, Tipi sivri kaya dişleri, Erciyes mavi buz duvarları.
+// Kartalkaya kayalık, Kar Parkı kar blokları ve bayraklar, Sarıkamış sarıçam ve odun yığınları, Palandöken karlı kaya sırtları ve ahşap çığ siperleri,
+// Kanyon yüksek kızıl duvarlar, Uludağ ışıklı kulübe ve fenerler, Tipi sivri kaya dişleri, Erciyes kayalardan sarkan donmuş şelaleler ve buz blokları.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { duvarPlani, duvarIci, duvarKur } from './duvar.js';
@@ -13,18 +13,18 @@ import { evEkle, evMalzeme, evY, EV } from './evler.js';
 
 // [parça, en, boy, derinlik (m), en az ve en çok ölçek, sıklık, dikey uzatma]
 const KAYA = { liste: [['duvar', 20.2, 7.2, 6.5, 1.15, 1.7, 5], ['yar', 10.2, 10.5, 5.2, 0.95, 1.4, 3]], alcak: [['duvar', 20.2, 7.2, 6.5, 0.55, 0.72, 3], ['yar', 10.2, 10.5, 5.2, 0.34, 0.46, 1.5]] };
-const BUZ = { takim: 'buzul', liste: [['selale', 14, 9, 3, 1.0, 1.45, 4], ['perde', 18, 6.5, 3, 1.0, 1.5, 3], ['kule', 5, 11, 3, 0.8, 1.15, 2]], alcak: [['kume', 7, 3.5, 2.5, 0.9, 1.25, 4], ['perde', 18, 6.5, 3, 0.5, 0.62, 2]], sik: 0.82 };
+const BUZ = { liste: [['duvar', 20.2, 7.2, 6.5, 1.05, 1.5, 5], ['yar', 10.2, 10.5, 5.2, 0.95, 1.3, 3.5]], alcak: [['duvar', 20.2, 7.2, 6.5, 0.55, 0.72, 3], ['yar', 10.2, 10.5, 5.2, 0.34, 0.46, 1.5]], sik: 0.76, buz: 0.8 }; // buz: donmuş şelaleli kaya payı
 const DIS = { liste: [['yar', 10.2, 10.5, 5.2, 0.75, 1.45, 5, 1.2], ['duvar', 20.2, 7.2, 6.5, 0.9, 1.3, 3, 1.45]], sik: 0.72, alcak: [['yar', 10.2, 10.5, 5.2, 0.4, 0.55, 3, 1.2], ['duvar', 20.2, 7.2, 6.5, 0.5, 0.65, 2, 1.2]] };
 
-const SACAK = { takim: 'karlar', liste: [['sacak', 16, 4.4, 6, 1.0, 1.5, 3], ['sacak2', 10.4, 5.2, 6, 0.95, 1.35, 2]], alcak: [['sacak', 16, 4.4, 6, 0.6, 0.8, 3], ['sacak2', 10.4, 5.2, 6, 0.5, 0.65, 2]], sik: 0.86 };
+const SIRT = { liste: [['duvar', 20.2, 7.2, 6.5, 0.8, 1.2, 5], ['yar', 10.2, 10.5, 5.2, 0.6, 0.85, 2]], alcak: KAYA.alcak, sik: 0.8 }; // Palandöken: alçak, karlı kaya sırtları
 
 // orman: çevre ağacı oranlarının çarpanı; cam: sarıçam payı
 export const CEVRE = {
   kartal: { duvar: 'kaya', yogun: 1, agac: true, parca: KAYA },
   kanyon: { duvar: 'kaya', yogun: 1.8, boy: 1.4, parca: { ...KAYA, yakin: 1.9 } },
   firtina: { duvar: 'dis', yogun: 1.3, boy: 1.25, ton: 0.85, parca: DIS },
-  buzul: { duvar: 'buz', yogun: 1.5, parca: BUZ },
-  zirve: { duvar: 'kar', yogun: 1.5, parca: SACAK },
+  buzul: { duvar: 'buz', yogun: 1.5, ton: 1.15, parca: BUZ },
+  zirve: { duvar: 'kaya', yogun: 1.5, parca: SIRT, siper: true },
   park: { ozel: park },
   orman: { ozel: odun, orman: 1.35, cam: 0.7 },
   yilan: { ozel: gece },
@@ -38,19 +38,23 @@ const rand = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>
 export function cevrePlani(track, hAt, dolu, liftYan, forest, listeler) {
   const C = cevresi(track), sil = (ic) => { for (const l of [forest, ...listeler]) { let n = 0; for (const t of l) if (!ic(t.x, t.z)) l[n++] = t; l.length = n; } };
   if (C.ozel) return C.ozel(track, hAt, dolu, liftYan, sil, forest);
-  const plan = duvarPlani(track, dolu, liftYan, C); sil(duvarIci(track, plan));
+  const tum = duvarPlani(track, dolu, liftYan, C), plan = C.siper ? tum.filter((p, i) => i % 5 < 2) : tum, SP = C.siper ? siperYeri(track, hAt, tum.filter((p, i) => i % 5 >= 2), dolu) : []; sil(duvarIci(track, plan)); if (SP.length) sil(yakinmi(SP, 4.5));
   if (C.parca) { // pişmiş parçalardan kurulan kayalıklar
     const P = plan.map((p) => kayalikYeri(track, hAt, p, C.parca, { boy: C.boy ? 1 + (C.boy - 1) * 0.5 : 1, agacli: !!C.agac }));
+    const S = C.parca.buz ? serakYeri(track, dolu, duvarIci(track, plan)) : []; if (S.length) sil(yakinmi(S, 5));
     for (const p of P) for (const t of p.agac) forest.push({ ...t, off: 20, near: true, kind: t.s > 0.8 ? 'pine' : 'fir' });
     return (g, A, K, addCells) => {
-      if (!P.length) return; g.userData.cevre = plan.map((p) => [track.samples[Math.round((p.a + p.b) / 2) - 4].d, p.side, 9]);
+      if (!P.length) return; g.userData.cevre = tum.map((p) => [track.samples[Math.round((p.a + p.b) / 2) - 4].d, p.side, 9]);
       const kar = (A.parcaKar ||= new THREE.MeshStandardMaterial({ vertexColors: true, map: A.snowDiff, normalMap: A.snowNor, roughness: 0.92, metalness: 0 })), t = C.ton || 1;
       for (const p of P) { const m = new THREE.Mesh(p.geo, kar); m.name = 'yamac'; m.castShadow = m.receiveShadow = true; g.add(m); }
-      const buz = C.parca.takim === 'buzul'; g.userData.parca = C.parca.takim || 'kayalik';
-      return parcaYukle(A, C.parca.takim || 'kayalik').then((T) => {
-        if (!T) return; for (const k in T.geo) { addFarIndex(T.geo[k], 14); T.geo[k].userData.uzakR = 75; } if (buz || C.parca === SACAK) return parcaDiz(P.flatMap((p) => p.parca), T, buz ? A.buzulMat ||= buzMalzeme(T) : A.karlarMat ||= karMalzeme(T, A.snowDiff), 'kayalik', (im) => addCells(g, im, 180)); const M = (A.kayalikMat ||= kayaMalzeme(T, A.rockDiff, [1, 1, 1])); M.userData.U.kayaRenk.value.setRGB(K[0] * t, K[1] * t, K[2] * t);
-        parcaDiz(P.flatMap((p) => p.parca), T, M, 'kayalik', (im) => addCells(g, im, 180));
-      });
+      const L = P.flatMap((p) => p.parca), koy = (T, liste, M, golge = true) => { if (!T) return; for (const k in T.geo) { addFarIndex(T.geo[k], 14); T.geo[k].userData.uzakR = 75; } parcaDiz(liste, T, M, 'kayalik', (im) => { im.castShadow = golge; addCells(g, im, 180); }); };
+      if (S.length) g.userData.serak = S.map((p) => [p.x, p.z]); g.userData.parca = C.parca.buz ? ['kayalik', 'buzul'] : 'kayalik';
+      return Promise.all([
+        SP.length && parcaYukle(A, 'evler').then((T) => { if (!T || !T.geo.siper) return; addFarIndex(T.geo.siper, 6); T.geo.siper.userData.uzakR = 90; parcaDiz(SP, T, A.evMat ||= evMalzeme(T), 'siper', (im) => addCells(g, im, 180)); }),
+        parcaYukle(A, 'kayalik').then((T) => { if (!T) return; const M = (A.kayalikMat ||= kayaMalzeme(T, A.rockDiff, [1, 1, 1])); M.userData.U.kayaRenk.value.setRGB(K[0] * t, K[1] * t, K[2] * t); koy(T, L, M); }),
+        // donmuş şelaleler kayanın kendi yüzüne göre yapıldı: aynı yer, aynı ölçü
+        C.parca.buz && parcaYukle(A, 'buzul').then((T) => { if (T) koy(T, L.filter((p, i) => T.geo[p.ad] && (i * 0.618034 + 0.2) % 1 < C.parca.buz), A.buzulMat ||= buzMalzeme(T), false); koy(T, S.map((p) => ({ ...p, y: hAt(p.x, p.z) - 0.35 * p.s })), A.buzulMat); }),
+      ]);
     };
   }
   for (const p of plan) { Object.assign(p, duvarKur(track, hAt, p, C.duvar, !!C.agac)); for (const t of p.agac) forest.push({ ...t, off: 20, near: true, kind: t.s > 0.75 ? 'pine' : 'fir' }); }
@@ -69,6 +73,28 @@ const yerler = (track, ara, r, secim) => { // piste göre yer listesi: { s, i, s
 };
 const nokta = (s, lat) => [s.x + s.nx * lat, s.z + s.nz * lat];
 const yakinmi = (L, R) => (x, z) => L.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < R * R);
+
+// Palandöken: yamaçta sıra sıra ahşap çığ siperleri. Kalaslı yüzleri yokuş yukarı (gelen kayakçıya) ve biraz piste bakar, sıra yamaca tırmanır
+function siperYeri(track, hAt, bolum, dolu) {
+  const r = rand(track.N * 37 + 3), L = [], S0 = track.samples;
+  for (const p of bolum) for (let i = p.a + 4 + Math.floor(r() * 4); i < p.b - 2; i += 13 + Math.floor(r() * 7)) {
+    const s = S0[i], sd = p.side, a = 0.42 + r() * 0.2, dx = -s.tx * Math.cos(a) - sd * s.nx * Math.sin(a), dz = -s.tz * Math.cos(a) - sd * s.nz * Math.sin(a), yaw = Math.atan2(dx, dz), k = p.alcak ? 0.8 : 1 + r() * 0.2, X = Math.cos(yaw), Z = -Math.sin(yaw), yon = sd * (X * s.nx + Z * s.nz) > 0 ? 1 : -1;
+    const [x0, z0] = nokta(s, sd * (track.half + 5.6 + r() * 2.5));
+    for (let j = 0, n = p.alcak ? 1 : 2 + Math.floor(r() * 3); j < n; j++) { const u = yon * (j + 0.5) * 5.25 * k, x = x0 + X * u, z = z0 + Z * u, w = 2.3 * k; if (dolu(x, z)) break; const y0 = hAt(x - X * w, z - Z * w), y1 = hAt(x + X * w, z + Z * w); L.push({ ad: 'siper', x, y: Math.min((y0 + y1) / 2, hAt(x, z)) - 0.1 * k, z, yaw, eg: Math.atan2(y1 - y0, 2 * w) * 0.9, s: k, sy: k }); }
+  }
+  return L;
+}
+
+// Erciyes: yamaçta duran, buzuldan kopmuş mavi bloklar (küçük öbekler)
+function serakYeri(track, dolu, ic) {
+  const r = rand(track.N * 41 + 7), L = [], S0 = track.samples;
+  yerler(track, 74, r, (s, i) => {
+    const sd = r() < 0.5 ? -1 : 1, lat = track.half + 13 + r() * 26;
+    for (let k = 0, n = 2 + Math.floor(r() * 3); k < n; k++) { const t = S0[Math.max(0, Math.min(track.N - 1, i + Math.round((r() - 0.5) * 9)))], [x, z] = nokta(t, sd * (lat + (r() - 0.5) * 11)), q = k ? 0.35 + r() * 0.45 : 0.85 + r() * 0.5; if (!dolu(x, z) && !ic(x, z) && !yakinmi(L, 3.4)(x, z)) L.push({ ad: 'serak', x, z, yaw: Math.atan2(-sd * t.nx, -sd * t.nz) + (r() - 0.5) * 1.2, yat: (r() - 0.5) * 0.14, eg: (r() - 0.5) * 0.14, s: q, sy: q * (0.75 + r() * 0.45) }); }
+    return null;
+  });
+  return L;
+}
 
 // ---------------- Kar Parkı: üst üste dizilmiş kar blokları, aralarda renkli yelken bayraklar ----------------
 function park(track, hAt, dolu, liftYan, sil) {

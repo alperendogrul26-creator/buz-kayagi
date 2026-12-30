@@ -162,7 +162,7 @@ export class Assets {
       gfxQuality() !== 'low' ? this._t('pist_iz.jpg', false) : null,
     ]);
     this.takim = await takim;
-    const T = await taslar; if (taslar) parcaYukle(this, 'evler'); /* bütün haritalarda var: önden iner, yarışı bekletmez */ if (T) this.taslar = { T, geo: tasGeo(T, ['tas0', 'tas1', 'tas2', 'yassi']) };
+    const T = await taslar; if (taslar) parcaYukle(this, 'evler'); /* bütün haritalarda var: önden iner, yarışı bekletmez */ if (T) this.taslar = { T, geo: tasGeo(T, ['tas0', 'tas1', 'tas2', 'yassi', 'buz0', 'buz1']) };
     Object.assign(this, { snowDiff, snowNor, snowRough, rockDiff, rockNor, trees, skyInfo: info, cliffDiff, cliffNor, karTozu, pistIz });
     if (karTozu) karTozu.flipY = false;
     if (lowMem()) for (const t of [cliffDiff, cliffNor]) shrinkTex(t, 512); // az bellekli telefonda 11 MB yerine ~3 MB

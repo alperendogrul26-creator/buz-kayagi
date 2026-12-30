@@ -14,7 +14,7 @@ import { evleriKur } from './evler.js';
 import { buildFinish } from './gates.js';
 import { buildStart, START_X } from './start.js';
 import { cevrePlani, cevresi } from './cevre.js';
-import { parcaBirak, kayaMalzeme } from './parca.js';
+import { parcaBirak, kayaMalzeme, buzMalzeme } from './parca.js';
 import { KarPuskurtme } from './kar.js';
 import { Cizgiler } from './cizgi.js';
 import { Gosterge } from './gosterge.js';
@@ -721,8 +721,8 @@ export class World {
       const T = this.quality !== 'low' && A.taslar, R = !T && A.rocks && A.rocks.length ? A.rocks : null;
       const hiR = this.quality !== 'low';
       if (T) { // taranmış, karı pişmiş kayalar: tür başına renk (yassı kaya sıcak tonda kalır, üstünden atlanır)
-        const mk = (...c) => kayaMalzeme(T.T, A.rockDiff, c), [t0, t1, t2, y] = T.geo, bz = (this.rockKindMats || {}).ice;
-        this.rockT ||= { boulder: [[t0, t1, t2], mk(1.0, 1.04, 1.12)], spire: [[t0, t2], mk(0.62, 0.66, 0.76)], slab: [[y], mk(1.75, 1.22, 0.78)] };
+        const mk = (...c) => kayaMalzeme(T.T, A.rockDiff, c), [t0, t1, t2, y, b0, b1] = T.geo;
+        this.rockT ||= { boulder: [[t0, t1, t2], mk(1.0, 1.04, 1.12)], spire: [[t0, t2], mk(0.62, 0.66, 0.76)], slab: [[y], mk(1.75, 1.22, 0.78)], ice: [[b0, b1], buzMalzeme(T.T)] };
       }
       if (!this.rockKindMats || this.rockKindHi !== hiR) {
         this.rockKindHi = hiR;
@@ -745,7 +745,7 @@ export class World {
         for (let vi = 0; vi < mats.length; vi++) {
         const list = all.filter((_, k) => k % mats.length === vi);
         if (!list.length) continue;
-        const geo = kind === 'ice' ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : TK ? TK[0][vi] : R ? R[vi].geo : A.rockGeo;
+        const geo = kind === 'ice' && !TK ? (this.iceGeo ||= new THREE.IcosahedronGeometry(1, 0).translate(0, 0.75, 0)) : TK ? TK[0][vi] : R ? R[vi].geo : A.rockGeo;
         const im = new THREE.InstancedMesh(geo, TK ? TK[1] : mats[vi], list.length);
         list.forEach((o, k) => {
           q.setFromEuler(new THREE.Euler(0, o.rot, (k % 3 - 1) * 0.1));
@@ -763,7 +763,7 @@ export class World {
         im.castShadow = true; im.receiveShadow = true;
         // pistteki kayalar haritanın tamamında tek ağdı: görüş dışındakiler de hem sahnede hem gölgede çiziliyordu (karede 75 bin üçgen).
         // 40 m'lik öbeklere ayrılır, perf.js bunları tek çizimde yalnız görünenleriyle toplar
-        if (kind === 'ice') g.add(im); else { im.name = 'engelKaya'; this._addCells(g, im, 40); }
+        if (kind === 'ice' && !TK) g.add(im); else { im.name = 'engelKaya'; this._addCells(g, im, 40); }
         // yassı kaya: önünde zıplama işareti (sarı ok)
         if (kind === 'slab') {
           const tex = this.jumpTex ||= canvasTex(128, 128, (c, w, h) => {
@@ -887,7 +887,7 @@ export class World {
     this.collarGeo ||= buildSnowPile();
     const spots = [];
     // kaya: yığın yüksekliği kayanın dörtte birini geçmez, kahverengi üstü uzaktan seçilsin
-    for (const o of rocks) if (o.kind !== 'ice') spots.push([o.x, o.z, o.r * 1.02, (o.h || 1) * 0.6, 0.97]);
+    for (const o of rocks) if (o.kind !== 'ice' || (this.quality !== 'low' && A.taslar)) spots.push([o.x, o.z, o.r * 1.02, (o.h || 1) * (o.kind === 'ice' ? 0.45 : 0.6), 0.97]);
     for (const t of obstTrees) spots.push([t.x, t.z, 1.35 * t.s, 1.5 * t.s, 0.97]);
     for (const t of forest) if (t.near && t.off < 18 && t.kind !== 'young') spots.push([t.x, t.z, 1.7 * t.s, 2.1 * t.s, 1]);
     if (spots.length) {
@@ -1183,7 +1183,7 @@ export class World {
   // haritanın bütün parçaları, gökyüzü ve pişmiş gölge hazır
   async _mapReady(g) {
     if (g.userData.bekle || g.userData.evler) { await Promise.all([g.userData.bekle, evleriKur(g, this.assets, this.gece ? 2.6 : this.track.map.id === 'firtina' ? 1.6 : 0.9)]); if (this.mapGroup !== g) return; } // haritanın pişmiş çevre parçaları
-    parcaBirak(this.assets.parcaKul, ['taslar', g.userData.evler && 'evler', g.userData.parca]);
+    parcaBirak(this.assets.parcaKul, ['taslar', g.userData.evler && 'evler', g.userData.parca].flat());
     if (this._yavas) {
       const b = await parcali(optimizeSteps(g), () => this.mapGroup !== g, () => 4);
       if (this.mapGroup !== g) return;
@@ -1777,7 +1777,7 @@ export class World {
     // ----- haritaya özel parçalar -----
     { const hucre = (gg, im, sz) => this._addCells(gg, im, sz);
       if (kim.gece) buildProjektor(g, track, hAt, hucre, this.dotTex);
-      if (kim.buz) buildBuz(g, track, hAt, hucre, track.golY);
+      if (kim.buz) buildBuz(g, track, hAt, hucre, track.golY, !!cevreKur);
       buildKapilar(g, track, hAt, kim.gece); }
     yield;
     // ----- başlangıç ve bitiş kapıları -----

@@ -61,7 +61,8 @@ export function buildProjektor(g, track, hAt, addCells, dotTex) {
 
 // ---------------- buzul ----------------
 // Çitin dışında yükselen mavi buz kuleleri: yarılmış, sivri bloklar öbek öbek
-export function buildBuz(g, track, hAt, addCells, gol) {
+export function buildBuz(g, track, hAt, addCells, gol, yalnizGol) {
+  if (yalnizGol) { if (gol != null) buildGol(g, track, gol); return; } // buz blokları cevre.js'ten gelir
   const { samples, N, half } = track, r = rng(track.N * 31 + 9);
   const blok = (tohum) => {
     const u = rng(tohum), geo = new THREE.CylinderGeometry(0.45, 1, 1, 6, 3), P = geo.attributes.position;

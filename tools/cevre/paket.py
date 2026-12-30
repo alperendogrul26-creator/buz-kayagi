@@ -14,17 +14,28 @@ def kaya_renk(a):
 def gurultu(x,y,seed=0): # 0-1 değer gürültüsü
     xi,yi=np.floor(x).astype(int),np.floor(y).astype(int); fx,fy=x-xi,y-yi; fx=fx*fx*(3-2*fx); fy=fy*fy*(3-2*fy); T=np.random.default_rng(seed).random(4096)
     h=lambda i,j:T[(i*131+j*1777)%4096]; return (h(xi,yi)*(1-fx)+h(xi+1,yi)*fx)*(1-fy)+(h(xi,yi+1)*(1-fx)+h(xi+1,yi+1)*fx)*fy
-def buz_renk(a):
-    p=np.load(f'{O}{a}_p.npy'); ao=rd(a,'a')[...,0]; ic=rd(a,'i')[...,0]; W=14.; x,nz,z=p[...,0]*W,p[...,1]*2-1,p[...,2]*11.7
-    ic=np.clip((ic-np.percentile(ic[ic>0],8))/(np.percentile(ic,97)-np.percentile(ic[ic>0],8)+1e-6),0,1)
-    cz=gurultu(x*9,z*.55,1)*.5+gurultu(x*26,z*1.1,2)*.3+gurultu(x*3,z*.3,3)*.4; kb=gurultu(x*14,z*9,5)
-    t=np.clip(.10+.5*ic+.55*(cz-.55)+.13*z/9,0,1)[...,None]; A,B,C=(np.array(c,'f4') for c in ((.13,.40,.60),(.40,.74,.87),(.84,.96,1.)))
-    c=np.where(t<.5,A+(B-A)*t*2,B+(C-B)*(t-.5)*2); c=c*(np.array([.30,.48,.60],'f4')+np.array([.70,.52,.40],'f4')*ao[...,None]**.9)
-    ck=np.abs(gurultu(x*1.7+z*.6,z*1.3-x*.5,8)-.5)<.007; c=c+ck[...,None]*.07                                  # ince çatlaklar
-    fr=np.clip((nz-.38+.35*(kb-.5))/.22,0,1)[...,None]; return np.clip(c*(1-fr)+np.array([.93,.955,1.],'f4')*(.7+.3*ao[...,None])*fr,0,1)
+def buz_renk(a): # donmuş şelale: ince ve öne çıkan yer süt beyazı, kalın ve gömük yer mavi; akış yönünde ince çizgiler
+    p=np.load(f'{O}{a}_p.npy'); ao=rd(a,'a')[...,0]; ic=rd(a,'i')[...,0]; x,nz,z=(p[...,0]-.5)*24,p[...,1]*2-1,(p[...,2]-.1)*12
+    q=ic[ic>.01]; ic=np.clip((ic-np.percentile(q,6))/(np.percentile(q,96)-np.percentile(q,6)+1e-6),0,1); ak=np.clip(ao*1.15,0,1)
+    cz=gurultu(x*7,z*.4,1)*.45+gurultu(x*21,z*.8,2)*.35+gurultu(x*2.1,z*.22,3)*.5-.65; kb=gurultu(x*9,z*7,5)
+    t=np.clip(.30+.34*ic+.34*(ak-.6)+.62*cz,0,1)[...,None]; A,B,C=(np.array(c,'f4') for c in ((.15,.39,.54),(.50,.76,.875),(.89,.955,.985)))
+    c=np.where(t<.45,A+(B-A)*t/.45,B+(C-B)*(t-.45)/.55); c=c*(np.array([.22,.42,.56],'f4')+np.array([.78,.58,.44],'f4')*ak[...,None]**.8)
+    fr=np.clip((nz-.60+.5*(kb-.5))/.2,0,1)[...,None]; return np.clip(c*(1-fr)+np.array([.93,.955,1.],'f4')*(.72+.28*ak[...,None])*fr,0,1)
+def blok_renk(a): # kopmuş buzul bloğu: içi derin turkuaz, eğik ince katmanlar, beyaz çatlak yüzeyleri, üstte kar
+    p=np.load(f'{O}{a}_p.npy'); ao=rd(a,'a')[...,0]; ic=rd(a,'i')[...,0]; m=rd(a,'m')[...,:1]; x,y,z=(p[...,0]-.5)*24,(p[...,1]-.5)*24,(p[...,2]-.1)*12; k=1. if a.startswith('blok') else .38
+    x,y,z=x*k,y*k,z*k; q=ic[(ic>.01)&(m[...,0]<.5)]; ic=np.clip((ic-np.percentile(q,8))/(np.percentile(q,94)-np.percentile(q,8)+1e-6),0,1); ak=np.clip(ao*1.12,0,1)
+    u=z*.95+x*.22+y*.16; kat=gurultu(u*9,x*.6+y*.5,1)*.5+gurultu(u*26,x*.9-y*.7,2)*.3+gurultu(x*2.2+z,y*2.2-z*.6,3)*.5-.65
+    t=np.clip(.36+.30*ic+.26*(ak-.6)+.60*kat,0,1)[...,None]; A,B,C=(np.array(c,'f4') for c in ((.07,.36,.55),(.36,.72,.87),(.84,.945,.985)))
+    c=np.where(t<.5,A+(B-A)*t/.5,B+(C-B)*(t-.5)/.5); c=c*(np.array([.20,.40,.55],'f4')+np.array([.80,.60,.45],'f4')*ak[...,None]**.8)
+    for s1,(a1,b1,c1) in enumerate(((1.6,.9,.7),(-.8,1.7,.9),(.5,-1.1,1.6))): # içerideki çatlaklar: ince beyaz çizgi ve çevresinde sütlü iz
+        d=np.abs(gurultu(x*a1+y*b1*.8+3*s1,z*c1+y*.7-x*.3,8+s1)-.5); c=c+(np.clip(1-d/.012,0,1)*.22+np.clip(1-d/.06,0,1)*.07)[...,None]
+    kr=np.array([.93,.955,1.],'f4')*(.66+.34*ak[...,None]); c=c*np.array([.74,.86,.92],'f4') if a.startswith('blok') else c; return np.clip(np.minimum(c,.97)*(1-m)+kr*m,0,1) # pistteki engel kardan ayrılsın
 def ev_renk(a):
     d,ao=rd(a,'d'),rd(a,'a')[...,:1]; b=(d.min(-1,keepdims=True)>.80)*1.; k=np.clip(ao*1.12,0,1)
     return np.clip(d*1.08*(.22+.78*k**1.2)*(1-b)+np.array([.93,.955,1.],'f4')*(.60+.40*k)*b,0,1)
+def siper_renk(a): # güneşte ağarmış ahşap, dibindeki kar çevresine karışır
+    d,ao=rd(a,'d'),rd(a,'a')[...,:1]; b=(d.min(-1,keepdims=True)>.80)*1.; k=np.clip(ao*1.15,0,1); l=d.mean(-1,keepdims=True); d=l+(d-l)*.72
+    return np.clip(d*1.36*(.30+.70*k)*(1-b)+np.array([.95,.965,1.],'f4')*(.80+.20*k)*b,0,1)
 def kar_renk(a): # kesme ve yontma kar: oyuklar maviye döner
     ao=np.clip(rd(a,'a')[...,:1]*1.08,0,1); n=rd(a,'n'); o=np.clip((n[...,1:2]-.5)*.35,-.12,.12)
     k=rd(a,'d') if os.path.exists(f'{O}{a}_d.png') else np.array([.93,.955,1.],'f4'); return np.clip(np.array([.50,.64,.86],'f4')*(1-ao**1.5)+k*ao**1.5+o,0,1)
@@ -44,7 +55,7 @@ def paketle(ad,yer,renk,W,H,ND=1,cam=None,DD=1):
         z=np.load(f'{O}{a}.npz'); v,t,tl,uv=(z[k] for k in ('v','t','tl','uv')); kn='ln' in z  # ln: köşe normali (keskin kenarlı evler)
         U=np.round(uv[tl.ravel()],5); NL=np.round(z['ln'][tl.ravel()],2) if kn else z['nr'][t.ravel()]; key=np.concatenate([t.ravel()[:,None].astype('f8'),U]+([NL] if kn else []),1); _,ix,inv=np.unique(key,axis=0,return_index=True,return_inverse=True)
         vi=t.ravel()[ix]; P=v[vi][:,[0,2,1]]*[1,1,-1]; NN=NL[ix][:,[0,2,1]]*[1,1,-1]; u=U[ix]  # Blender Z yukarı -> Y yukarı
-        c=(P.min(0)+P.max(0))/2; P=P if kn else P-[c[0],P[:,1].min(),c[2]]  # evlerin sıfırı zemin düzeyidir
+        c=(P.min(0)+P.max(0))/2; c[1]=P[:,1].min(); P=P if kn else P-(z['mer'] if 'mer' in z else c)  # evlerin sıfırı zemin düzeyidir
         UV=np.stack([(x+u[:,0]*w)/W,1-(y+(1-u[:,1])*h)/H],1)
         G.append((isim,P.astype('f4'),np.round(NN*127).astype('i1'),UV.astype('f4'),inv.reshape(-1).astype('u2')))
         if cam and 'cam' in z and len(z['cam']): # ışıklı camlar ayrı ağ: hepsi aynı küçük resmi kullanır
@@ -59,8 +70,8 @@ def paketle(ad,yer,renk,W,H,ND=1,cam=None,DD=1):
     j=json.dumps(bas).encode(); j+=b' '*(-len(j)%4); open(f'{O}{ad}.bin','wb').write(struct.pack('<I',len(j))+j+veri)
     print(ad,[(b['ad'],b['n'],b['i']//3,b['lo'],b['hi']) for b in bas],[os.path.getsize(O+ad+s)//1024 for s in ('_d.webp','_n.webp','.bin')])
 if __name__=='__main__':
-    if 'kar' in sys.argv: paketle('karlar',[('sacak',(0,0,1024,512),'sacak'),('sacak2',(0,512,1024,512),'sacak2'),('blok',(0,1024,1024,768),'blok')],kar_renk,1024,2048)
-    if 'ev' in sys.argv: paketle('evler',[('dagevi',(0,0,2048,1024),'dagevi'),('kulube',(0,1024,1024,1024),'kulube'),('odunluk',(1024,1024,1024,512),'odunluk')],ev_renk,2048,2048,2,(1024,1536,256))
-    if 'buz' in sys.argv: paketle('buzul',[('buzA',(0,0,1024,1024),'selale'),('buzB',(1024,0,1024,1024),'perde'),('buzC',(0,1024,1024,1024),'kule'),('buzD',(1024,1024,1024,1024),'kume')],buz_renk,2048,2048,2)
+    if 'kar' in sys.argv: paketle('karlar',[('blok',(0,0,1024,768),'blok')],kar_renk,1024,768)
+    if 'ev' in sys.argv: paketle('evler',[('dagevi',(0,0,2048,1024),'dagevi'),('kulube',(0,1024,1024,1024),'kulube'),('odunluk',(1024,1024,1024,512),'odunluk'),('siper',(1280,1536,768,512),'siper',siper_renk)],ev_renk,2048,2048,2,(1024,1536,256))
+    if 'buz' in sys.argv: paketle('buzul',[('duvarbuz',(0,0,1024,1024),'duvar'),('yarbuz',(1024,0,1024,1024),'yar'),('serak',(2048,0,512,1024),'serak',blok_renk)],buz_renk,2560,1024,2)
     if 'kaya' in sys.argv: paketle('kayalik',[('namaqualand_cliff_02',(0,0,2048,1024),'duvar'),('mountainside',(0,1024,1024,1024),'yar'),('namaqualand_boulder_04',(1024,1024,1024,1024),'tas')],kaya_renk,2048,2048,2)
-    if 'tas' in sys.argv: paketle('taslar',[('namaqualand_boulder_04',(0,0,1024,1024),'tas0'),('namaqualand_boulder_03',(1024,0,1024,1024),'tas1'),('boulder05kar',(0,1024,1024,1024),'tas2'),('namaqualand_boulder_05',(1024,1024,1024,1024),'yassi')],kaya_renk,2048,2048,2,DD=2)
+    if 'tas' in sys.argv: paketle('taslar',[('namaqualand_boulder_04',(0,0,1024,1024),'tas0'),('namaqualand_boulder_03',(1024,0,1024,1024),'tas1'),('boulder05kar',(0,1024,1024,1024),'tas2'),('namaqualand_boulder_05',(1024,1024,1024,1024),'yassi'),('blok1',(0,2048,1024,1024),'buz0',blok_renk),('blok2',(1024,2048,1024,1024),'buz1',blok_renk)],kaya_renk,2048,3072,2,DD=2)
