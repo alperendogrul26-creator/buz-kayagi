@@ -12,7 +12,7 @@ import { ik, altin, kacis } from './simge.js';
 const $ = (id) => document.getElementById(id);
 const ADRES = 'https://wfkuyeevlnknvjkfqoqf.supabase.co/functions/v1/sira', KEY = 'buzkayagi_sira';
 const yerel = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
-const adres = () => window.__siraAdres || (yerel ? '' : ADRES);
+export const sorAdres = () => window.__siraAdres || (yerel ? '' : ADRES);
 const oku = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
 // k: gizli anahtar, ad: takma ad, fark: sunucu saati - telefon saati, L: son sıralama, en: { gun, ms }, bekle: gönderilememiş koşu, al: altını alınan günler
 export const D = oku(); D.al ||= {};
@@ -21,10 +21,10 @@ export const simdi = () => Date.now() + (D.fark || 0);
 export const anahtar = () => { if (!D.k) { D.k = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join(''); yaz(); } return D.k; };
 
 export async function sor(is, v = {}, sure = 9000) {
-  if (!adres() || navigator.onLine === false) throw new Error('ag');
+  if (!sorAdres() || navigator.onLine === false) throw new Error('ag');
   const c = new AbortController(), t = setTimeout(() => c.abort(), sure);
   try {
-    const r = await fetch(adres(), { method: 'POST', body: JSON.stringify({ is, ...v }), headers: { 'content-type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal });
+    const r = await fetch(sorAdres(), { method: 'POST', body: JSON.stringify({ is, ...v }), headers: { 'content-type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal });
     if (!r.ok) throw new Error('ag');
     const j = await r.json(); if (j.an) { D.fark = Math.abs(j.an - Date.now()) > 2000 ? j.an - Date.now() : 0; yaz(); }
     return j;

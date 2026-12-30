@@ -17,6 +17,7 @@ import { yildizMaske, yildizi, say, bolumKaydet, gecildi, kalanDeneme, denemeSay
 import { createMenu, sureYaz, yildizlar } from './menu.js';
 import { gunBilgi, gunHaritasi } from './gunluk.js';
 import { createMeydan, linkKodu, meydanHaritasi, pistAyni } from './meydan.js';
+import { createArkadas, arkKodu } from './arkadas.js';
 import { createSiralama } from './siralama.js';
 import { Ders } from './ders.js';
 import { Kursu } from './kutlama.js';
@@ -74,6 +75,7 @@ const socket = new Net();
 let myId = null;
 let room = null;
 let joined = false;
+let arkadas = null, gidenNo = null; // arkadaşlar (aşağıda kurulur); odaya bildirilen arkadaş numaram
 
 socket.on('disconnect', () => {
   if (!joined) return;
@@ -157,7 +159,8 @@ renderColors();
 
 function join() {
   joined = true;
-  socket.emit('join', { v: 2, name: settings.name || cev('Kayakçı'), color: settings.color, look: lookOf(profile) });
+  gidenNo = arkadas ? arkadas.no : 0;
+  socket.emit('join', { v: 2, name: settings.name || cev('Kayakçı'), color: settings.color, look: lookOf(profile), no: gidenNo });
 }
 
 // Yönlendirme: 'tilt' telefonu eğerek, 'btn' ekrandaki sol/sağ tuşlarla. İlk oyunda bir kez sorulur.
@@ -229,7 +232,7 @@ $('shareBtn').onclick = async () => {
   } catch (e) { /* vazgeçildi */ }
 };
 
-const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum', 'gizlilik', 'gunYaris', 'meydan'];
+const EKRAN = ['menu', 'ark', 'profil', 'gorev', 'lobby', 'results', 'settings', 'shop', 'solo', 'dur', 'olcum', 'gizlilik', 'gunYaris', 'meydan', 'kisi'];
 const UYGULAMA = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); // iPhone/Android uygulaması içinde
 let curScreen = 'menu', shopReturn = 'menu', settingsReturn = 'menu';
 function show(screen) {
@@ -245,7 +248,7 @@ function show(screen) {
   $('hud').classList.toggle('hidden', screen !== 'hud' && !(race && (screen === 'dur' || screen === 'settings')));
   document.body.dataset.ekran = screen;
   if (!race && sfx.istenen !== 'menu' && sfx.ctx) sfx.music('menu');
-  menuSahne();
+  menuSahne(); if (arkadas) arkadas.durum();
 }
 
 // iPhone Safari tam ekran API'sini desteklemez: tek yol Ana Ekrana ekleyip oradan açmak.
@@ -273,6 +276,7 @@ function renderLobby() {
     const li = document.createElement('li');
     li.innerHTML = `<span class="dot" style="background:${p.color}"></span><span></span>${p.id === room.hostId ? `<span class="tag">${cev('KURUCU')}</span>` : ''}`;
     li.children[1].textContent = p.name + (p.id === myId ? cev(' (sen)') : '');
+    const ek = arkadas && !soloMode && arkadas.ekTus(p, myId, arkIstek); if (ek) li.appendChild(ek);
     pl.appendChild(li);
   }
   for (let i = 0; i < room.bots; i++) {
@@ -302,7 +306,7 @@ function renderLobby() {
   document.querySelectorAll('.step').forEach((b) => { b.disabled = !host; });
   $('startBtn').classList.toggle('hidden', !host);
   $('startBtn').disabled = room.phase !== 'lobby';
-  $('lobby').classList.toggle('hizli', socket.hizliOda);
+  $('lobby').classList.toggle('hizli', socket.hizliOda); if (arkadas) arkadas.lobi();
   $('lobbyNote').textContent = room.phase !== 'lobby'
     ? cev('Yarış sürüyor, bir sonrakine katılacaksın.')
     : socket.hizliOda ? cev('Oyuncu bekleniyor. Yarış kendiliğinden başlar.') : host ? cev('Kurucusun: haritayı seç ve başlat. Yalnızsan bot ekleyebilirsin.') : cev('Kurucu yarışı başlatınca başlayacak.');
@@ -628,7 +632,7 @@ $('kayitAc').onchange = () => { settings.kayit = $('kayitAc').checked; saveSetti
 $('gizlilikBtn').onclick = () => { sfx.play('tap'); $('siraSil').classList.toggle('hidden', !sira.kayitli()); show('gizlilik'); };
 $('siraSil').onclick = async () => {
   const b = $('siraSil'); if (!b.dataset.emin) { b.dataset.emin = 1; b.textContent = cev('Emin misin? Silmek için bir daha dokun'); setTimeout(() => { delete b.dataset.emin; b.textContent = cev('Sıralamadaki kaydımı sil'); }, 4000); return; }
-  b.disabled = true; const ok = await sira.sil(); b.disabled = false; if (ok) { b.classList.add('hidden'); meydan.rozet(); } flashMsg(cev(ok ? 'Sıralamadaki kaydın silindi' : 'Bağlantı kurulamadı. İnternetini kontrol et.'));
+  b.disabled = true; const ok = await sira.sil(); b.disabled = false; if (ok) { b.classList.add('hidden'); arkadas.sil(); } flashMsg(cev(ok ? 'Sıralamadaki kaydın silindi' : 'Bağlantı kurulamadı. İnternetini kontrol et.'));
 };
 $('gizlilikGeri').onclick = () => { show('settings'); renderSettings(); };
 $('olcumBtn').onclick = () => { $('olcumListe').innerHTML = olcumHtml(); show('olcum'); };
@@ -680,7 +684,7 @@ $('closeSettings').onclick = () => show(!race && (settingsReturn === 'dur' || se
 $('abortBtn').onclick = () => { socket.emit('abort'); };
 $('backLobby').onclick = () => { if (soloMode) soloGeri(); else { show('lobby'); renderLobby(); if (socket.hizliOda && isHost()) hizliKur(); } };
 $('shopBtn').onclick = async () => { if (await sahneBekle()) show('shop'); };
-for (const [id, ekran, once] of [['arkBtn', 'ark', () => { menu.arkadasEkrani(); meydan.ekran(); }], ['gorevBtn', 'gorev', () => menu.gorevEkrani()], ['profilBtn', 'profil', () => menu.profilEkrani()], ['gyBtn', 'gunYaris', () => sira.ac()], ['gyGeri', 'menu'], ['arkGeri', 'menu'], ['gorevGeri', 'menu'], ['profilGeri', 'menu', () => { adYaz(); }]])
+for (const [id, ekran, once] of [['arkBtn', 'ark', () => { menu.arkadasEkrani(); meydan.ekran(); arkadas.ekran(); }], ['gorevBtn', 'gorev', () => menu.gorevEkrani()], ['profilBtn', 'profil', () => menu.profilEkrani()], ['gyBtn', 'gunYaris', () => sira.ac()], ['gyGeri', 'menu'], ['arkGeri', 'menu'], ['gorevGeri', 'menu'], ['profilGeri', 'menu', () => { adYaz(); }]])
   $(id).onclick = () => { sfx.play('tap'); if (once) once(); show(ekran); };
 $('shopClose').onclick = () => show(shopReturn === 'shop' ? 'menu' : shopReturn);
 updateWallet();
@@ -1091,6 +1095,7 @@ socket.on('results', (r) => {
     if (x.pid === myId) li.className = 'ben';
     li.innerHTML = `<span class="rk">${i + 1}</span><span class="dot" style="background:${x.color}"></span><span class="nm"></span><span class="t">${x.time == null ? cev('bitiremedi') : fmtTime(x.time)}</span>`;
     li.querySelector('.nm').textContent = oyuncuAdi(x.pid, x.name) + (x.pid === myId ? cev(' (sen)') : '');
+    const ek = !soloMode && room && arkadas.ekTus(room.players.find((p) => p.id === x.pid), myId, arkIstek); if (ek) li.lastElementChild.before(ek);
     $('resultList').appendChild(li);
   });
   // ödüller: yarışta toplanan altın + takla + derece + görev
@@ -1239,12 +1244,29 @@ function gunlukYaris(gun = sira.gun()) { const g = gunBilgi(gun); return { id: '
 const serbest = () => !!(soloMode && (soloMode.gunluk || soloMode.meydan)); // görevi, yıldızı ve botu olmayan tek kişilik yarış
 const soloEkrani = () => (soloMode.gunluk ? 'gunYaris' : soloMode.meydan ? 'meydan' : 'solo');
 const SITE = () => (UYGULAMA ? 'https://alperendogrul26-creator.github.io/buz-kayagi/' : location.origin + location.pathname); // paylaşılan linklerin başı
-const meydan = createMeydan({ profile, sfx, basla: (lv) => startSolo(lv), goster: (e) => show(e), ekranda: () => curScreen, sigdir: () => sonucSigdir(), adres: SITE });
+const arkIstek = (d) => socket.emit('ark', d);
+const odada = () => joined && room && !soloMode;
+const meydan = createMeydan({ profile, sfx, ark: () => arkadas, basla: (lv) => startSolo(lv), goster: (e) => { if (soloMode && !race) leaveSolo(); show(e); }, ekranda: () => curScreen, sigdir: () => sonucSigdir(), adres: SITE });
 $('meydanOku').onclick = () => { sfx.play('tap'); meydan.oku(); };
-$('mGeri').onclick = () => { sfx.play('tap'); if (linkKodu(location.hash)) history.replaceState(null, '', location.pathname + location.search); meydan.rozet(); show('menu'); };
+$('mGeri').onclick = () => { sfx.play('tap'); if (linkKodu(location.hash)) history.replaceState(null, '', location.pathname + location.search); meydan.rozet(); if (odada()) lobiyeDon(); else show('menu'); };
+function lobiyeDon() { show('lobby'); renderLobby(); }
 $('arkSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sfx.play('tap'); for (const x of $('arkSeg').children) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); $(x.dataset.v).classList.toggle('hidden', !on); } };
 // oyun açıkken gelen meydan okuma linki
-addEventListener('hashchange', () => { const k = linkKodu(location.hash); if (k && !race && !joined) meydan.ac(k); });
+addEventListener('hashchange', () => { const k = linkKodu(location.hash), a = arkKodu(location.hash); if (race || joined) return; if (k) meydan.ac(k); else if (a) arkadas.ekleAc(a); });
+// arkadaşlar: oda bu telefonda kurulur ya da çağrının odasına girilir
+function odadanCik() { if (soloMode) leaveSolo(); else if (socket.id) { joined = false; room = null; socket.close(); } }
+arkadas = createArkadas({
+  sfx, ekranda: () => curScreen, bos: () => !race && !hazirlik && !bekleme.on, meydan: () => meydan, uyar: flashMsg, adres: SITE,
+  goster: (e) => { if (soloMode) leaveSolo(); if (e === 'ark' && odada()) lobiyeDon(); else show(e); },
+  oda: () => (odada() && !socket.hizliOda ? socket.code : null), odadakiler: () => (room ? room.players.map((p) => p.no) : []),
+  odaKur: async () => { odadanCik(); show('ark'); await $('hostBtn').onclick(); return curScreen === 'lobby' ? socket.code : null; },
+  katil: async (kod) => { odadanCik(); show('ark'); $('code').value = kod; await $('joinBtn').onclick(); },
+  meydanSec: (ad) => { odadanCik(); show('solo'); menu.bolumler(); flashMsg(cev('Bir bölüm seç. Bitirince süren meydan okuma olarak gider: {0}', ad)); },
+  degisti: () => { if (joined && !soloMode && gidenNo !== arkadas.no) join(); if (curScreen === 'lobby') renderLobby(); },
+});
+socket.on('ark', (d) => arkadas.istekGeldi(d));
+arkadas.ciz();
+
 async function startSolo(lv) {
   soloMode = lv;
   const bilet = lv.gunluk ? sira.bilet(lv) : null; // pist hazırlanırken
@@ -2094,12 +2116,13 @@ function hizliKur() {
 
 if (davet) { menu.arkadasEkrani(); show('ark'); }
 if (linkKodu(location.hash)) meydan.ac(linkKodu(location.hash)); // meydan okuma linkiyle gelen
-watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && !joined && !$('hostBtn').disabled && $('controlAsk').classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT');
+if (arkKodu(location.hash)) { menu.arkadasEkrani(); show('ark'); arkadas.ekleAc(arkKodu(location.hash)); } // arkadaş linkiyle gelen
+watchUpdates(() => !UYGULAMA && curScreen === 'menu' && !race && !bekleme.on && !joined && !$('hostBtn').disabled && ['controlAsk', 'haber', 'arkEkle', 'takmaSor'].every((id) => $(id).classList.contains('hidden')) && document.activeElement?.tagName !== 'INPUT');
 
 istatistikKur({ izin: () => settings.kayit !== false, durum: yarisDurum, ekran: () => (race ? 'yaris' : curScreen), cokme: cokmeIzi, eskiOyuncu: Object.keys(profile.levels).length > 0 || (profile.stats.races || 0) > 0 });
-setTimeout(istatistikHazir, 12000); setTimeout(() => { if (!race) { sira.acilis(); meydan.yenile(); } }, 6000); // düşük grafikte kayakçılı ana ekran kurulmaz: süre yazılmadan hazır sayılır
+setTimeout(istatistikHazir, 12000); setTimeout(() => { if (!race) { sira.acilis(); meydan.yenile(); arkadas.durum(); } }, 6000); // düşük grafikte kayakçılı ana ekran kurulmaz: süre yazılmadan hazır sayılır
 
 // test/hata ayıklama için
 window.__hazir = true; for (const id of window.__bekleyen || []) $(id).click(); // sayfa hazır olmadan basılan tuşlar
 onHazirla();
-window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, gost, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]), gunluk: (g) => startSolo(gunlukYaris(g)), sira, meydan };
+window.__game = { socket, pist, tempo, boru, get race() { return race; }, get myId() { return myId; }, input, settings, world, profile, sfx, gost, duraklat, devamEt, bolum: (i) => startSolo(LEVELS[i]), gunluk: (g) => startSolo(gunlukYaris(g)), sira, meydan, get arkadas() { return arkadas; } };

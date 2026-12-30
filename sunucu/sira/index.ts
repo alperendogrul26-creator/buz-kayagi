@@ -1,4 +1,4 @@
-// Günlük yarış ve dünya sıralaması: oyunun isteklerini denetler, veritabanındaki sira_* işlevlerini çağırır (sira.sql).
+// Günlük yarış, dünya sıralaması, meydan okuma ve arkadaşlar: oyunun isteklerini denetler, veritabanındaki sira_* işlevlerini çağırır (sira.sql, meydan.sql, arkadas.sql).
 // Girişsiz çalışır (verify_jwt kapalı); oyuncuyu telefonda duran gizli anahtar tanıtır, burada yalnız özeti (sha-256) saklanır.
 // Adres bilgisi (IP) ve tarayıcı kimliği okunmaz, yazılmaz.
 import { izAc } from "../../public/js/iz.js";
@@ -92,6 +92,20 @@ Deno.serve(async (q) => {
       }
       case "meydan": return KOD.test(String(p.kod)) ? yanit(await cagir("sira_meydan", { k, kod: p.kod })) : bos(400);
       case "meydanlar": return k ? yanit(await cagir("sira_meydanlar", { k })) : bos(400);
+      case "ark": return k ? yanit(await cagir("sira_ark", { k, son: Number.isSafeInteger(p.son) ? p.son : 0 })) : bos(400);
+      case "arkGit": if (!k) return bos(400); await cagir("sira_ark_git", { k }); return bos(204);
+      case "arkEkle": {
+        const ad = adDuzelt(p.ad), kod = String(p.kod || "").toUpperCase();
+        if (!k || !/^[A-Z0-9]{6}$/.test(kod)) return bos(400);
+        return yanit(ad ? await cagir("sira_ark_ekle", { k, ad, kod }) : { hata: "ad" });
+      }
+      case "arkCikar": case "arkSohbet": case "arkYolla": {
+        if (!k || !Number.isSafeInteger(p.no)) return bos(400);
+        if (p.is === "arkCikar") return yanit(await cagir("sira_ark_cikar", { k, no: p.no, engel: p.engel === true }));
+        if (p.is === "arkSohbet") return yanit(await cagir("sira_ark_sohbet", { k, no: p.no }));
+        const v = String(p.v), bicim: Record<string, RegExp> = { soz: /^\d{1,2}$/, meydan: KOD, cagri: /^[A-Z0-9]{4}$/ };
+        return Object.hasOwn(bicim, p.tur) && bicim[p.tur].test(v) ? yanit(await cagir("sira_ark_yolla", { k, no: p.no, tur: p.tur, v })) : bos(400);
+      }
       case "sil": return k ? yanit(await cagir("sira_sil", { k })) : bos(400);
       default: return bos(400);
     }

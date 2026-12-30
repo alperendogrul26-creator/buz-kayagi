@@ -24,7 +24,8 @@ export const meydanHaritasi = ({ tur, no }) => (tur === 'gun' ? gunHaritasi(+no)
 // pist, meydan okunduğu günden beri değişmişse iz tutmaz
 export const pistAyni = (imza, t) => { const i = String(imza).split(':'); return Math.abs(+i[1] - t.N) <= 1 && Math.abs(+i[2] - t.finishD) <= 3 && +i[3] === t.obstacles.length; };
 
-export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adres }) {
+export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adres, ark }) { // ark(): arkadaşlar (arkadas.js)
+  let hedef = null; // meydan okunacak arkadaş: { no, ad }
   let son = null, A = null, durum = ''; // son: sonuç ekranındaki koşu; A: açık meydan okuma
   const baslik = (m) => { const b = pistBilgi(m); return `${yer(b.base)}, ${cev(b.ad)}`; };
 
@@ -32,18 +33,33 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
   function kosu(lv, ms, v, imza) { // yarış bitti
     const g = lv.gunluk ? { tur: 'gun', no: String(lv.gun) } : lv.meydan ? { tur: lv.meydan.tur, no: lv.meydan.no } : { tur: 'bolum', no: lv.id };
     son = { ...g, ms: Math.round(ms), imza, iz: izPaketle(v), look: lookOf(profile) };
+    $('meydanOku').lastElementChild.textContent = hedef ? cev('Meydan oku: {0}', hedef.ad) : cev('Meydan oku');
   }
   const linkNot = (t, kotu) => { $('linkNot').textContent = t; $('linkNot').classList.toggle('kotu', !!kotu); };
   let gonderen = null; // linki gönderilecek meydan okuma
   function linkEkrani(m, hazir) {
     const b = pistBilgi(m); gonderen = m;
     $('linkPist').innerHTML = pistKarti(b.base, b.ad, `${cev('Süren')} <strong>${sureYaz(m.ms)}</strong>`);
-    $('linkTamam').disabled = !hazir; $('linkTamam').lastElementChild.textContent = cev('Linki gönder'); linkNot(hazir ? '' : cev('Link hazırlanıyor…')); $('linkSor').classList.remove('hidden');
+    arkCiz(m); $('linkTamam').disabled = !hazir; $('linkTamam').lastElementChild.textContent = cev('Linki gönder'); linkNot(hazir ? '' : cev('Link hazırlanıyor…')); $('linkSor').classList.remove('hidden');
   }
   async function oku() {
     const s = son; if (!s) return;
     if (!D.ad && !(await adSor())) return;
-    linkEkrani(s, s.hazir); if (!s.hazir) yukle(s);
+    linkEkrani(s, s.hazir); if (!s.hazir) s.yuk ||= yukle(s);
+  }
+  // arkadaşlar: her birine tek dokunuşla, oyunun içinden gider
+  function arkCiz(m) {
+    const L = [...ark().L].sort((a, b) => (b[0] === hedef?.no) - (a[0] === hedef?.no)); m.gitti ||= new Set();
+    $('linkP').classList.toggle('arkli', L.length > 0); $('linkP').classList.toggle('wide', L.length > 0);
+    $('linkArk').innerHTML = L.length ? L.map((x) => { const v = m.gitti.has(x[0]); return `<li><i class="nokta${x[2] < 0 ? ' acik' : ''}"></i><span>${kacis(x[1])}</span><button class="big ${v ? 'koyu' : 'oynaB'}" data-no="${x[0]}" ${v ? 'disabled' : ''}>${v ? ik('tamam') : ''}<span>${cev(v ? 'Gönderildi' : 'Gönder')}</span></button></li>`; }).join('') : '';
+    for (const b of $('linkArk').querySelectorAll('button')) b.onclick = () => { sfx.play('tap'); arkYolla(m, +b.dataset.no, b); };
+  }
+  async function arkYolla(m, no, b) {
+    b.disabled = true; linkNot('');
+    if (!m.hazir) { await (m.yuk ||= yukle(m)); if (!m.hazir) { m.yuk = null; b.disabled = false; return; } }
+    const j = await ark().yolla(no, 'meydan', m.kod);
+    if (j.hata) { b.disabled = false; if (gonderen === m) linkNot(cev(ark().HATA[j.hata] || ark().HATA.ag), 1); return; }
+    m.gitti.add(no); if (hedef?.no === no) hedef = null; if (gonderen === m) arkCiz(m);
   }
   async function yukle(s) {
     s.kod ||= kodUret(); $('linkTamam').disabled = true; linkNot(cev('Link hazırlanıyor…'));
@@ -56,7 +72,7 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
   $('linkVaz').onclick = () => { gonderen = null; $('linkSor').classList.add('hidden'); };
   $('linkTamam').onclick = async () => {
     const s = gonderen; if (!s) return; sfx.play('tap');
-    if (!s.hazir) { $('linkTamam').lastElementChild.textContent = cev('Linki gönder'); yukle(s); return; }
+    if (!s.hazir) { $('linkTamam').lastElementChild.textContent = cev('Linki gönder'); s.yuk = yukle(s); return; }
     const url = adres() + '#m' + s.kod, text = cev('Ski Cross\'ta sana meydan okuyorum! {0}, sürem {1}. Geçebilir misin?', baslik(s), sureYaz(s.ms));
     try {
       if (navigator.share) { await navigator.share({ text, url }); $('linkVaz').onclick(); } else { await navigator.clipboard.writeText(text + '\n' + url); linkNot(cev('Link kopyalandı. Arkadaşına yapıştır.')); }
@@ -106,8 +122,9 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
   }
 
   // ---------------- meydan okumalarım ----------------
+  const ozet = ([tur, no, ms]) => { const b = pistBilgi({ tur, no }); return b ? `${cev(b.ad)}, ${sureYaz(ms)}` : ''; };
   const yeni = () => (M().L || []).filter((m) => m.benim && m.n > (M().gor[m.kod] || 0)).length;
-  function rozet() { const n = yeni(), e = $('arkRozet'); e.textContent = n; e.classList.toggle('hidden', !n); }
+  function rozet() { const n = yeni() + (ark() ? ark().okunmamis() : 0), e = $('arkRozet'); e.textContent = n; e.classList.toggle('hidden', !n); }
   function listeCiz() {
     const L = M().L || [];
     $('mListem').innerHTML = L.length ? L.map((m) => {
@@ -117,12 +134,19 @@ export function createMeydan({ profile, sfx, basla, goster, ekranda, sigdir, adr
     }).join('') : `<p class="bos">${cev('Bir yarışı bitirince sonuç ekranında "Meydan oku" tuşuna bas, linki arkadaşına gönder. Sonucu burada görürsün.')}</p>`;
     for (const x of $('mListem').querySelectorAll('[data-kod]')) x.onclick = () => { sfx.play('tap'); ac(x.dataset.kod); };
   }
-  async function yenile() {
-    const b = M().bekle;
+  async function yenile(geldi) { // geldi: arkadaştan meydan okuma geldi
+    if (geldi) M().var = 1; const b = M().bekle;
     if (b && D.ad) try { await sor('meydanBitir', { ...b, k: anahtar(), ad: D.ad }, 15000); M().bekle = null; yaz(); } catch (e) { /* sonraki açılışta */ }
     if (!M().var || !D.k) return;
-    try { M().L = (await sor('meydanlar', { k: D.k })).meydan; yaz(); if (ekranda() === 'ark') listeCiz(); rozet(); } catch (e) { /* internet yok: eldeki liste kalır */ }
+    try { const once = M().L || []; M().L = (await sor('meydanlar', { k: D.k })).meydan; denenen(once); yaz(); if (ekranda() === 'ark') listeCiz(); rozet(); } catch (e) { /* internet yok: eldeki liste kalır */ }
   }
-  rozet();
-  return { kosu, oku, ac, eski: () => { A = null; durum = 'eski'; goster('meydan'); ciz(); }, yarisi, rakip, sonuc, rozet, ekran: () => { listeCiz(); yenile(); }, yenile, kapat: () => { son = null; }, get acik() { return A; } };
+  // meydan okumamı biri denedi: kart çıkar
+  function denenen(once) {
+    for (const m of M().L) {
+      if (!m.benim || m.n <= (M().gor[m.kod] || 0)) continue;
+      const e = once.find((q) => q.kod === m.kod), x = m.liste.find((q) => !q[2] && !(e && e.liste.some((w) => w[0] === q[0] && w[1] === q[1]))); if (!x) continue;
+      const f = (x[1] - m.ms) / 1000; ark()?.kart({ tur: 'denedi', ad: x[0], v: m.kod, s: `${ozet([m.tur, m.no, x[1]])} (${cev(f >= 0 ? '{0} sn öndesin' : '{0} sn geridesin', Math.abs(f).toFixed(2))})` });
+    }
+  }
+  return { ozet, hedefle: (h) => { hedef = h; }, kosu, oku, ac, eski: () => { A = null; durum = 'eski'; goster('meydan'); ciz(); }, yarisi, rakip, sonuc, rozet, ekran: () => { listeCiz(); yenile(); }, yenile, kapat: () => { son = null; }, get acik() { return A; } };
 }
