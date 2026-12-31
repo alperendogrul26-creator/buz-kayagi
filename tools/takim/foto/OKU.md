@@ -8,9 +8,9 @@ Sıra (hepsi aynı klasörde çalışır, yollar üretim makinesine aittir):
 1. `ham.py` ham modelin ön ve arka görüntüsü, yoğun nokta örneği
 2. `hiza.py` ön fotoğrafı, `hiza_arka.py <resim>` arka resmi modelin görüntüsüne esnetip oturtur
 3. `govde.py` ham modelden mont + pantolon ağı (mağaza 26 bin, yarış 11,4 bin üçgen)
-4. `doku2.py <takim klasörü>` atlas, `g_n`, `g_golge`, `g_bolge`, `g_serit`, iki paket; eldiveni küçültüp düzler
-5. `desen2.py <takim klasörü>` öbür 8 gövde desenini eski sayfalardan yeni atlasa taşır
-6. `bot2.py <bot.glb> <takim klasörü>` botu ayağa oturtur; `tm_*` (8 desen), `tn` (kabartma), `tr` (R toka = metal, G pürüz); paketlerden eski toka, taban ve bant parçalarını çıkarır. `doku2.py` her çalıştığında yeniden çalıştırılmalı.
+4. `el_ham.py` ham modelin elini kapalı ağ yapar; `eldiven3.py` parmakları baton çevresine kapatır (`el3.npz`), sağ el solun aynası; `doku3.py <takim klasörü>` atlas, `g_n`, `g_golge`, `g_bolge`, `g_serit`, iki paket, fotoğraf kumaşlı eldiven (beyaz koruma 2., kırmızı ayrıntı 3. renk)
+5. `desen3.py <takim klasörü>` öbür 8 gövde desenini eski sayfalardan yeni atlasa taşır, eldiven desenlerini çizer
+6. `bot2.py <bot.glb> <takim klasörü>` botu ayağa oturtur; `tm_*` (8 desen), `tn` (kabartma), `tr` (R toka = metal, G pürüz); paketlerden eski toka, taban ve bant parçalarını çıkarır. `doku3.py` her çalıştığında yeniden çalıştırılmalı.
 7. `../kr.cjs` + `../kr.py` mağaza küçük resimleri (`KOK=<public> node kr.cjs PORT yuva,yuva`; sayfası `../t.html`, gölgesiz çizer)
 
 `trellis.py` resimden model üretir (topluluk TRELLIS sayfası, giriş yapmadan kota vermeyebilir); `gor.py` bir GLB'yi dört yönden çizer.

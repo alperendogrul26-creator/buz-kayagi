@@ -64,7 +64,7 @@ export const ESYA = {
     B('buz', 'Buz Kristali', 3, { m: 'buz', c: ['#0a2a68', '#3d8fd0', '#dff6ff'], ch: ['Ana', 'Geçiş', 'Çatlak'], isik: .3 }),
   ] },
   eldiven: { ad: 'Eldiven', items: [
-    B('duz', 'Düz', 0, { m: 'serit', c: ['#1a1d23'], ch: ['Ana'] }),
+    B('duz', 'Düz', 0, { m: 'serit', c: ['#15171c', '#4b5059', '#a5161a'], ch: ['Ana', 'Koruma', 'Çizgi'] }),
     B('bantli', 'Bantlı', 0, { m: 'zikzak', c: ['#c8102e', '#f3f5f7'], ch: ['Ana', 'Bant'] }),
     B('parmak', 'Renkli Parmak', 0, { m: 'blok', c: ['#1c2b4d', '#f0b429'], ch: ['Ana', 'Parmaklar'] }),
     B('koruma', 'Korumalı', 1, { m: 'capraz', c: ['#14181f', '#d3122e'], ch: ['Ana', 'Koruma'] }),

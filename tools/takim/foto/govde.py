@@ -11,7 +11,7 @@ q_=np.load('sar.npz'); V,F=q_['V'],q_['F']; T('sar',len(F))
 B=open('/root/d/public/assets/takim/kayakci_yakin.bin','rb').read(); n=int.from_bytes(B[:4],'little'); J=json.loads(B[4:4+n]); mm=[q for q in J['parca'] if q['n']=='govde'][0]; v=mm['v']; o=4+n+mm['o']; OP=np.frombuffer(B,'<u2',v*3,o).reshape(-1,3)/65535*mm['b']+mm['a']; OF=np.frombuffer(B,'<u2',mm['i'],o+v*24).reshape(-1,3).astype(int)
 sm,_=trimesh.sample.sample_surface(trimesh.Trimesh(OP,OF,process=False),300000,seed=1); dd,jj=cKDTree(sm).query(V,workers=-1); k_=np.clip((dd-.007)/np.maximum(dd,1e-6),0,1)*np.clip((.66-V[:,1])/.06,0,1); V=V+(sm[jj]-V)*k_[:,None]   # paçadaki kopça ve bağcık çıkıntıları
 r=np.hypot(V[:,0]-.0065,V[:,2]-.018); X=np.abs(V[:,0]); sa=((X-.20)*.185-(V[:,1]-1.45)*.40)/(.185**2+.40**2)
-f=np.minimum(V[:,1]-.232,1.663-V[:,1]); f=np.minimum(f,np.maximum(r-.100,np.where(V[:,2]<.03,1.634,1.600)-V[:,1])); f=np.minimum(f,np.maximum(.05-V[:,2],1.600-V[:,1])); f=np.minimum(f,np.where((X>.24)&(V[:,1]<1.25)&(V[:,1]>.95),(KOL-sa)*.44,1.))
+f=np.minimum(V[:,1]-.232,1.663-V[:,1]); f=np.minimum(f,np.maximum(r-.100,np.where(V[:,2]<.03,1.634,1.600)-V[:,1])); f=np.minimum(f,np.maximum(.05-V[:,2],1.600-V[:,1])); f=np.minimum(f,np.where((X>.24)&(V[:,1]<1.25)&(V[:,1]>.95),-.034-((X-.375)*.099-(V[:,1]-1.02)*.990+(V[:,2]-np.where(V[:,0]>0,.012,.022))*.099),1.))
 A=sp.coo_matrix((np.ones(len(F)*6),(np.r_[F[:,0],F[:,1],F[:,2],F[:,1],F[:,2],F[:,0]],np.r_[F[:,1],F[:,2],F[:,0],F[:,0],F[:,1],F[:,2]])),(len(V),)*2).tocsr(); W=sp.diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1))@A
 kw=np.clip((.40-V[:,1])/.05,0,1)[:,None]
 for _ in range(22): V=V+kw*.6*(W@V-V)

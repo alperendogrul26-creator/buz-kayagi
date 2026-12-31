@@ -288,7 +288,8 @@ function malzeme(renk, yuzey, magaza, tek) {
       .replace('#include <normal_fragment_maps>', 'vec3 tkN = vec3(tkY.xy * 2.0 - 1.0, 0.0); tkN.z = sqrt(max(0.0, 1.0 - dot(tkN.xy, tkN.xy))); normal = normalize(tbn * tkN);')
       // ışıyan desenler + kumaşın kenarında yumuşak gök ışığı
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += tkR.rgb * tkR.a;
-        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.22 * smoothstep(0.45, 0.7, tkY.b); }`)
+        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.22 * smoothstep(0.45, 0.7, tkY.b); }
+        totalEmissiveRadiance += (tkR.rgb + 0.004) * vec3(0.92, 0.96, 1.04) * 0.26 * uFilm * smoothstep(0.30, 0.0, max(tkR.r, max(tkR.g, tkR.b)));`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${magaza ? 'float tkC = (1.0 - smoothstep(0.17, 0.26, tkY.b)) * (1.0 - tkY.a); material.clearcoat *= tkC; material.roughness = mix(material.roughness, 0.42, tkC);' : ''}`);
   };
