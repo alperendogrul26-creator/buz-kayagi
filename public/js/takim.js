@@ -10,6 +10,7 @@ import { createRig, createSkierAnim, P0 } from './skieranim.js';
 export const iskeletSaat = { an: 0, erken: true };
 import { CAM, gorunum } from './esya.js';
 import { dosya } from './dosya.js';
+import { uFilm } from './film.js';
 
 const yol = (ad) => dosya('takim/' + ad); // içerik damgalı adres: telefon yeni kodla eski eşya dosyasını karıştırmaz
 const POLE_LEN = 1.02; // tutma yerinden batonun ucuna
@@ -72,7 +73,7 @@ function parcalar(G) {
   const tepe = { bar: [['bar_yaris', 'd_parca'], ['barm_yaris', 'd_celik']], mohawk: [['top_mohawk', 'd_kopuk']], cene: [['c_tam', 'cene']], ayi: [['ear_ayi', 'd_tuy'], ['earin_ayi', 'd_kopuk']], tilki: [['ear_tilki', 'd_tuy'], ['earin_tilki', 'd_kopuk']], kristal: [['top_kristal', 'kristal']], ponpon: [['ponpon', 'd_ic']] };
   for (const q of k.top || []) L.push(...tepe[q]);
   for (const i of [0, 1]) {
-    L.push(['bt_k' + i, 'bot'], ['bt_t' + i, 'd_toka'], ['bt_s' + i, 'd_lastik'], ['bt_b' + i, 'd_bant'], ['kt_' + s + i, 'kayak'], ['ks_' + s + i, 'd_yan'], ['ke_' + s + i, 'd_celik'],
+    L.push(['bt_k' + i, 'bot'], ['kt_' + s + i, 'kayak'], ['ks_' + s + i, 'd_yan'], ['ke_' + s + i, 'd_celik'],
       ['kp' + i, 'd_lastik'], ['kg' + i, 'd_bag'], ['kc' + i, 'd_lastik'], ['bs_' + b + i, 'saft'], ['bg' + i, 'd_tut'], ['bk' + i, 'd_tut'], ['bm' + i, 'd_celik']);
   }
   return L;
@@ -191,7 +192,7 @@ export class Takim {
   onIndir(benim, bot) {
     const L = new Set(), ekle = (kl, g) => {
       const G = gorunum(g), k = G.kask.e;
-      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'bn', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
+      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'tr', 'bn', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
     };
     ekle(this.az ? 't1/' : 't/', benim); for (const g of bot) ekle('t1/', g);
     for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(yol(k + '.webp')).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
@@ -279,14 +280,15 @@ function malzeme(renk, yuzey, magaza, tek) {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 tkP;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntkP = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tkZ; uniform int tkNo; varying vec3 tkP;');
     }
+    s.uniforms.uFilm = uFilm; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFilm;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <map_fragment>', (tek ? `if (tkNo >= 0) { vec3 z = texture2D(tkZ, (vMapUv * vec2(${EN}.0, ${BOY}.0) - ${PAY}.0) / ${1024 - 2 * PAY}.0).rgb; if ((tkNo == 0 ? z.r : z.g) < 0.5 || (tkNo == 0 && tkP.y < 0.96) || (tkNo == 1 && abs(tkP.x) > 0.3)) discard; } if (!gl_FrontFacing) diffuseColor.rgb *= 0.22;\n` : '') + 'vec4 tkR = texture2D(map, vMapUv), tkY = texture2D(normalMap, vNormalMapUv); diffuseColor.rgb *= tkR.rgb;')
+      .replace('#include <map_fragment>', (tek ? `if (tkNo >= 0) { vec3 z = texture2D(tkZ, (vMapUv * vec2(${EN}.0, ${BOY}.0) - ${PAY}.0) / ${1024 - 2 * PAY}.0).rgb; if ((tkNo == 0 ? z.r : z.g) < 0.5 || (tkNo == 0 && tkP.y < 0.96) || (tkNo == 1 && abs(tkP.x) > 0.3)) discard; } if (!gl_FrontFacing) diffuseColor.rgb *= 0.22;\n` : '') + 'vec4 tkR = texture2D(map, vMapUv), tkY = texture2D(normalMap, vNormalMapUv); diffuseColor.rgb *= tkR.rgb; { float mx = max(tkR.r, max(tkR.g, tkR.b)), dy = (mx - min(tkR.r, min(tkR.g, tkR.b))) / max(mx, 0.02); diffuseColor.rgb *= mix(1.0, mix(0.62, 0.30, dy * smoothstep(0.03, 0.25, mx)), uFilm); }')   // film pozu parlak: canlı renkler pembeye kaçmasın
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tkY.b;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = tkY.a;')
       .replace('#include <normal_fragment_maps>', 'vec3 tkN = vec3(tkY.xy * 2.0 - 1.0, 0.0); tkN.z = sqrt(max(0.0, 1.0 - dot(tkN.xy, tkN.xy))); normal = normalize(tbn * tkN);')
       // ışıyan desenler + kumaşın kenarında yumuşak gök ışığı
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += tkR.rgb * tkR.a;
-        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.95 * smoothstep(0.45, 0.7, tkY.b); }`)
+        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.22 * smoothstep(0.45, 0.7, tkY.b); }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${magaza ? 'float tkC = (1.0 - smoothstep(0.17, 0.26, tkY.b)) * (1.0 - tkY.a); material.clearcoat *= tkC; material.roughness = mix(material.roughness, 0.42, tkC);' : ''}`);
   };
@@ -330,7 +332,7 @@ export function createTakimSkier(A, color, look, o = {}) {
   const plan = (G, look) => {
     const st = (look && look.stickers) || {}, k = G.kask, ke = k.e, y = ke.sekil === 'bere', t = ke.sekil === 'pelus', R3 = (c) => ({ a: V3(c[0]), b: V3(c[1]), c: V3(c[2]) }), im = (q) => [q.e.id, ...q.c].join();
     const cam = CAM[G.gozluk.c[1]], z = parlak(G.gozluk.c[2]) > 0.55 ? '#14171c' : '#f2f4f7', cene = ke.id === 'alev' ? [k.c[1], k.c[2]] : [k.c[0], k.c[1]], P = [];
-    // r: renk dokusu, y: yüzey dokusu; sayfalar değer adı -> dosya
+    // r: renk dokusu, y: yüzey dokusu; sayfalar değer adı -> dosya. Botun yüzey sayfası tr: R toka (metal), G pürüz
     const r = (yer, ad, im, u = {}, s = {}, ek) => P.push({ h: 'r', yer, ad, im, u, s, ek }), yz = (yer, ad, im, u = {}, s = {}) => P.push({ h: 'y', yer, ad, im, u, s });
     r('govde', 'govde', im(G.mont) + im(G.pantolon) + im(G.eldiven), { ...Object.fromEntries(['mont', 'pantolon', 'eldiven'].flatMap((q, i) => ['a', 'b', 'c'].map((h, j) => [h + (i + 1), V3(G[q].c[j])]))), isiklar: new THREE.Vector3(G.mont.e.isik || 0, G.pantolon.e.isik || 0, G.eldiven.e.isik || 0) },
       { z: 'g_bolge', n: 'g_golge', m1: 'g_' + G.mont.e.m, m2: 'g_' + G.pantolon.e.m, m3: 'g_' + G.eldiven.e.m });
@@ -345,7 +347,7 @@ export function createTakimSkier(A, color, look, o = {}) {
     const D = { lastik: '#07080a', astar: '#050506', bant: '#15171c', celik: '#c8ced6', cerceve: G.gozluk.c[0], altin: G.gozluk.c[0], parca: k.c[1], kopuk: k.c[1], tuy: k.c[0], ic: t ? k.c[0] : k.c[1], toka: G.bot.c[2], yan: G.kayak.c[1], bag: G.kayak.c[2], tut: G.baton.c[2] };
     for (const q in D) { r('d_' + q, 'duz', D[q], { a: V3(D[q]) }); yz('d_' + q, 'duz', 1, { puruz: DUZ[q][0], metal: DUZ[q][1] }); }
     yz('govde', 'govde', 1, {}, { n: 'g_n', r: 'g_golge' }); yz('kask', 'kask', ke.id, { guc: t ? 1.2 : 1, metal: ke.metal || 0, cila: ke.mat ? 0.45 : 0.16, cilaVar: y || t ? 0 : 1 }, { n: 'hn_' + ke.sekil, r: 'hr_' + ke.sekil });
-    yz('bot', 'kabart', 1, { puruz: 0.17, metal: 0, guc: 1 }, { n: 'tn' }); yz('maske', 'kabart', 1, { puruz: 0.93, metal: 0, guc: 1 }, { n: 'bn' });
+    yz('bot', 'kask', 1, { guc: 1, metal: 0.85, cila: 0.3, cilaVar: 1 }, { n: 'tn', r: 'tr' }); yz('maske', 'kabart', 1, { puruz: 0.93, metal: 0, guc: 1 }, { n: 'bn' });
     for (const [q, p, m] of [['cene', 0.16, 0], ['kristal', 0.08, 0], ['cam', 0.08, 0.85], ['kayak', 0.15, 0], ['kayis', 0.8, 0], ['saft', 0.22, 0.35]]) yz(q, 'duz', 1, { puruz: p, metal: m });
     return P.filter((q) => son.get(q.h + q.yer) !== q.im);
   };

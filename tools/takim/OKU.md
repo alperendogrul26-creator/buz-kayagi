@@ -13,6 +13,8 @@
 - `kr.cjs`, `kr.py`: mağazanın küçük resimleri, oyunun kendi modelinden çizilir
 - `glb.py`: ortak GLB okuyucu
 
+Gövde ve bot 31 Ara 2026'da `foto/` klasöründeki betiklerle yenilendi (bkz. `foto/OKU.md`); aşağıdaki sıra öbür eşyalar ve eski gövde içindir.
+
 Sıra: `desen.py` → `govde3.py` → `eldiven.py` → `eldoku.py` → `elboya.py` → `parca.py h` ve `parca.py y` → `sayfa.py` → `kr.cjs` → `kr.py`
 
 Betiklerin içindeki `/tmp/k` ve `/home/user/g` yolları üretimin yapıldığı makineye aittir (`desen.py` orada
