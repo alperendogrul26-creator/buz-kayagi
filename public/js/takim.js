@@ -115,10 +115,11 @@ const ORTAK = `precision highp float; varying vec2 v; uniform sampler2D m, n, r,
 // renk dokusu: rgb renk, a ışıma payı
 const RENK = {
   desen: 'void main(){ vec3 k = texture2D(m, v).rgb; gl_FragColor = vec4(lin(mix3(k, a, b, c)), k.g * isik); }',
+  kask: 'void main(){ vec3 k = texture2D(m, v).rgb; float p = texture2D(r, v).b; gl_FragColor = vec4(mix(lin(mix3(k, a, b, c)), lin(vec3(0.150, 0.155, 0.170) * k.b * 2.0), p), k.g * isik); }', // p: kulaklık ve iç kumaş, kask rengine boyanmaz
   yatik: 'void main(){ vec3 k = texture2D(m, v.yx).rgb; gl_FragColor = vec4(lin(mix3(k, a, b, c)), 0.0); }',
   duz: 'void main(){ gl_FragColor = vec4(lin(a), 0.0); }',
   kristal: 'void main(){ vec3 k = mix(b * vec3(0.16, 0.32, 0.62), mix(b, vec3(1.0), 0.30), v.x) * (0.62 + 0.55 * (1.0 - v.y)); gl_FragColor = vec4(lin(min(k, vec3(1.0))), (0.10 + 0.55 * pow(max(0.0, 1.0 - v.x), 1.5)) * 0.8); }',
-  cam: 'void main(){ float t = abs(v.x - 0.5) * 2.0; vec3 k = t < 0.46 ? mix(a, b, t / 0.46) : mix(b, c, (t - 0.46) / 0.54); k = mix(k * 0.72, k * 0.88 + 0.12, 1.0 - v.y); gl_FragColor = vec4(lin(k), 0.0); }',
+  cam: 'void main(){ float t = abs(v.x - 0.5) * 2.0; vec3 k = t < 0.46 ? mix(a, b, t / 0.46) : mix(b, c, (t - 0.46) / 0.54); k *= 0.30 + 1.05 * texture2D(m, v).r; k = mix(k * 0.80, k * 0.92 + 0.08, 1.0 - v.y); gl_FragColor = vec4(lin(k), 0.0); }',
   govde: `uniform sampler2D m1, m2, m3; uniform vec3 a1, b1, c1, a2, b2, c2, a3, b3, c3; uniform vec3 isiklar;
     void main(){ vec3 w = texture2D(z, v).rgb; w /= max(0.001, w.r + w.g + w.b); vec3 k1 = texture2D(m1, v).rgb, k2 = texture2D(m2, v).rgb, k3 = texture2D(m3, v).rgb;
       vec3 t = w.r * mix3(k1, a1, b1, c1) + w.g * mix3(k2, a2, b2, c2) + w.b * mix3(k3, a3, b3, c3);
@@ -192,7 +193,7 @@ export class Takim {
   onIndir(benim, bot) {
     const L = new Set(), ekle = (kl, g) => {
       const G = gorunum(g), k = G.kask.e;
-      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'tr', 'bn', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
+      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'tr', 'bn', 'cl', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
     };
     ekle(this.az ? 't1/' : 't/', benim); for (const g of bot) ekle('t1/', g);
     for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(yol(k + '.webp')).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
@@ -288,7 +289,8 @@ function malzeme(renk, yuzey, magaza, tek) {
       .replace('#include <normal_fragment_maps>', 'vec3 tkN = vec3(tkY.xy * 2.0 - 1.0, 0.0); tkN.z = sqrt(max(0.0, 1.0 - dot(tkN.xy, tkN.xy))); normal = normalize(tbn * tkN);')
       // ışıyan desenler + kumaşın kenarında yumuşak gök ışığı
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += tkR.rgb * tkR.a;
-        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.22 * smoothstep(0.45, 0.7, tkY.b); }`)
+        { float fr = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); totalEmissiveRadiance += (tkR.rgb * 0.6 + 0.05) * vec3(0.62, 0.74, 0.95) * fr * fr * fr * 0.22 * smoothstep(0.45, 0.7, tkY.b); }
+        totalEmissiveRadiance += (tkR.rgb + 0.004) * vec3(0.92, 0.96, 1.04) * 0.26 * uFilm * smoothstep(0.30, 0.0, max(tkR.r, max(tkR.g, tkR.b)));`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         ${magaza ? 'float tkC = (1.0 - smoothstep(0.17, 0.26, tkY.b)) * (1.0 - tkY.a); material.clearcoat *= tkC; material.roughness = mix(material.roughness, 0.42, tkC);' : ''}`);
   };
@@ -336,11 +338,11 @@ export function createTakimSkier(A, color, look, o = {}) {
     const r = (yer, ad, im, u = {}, s = {}, ek) => P.push({ h: 'r', yer, ad, im, u, s, ek }), yz = (yer, ad, im, u = {}, s = {}) => P.push({ h: 'y', yer, ad, im, u, s });
     r('govde', 'govde', im(G.mont) + im(G.pantolon) + im(G.eldiven), { ...Object.fromEntries(['mont', 'pantolon', 'eldiven'].flatMap((q, i) => ['a', 'b', 'c'].map((h, j) => [h + (i + 1), V3(G[q].c[j])]))), isiklar: new THREE.Vector3(G.mont.e.isik || 0, G.pantolon.e.isik || 0, G.eldiven.e.isik || 0) },
       { z: 'g_bolge', n: 'g_golge', m1: 'g_' + G.mont.e.m, m2: 'g_' + G.pantolon.e.m, m3: 'g_' + G.eldiven.e.m });
-    r('kask', 'desen', im(k) + st.helmet, { ...R3(k.c), isik: ke.isik || 0 }, { m: 'hm_' + ke.m }, () => cikartmalar(A, G, 'kask', st.helmet));
+    r('kask', 'kask', im(k) + st.helmet, { ...R3(k.c), isik: ke.isik || 0 }, { m: 'hm_' + ke.m, r: 'hr_' + ke.sekil }, () => cikartmalar(A, G, 'kask', st.helmet));
     r('bot', 'desen', im(G.bot), { ...R3(G.bot.c), isik: G.bot.e.isik || 0 }, { m: 'tm_' + G.bot.e.m });
     r('maske', 'desen', im(G.maske), { ...R3(G.maske.c), isik: 0 }, { m: 'bm_' + G.maske.e.m });
     if (ke.sekil === 'tam') r('cene', 'desen', cene.join(), { ...R3([cene[0], cene[1], cene[1]]), isik: 0 }, { m: 'cm' });
-    r('kristal', 'kristal', k.c[1], { b: V3(k.c[1]) }); r('cam', 'cam', G.gozluk.c[1], { a: V3(cam[1]), b: V3(cam[2]), c: V3(cam[3]) });
+    r('kristal', 'kristal', k.c[1], { b: V3(k.c[1]) }); r('cam', 'cam', G.gozluk.c[1], { a: V3(cam[1]), b: V3(cam[2]), c: V3(cam[3]) }, { m: 'cl' });
     r('kayak', 'desen', im(G.kayak) + st.skis, { ...R3(G.kayak.c), isik: G.kayak.e.isik || 0 }, { m: 'km_' + G.kayak.e.m }, () => cikartmalar(A, G, 'kayak', st.skis));
     r('kayis', 'desen', G.gozluk.e.k + G.gozluk.c[2], { ...R3([G.gozluk.c[2], z, z]), isik: 0 }, { m: 'sm_' + G.gozluk.e.k });
     r('saft', 'yatik', im(G.baton), R3(G.baton.c), { m: 'pm_' + G.baton.e.m });

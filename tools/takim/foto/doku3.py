@@ -15,8 +15,8 @@ def tan(P,F,uv):
     E1=P[F[:,1]]-P[F[:,0]]; E2=P[F[:,2]]-P[F[:,0]]; U1=uv[F[:,1]]-uv[F[:,0]]; U2=uv[F[:,2]]-uv[F[:,0]]; dt=U1[:,0]*U2[:,1]-U1[:,1]*U2[:,0]; dt=np.where(np.abs(dt)<1e-14,1e-14,dt); return (E1*U2[:,1:]-E2*U1[:,1:])/dt[:,None],(E2*U1[:,:1]-E1*U2[:,:1])/dt[:,None]
 def cer(tid,N_,TB): tt=nrm(TB[0][tid]-N_*(TB[0][tid]*N_).sum(1,keepdims=True)); bb=np.cross(N_,tt); return tt,bb*np.sign((bb*TB[1][tid]).sum(1,keepdims=True))
 
-M=np.load('g_ham.npz'); E=np.load('/mnt/project-files/buz-kayagi/aksesuar/uretim/oyun/eldiven_uv.npz')
-at=xatlas.Atlas(); at.add_mesh(M['YV'].astype('f4'),M['YF'].astype('u4'),M['YN'].astype('f4')); at.add_mesh((E['P']*1.45).astype('f4'),E['F'].astype('u4'),E['N'].astype('f4'),np.ascontiguousarray(E['uv'].astype('f4')))
+M=np.load('g_ham.npz'); E=np.load('el3.npz')
+at=xatlas.Atlas(); at.add_mesh(M['YV'].astype('f4'),M['YF'].astype('u4'),M['YN'].astype('f4')); at.add_mesh((E['P0']*1.7).astype('f4'),E['F'].astype('u4'),E['N0'].astype('f4'))
 co=xatlas.ChartOptions(); co.max_iterations=4; co.max_cost=16.; co.normal_deviation_weight=.35; co.normal_seam_weight=.3; co.roundness_weight=.02; co.straightness_weight=3.; co.use_input_mesh_uvs=True
 po=xatlas.PackOptions(); po.resolution=S; po.padding=12; po.bilinear=True; po.blockAlign=False; at.generate(co,po); T_('atlas',at.chart_count,at.width,at.height,at.utilization)
 vm,F,U=at[0]; F=F.astype(int); U=U.astype(float); P,Nn=M['YV'][vm],M['YN'][vm]; evm,eF,eU=at[1]; eF=eF.astype(int); eU=eU.astype(float)
@@ -52,7 +52,9 @@ ax=np.abs(lp[:,0]); gov_=ss(.262,.250,ax+.30*np.clip(1.40-lp[:,1],-.2,0)*0-.16*n
 yb=lp[:,1]; kav=.158-.085*np.clip((yb-1.02)/.30,0,1)**1.7+.0*yb; ey_=ax-kav; pn=ss(-.0008,.0008,ey_)*ss(1.352,1.349,yb+.25*np.clip(ax-.10,0,1))*(1-kol_); bi=pn*ss(.0135,.0120,ey_); tr=sirt*(1-kol_)
 ro=np.abs(yb-(1.405+.35*ax*ax)); roba=ss(.0042,.0030,ro)*(1-kol_)
 arr=arr*(1-tr)+tr*np.maximum(pn*(1-bi),roba); arw=arw*(1-tr)+tr*bi
-ro_=visb*(1-vis); r=vis*fr+ro_*frb+(1-vis-ro_)*arr; g=vis*fw+ro_*fwb+(1-vis-ro_)*arw; # pantolon: fotoğraftaki kopuk parçalar yerine kalçadan paçaya kesintisiz yan şerit
+ro_=visb*(1-vis); frb=frb*(1-tr)+arr*tr; fwb=fwb*(1-tr)+arw*tr; r=vis*fr+ro_*frb+(1-vis-ro_)*arr; g=vis*fw+ro_*fwb+(1-vis-ro_)*arw
+kq=np.nonzero(yuk>.01)[0]; ic=ss(.0,.25,-(ln[:,0]*_rx+ln[:,2]*_rz)/_rr)*ss(.205,.185,_rr); K_=cKDTree(lp[kq[::16]]); D_,j_=K_.query(lp[kq],k=40,workers=-1); w_=np.exp(-(D_/.010)**2)*(((ln[kq[::16]][j_]*ln[kq][:,None]).sum(-1)>-.1)+1e-3); hs=np.zeros(len(lp)); hs[kq]=ss(.38,.52,(ic[kq[::16]][j_]*w_).sum(1)/w_.sum(1)); on_f=ss(.05,.07,lp[:,2])*(np.abs(lp[:,0]-.0065)<.035); dis_f=np.maximum(on_f*vis,ro_*(1-hs)); rk=hs+(1-hs)*r*dis_f; r=r*(1-yuk)+yuk*rk; g=g*(1-yuk)
+ # pantolon: fotoğraftaki kopuk parçalar yerine kalçadan paçaya kesintisiz yan şerit
 sgn=np.sign(lp[:,0]); hy=np.arange(.26,.98,.02); mer=np.zeros((2,len(hy),2))
 for q_,s_ in enumerate((-1,1)):
     for w_,h_ in enumerate(hy): k_=(np.abs(P[:,1]-h_)<.018)&(P[:,0]*s_>.0); c_=P[k_]; mer[q_,w_]=[(c_[:,0].min()+c_[:,0].max())/2,(c_[:,2].min()+c_[:,2].max())/2]
@@ -70,18 +72,32 @@ dk=lambda d,w=.0016: np.exp(-(d/w)**2)
 dik=np.clip(tr*(dk(np.abs(ro-.0065))+dk(np.abs(ey_-.0145))*pn+dk(np.abs(ey_+.0015))*pn+dk(ax)*ss(1.40,1.39,yb)*.7)+PA*(1-vis)*(dk(np.abs(ln[:,2]))*0),0,1)
 arka=1.12*sh*(1+.06*dok)*(1-.38*dik); on_=fd**.85*(1-.35*(1-np.clip(sh,.6,1.2))); onb=fdb**.85*(1-.35*(1-np.clip(sh,.6,1.2))); g_=vis*on_+ro_*onb+(1-vis-ro_)*arka
 pur=np.clip(.84-.05*np.clip(cv,-1,1)-.06*g+.02*dok,.6,.95)
-# eldiven: eski sayfalardan
-ey,ex,et_,eb=ras(eU,eF,S); EP=E['P'][evm]; EN=E['N'][evm]; Eu=E['uv'][evm]; eln=nrm((EN[eF[et_]]*np.clip(eb,0,1)[...,None]).sum(1)); esu=(Eu[eF[et_]]*eb[...,None]).sum(1); e1,b1=cer(et_,eln,tan(EP,eF,eU)); e0,b0=cer(et_,eln,tan(EP,eF,Eu))
-def eski(ad): I=np.array(Image.open(ESKI+'t/'+ad+'.webp').convert('RGB').resize((S,S),Image.BILINEAR)).astype('f4'); return np.stack([N.map_coordinates(I[...,c],[esu[:,1]*S-.5,esu[:,0]*S-.5],order=1,mode='nearest') for c in range(3)],-1)
+# eldiven: ham modelin eli (baton tutar hâli eldiven3.py), kumaşı fotoğraflardan; bütün hesap ham duruşta
+ey,ex,et_,eb=ras(eU,eF,S); EP=E['P0'][evm]; EN=E['N0'][evm]; ep=(EP[eF[et_]]*eb[...,None]).sum(1); eln=nrm((EN[eF[et_]]*np.clip(eb,0,1)[...,None]).sum(1)); e1,b1=cer(et_,eln,tan(EP,eF,eU))
+kel=np.nonzero((hp[:,0]>.24)&(hp[:,1]<1.12)&(hp[:,1]>.75))[0]; d_,i_=cKDTree(hp[kel]).query(ep,k=6,workers=-1); i_=kel[i_]; w_=np.exp(-(d_/.0016)**2)*(((hn[i_]*eln[:,None]).sum(-1)>.2)+1e-4)+1e-12; w_/=w_.sum(1,keepdims=True); ewn=nrm((hn[i_]*w_[...,None]).sum(1)); ewn=np.where(((ewn*eln).sum(1)>.2)[:,None],ewn,eln)
+epx,epy=W_/2+ep[:,0]*PPM,H_-20-ep[:,1]*PPM; ipy,ipx=np.clip(epy,0,H_-1).astype(int),np.clip(epx,0,W_-1).astype(int); epb=W_/2-ep[:,0]*PPM; ipb=np.clip(epb,0,W_-1).astype(int)
+ev1=(dz[ipy,ipx]-ep[:,2]<.010)*ss(.10,.38,eln[:,2]); ev2=(ep[:,2]-dzb[ipy,ipb]<.010)*ss(.10,.38,-eln[:,2]); ek_=lambda A,X: N.map_coordinates(A,[epy-.5,X-.5],order=1,mode='nearest')
+Le1,Le2=ek_(L,epx),ek_(Lb,epb); er1,ew1,er2,ew2=ek_(R_,epx),ek_(W1,epx),ek_(Rb2,epb),ek_(Wb2,epb); k1,k2=np.median(Le1[(ev1>.8)&(er1+ew1<.05)]),np.median(Le2[(ev2>.8)&(er2+ew2<.05)]); print('eldiven deri',k1,k2)
+fo=lambda Lx,rx,wx,k0: np.clip(Lx/np.exp((1-rx-wx)*np.log(k0)+rx*np.log(LR)+wx*np.log(LW)),.35,2.6)
+def ecuk(n,s):
+    j=kel[np.random.default_rng(s).choice(len(kel),n,replace=False)]; D,q2=cKDTree(hp[j]).query(ep,k=32,workers=-1); v=hp[j][q2]-ep[:,None]; w=((hn[j][q2]*ewn[:,None]).sum(-1)>-.2)*1.; R=np.sqrt((w*D*D).sum(1)/np.maximum(w.sum(1),1)); c=((v*ewn[:,None]).sum(-1)*w).sum(1)/np.maximum(w.sum(1),1)/np.maximum(R,1e-4); return c-np.median(c)
+ec=.6*ecuk(60000,1)/.12+.6*ecuk(15000,2)/.15; esh=np.where(ec>0,1/(1+.8*np.clip(ec,0,2)),1-.30*np.clip(ec,-1.5,0)); eb1=ev1; eb2=ev2*(1-ev1); eb0=1-eb1-eb2
+deri=N.gaussian_filter(rg.normal(size=(S,S)),1.1); deri=(deri/deri.std())[ey,ex]; esade=esh*(1+.07*deri)
+est=eb1*fo(Le1,er1,ew1,k1)**.8*(.6+.4*esh)+eb2*fo(Le2,er2,ew2,k2)**.8*(.6+.4*esh)+eb0*esade
+eD=np.array([.1,-1,.1])/np.sqrt(1.02); eB=np.array([1,0,.3]); eB=nrm(eB-eD*(eB@eD)); eAa=np.cross(eB,eD); eq=(ep-np.array([.375,1.02,.012]))@np.stack([eD,eB,eAa],1)   # el boyunca, el sırtına, enine
+kal=lambda m: np.clip(m,0,1)
+eA=kal(eb1*ew1+eb2*ew2)*ss(-.031,-.026,eq[:,0]); eR=kal(eb1*er1+eb2*er2)*(1-eA)*ss(-.031,-.026,eq[:,0])
+epur=np.clip(.52+.10*eA+.10*np.clip(ec,-1,1)+.05*deri,.32,.8); ebl=np.stack([np.clip(est*127.5,18,255),epur*255,epur*0+127.5],-1)
+esr=np.stack([eA*255,eR*255,eA*0+127.5],-1); esu=np.zeros((len(ey),2))
 ok=np.zeros((S,S),bool); ok[yy,xx]=True; ok[ey,ex]=True; jd=N.distance_transform_edt(~ok,return_distances=False,return_indices=True)
 def yaz(ad,v,ev,kayipsiz=False):
     o=np.zeros((S,S,3),'f4'); o[ey,ex]=ev; o[yy,xx]=v; o=o[jd[0],jd[1]]; im=Image.fromarray(np.clip(o+.5,0,255).astype('u1'))
     if kayipsiz: im.resize((1024,1024),Image.BILINEAR).save(OUT+'t/'+ad+'.webp',lossless=True); im.resize((512,512),Image.BILINEAR).save(OUT+'t1/'+ad+'.webp',lossless=True); return
     im.save(OUT+'t/'+ad+'.webp',quality=93,method=3); im.resize((S//2,S//2),Image.LANCZOS).save(OUT+'t1/'+ad+'.webp',quality=92,method=3)
 wn=np.where(((wn*ln).sum(1)>.12)[:,None],wn,ln); ts=np.stack([(wn*tt).sum(1),(wn*bb).sum(1),(wn*ln).sum(1)],-1)
-s=eski('g_n')/127.5-1; ew=nrm(e0*s[:,:1]+b0*s[:,1:2]+eln*np.maximum(s[:,2:],.05)); es=np.stack([(ew*e1).sum(1),(ew*b1).sum(1),(ew*eln).sum(1)],-1)
+es=np.stack([(ewn*e1).sum(1),(ewn*b1).sum(1),(ewn*eln).sum(1)],-1)
 yaz('g_n',ts*127.5+128,es*127.5+128); yaz('g_bolge',np.stack([MO,PA,MO*0],-1)*255,np.array([0,0,255.])[None].repeat(len(ey),0),True)
-yaz('g_golge',np.stack([np.clip(g_*127.5,20,255),pur*255,pur*0+127.5],-1),eski('g_golge')); yaz('g_serit',np.stack([r*255,g*255,r*0+127.5],-1),eski('g_serit')); T_('sayfalar')
+yaz('g_golge',np.stack([np.clip(g_*127.5,20,255),pur*255,pur*0+127.5],-1),ebl); yaz('g_serit',np.stack([r*255,g*255,r*0+127.5],-1),esr); T_('sayfalar')
 # ağırlık: eski gövdeden
 def paketOku(f,ad):
     B=open(ESKI+f,'rb').read(); n=int.from_bytes(B[:4],'little'); J=json.loads(B[4:4+n]); m=[m for m in J['parca'] if m['n']==ad][0]; o=4+n+m['o']; v=m['v']; q=lambda t,c,k,o_: np.frombuffer(B,t,c*k,o+o_).reshape(-1,k)
@@ -93,6 +109,7 @@ def agirlik(V,Nn,F):
     return W/W.sum(1,keepdims=True)
 WY=agirlik(M['YV'],M['YN'],M['YF'])[vm]; m=hafif.sade(trimesh.Trimesh(P,F,vertex_normals=Nn,visual=trimesh.visual.TextureVisuals(uv=U),process=False),11400,.4); LV=np.asarray(m.vertices); d_,j_=cKDTree(P).query(LV,k=3); w=1/(d_+1e-4); WL=(WY[j_]*w[...,None]).sum(1); WL/=WL.sum(1,keepdims=True)
 G=dict(Y=(P,Nn,U,F,WY),L=(LV,np.asarray(m.vertex_normals),np.asarray(m.visual.uv),np.asarray(m.faces),WL)); T_('ağ',len(F),len(P),len(m.faces),len(LV)); el_vm,el_F,el_uv=evm,eF,eU
+Em=hafif.sade(trimesh.Trimesh(E['P0'][evm],eF,vertex_normals=EN,visual=trimesh.visual.TextureVisuals(uv=eU),process=False),1300,.4)
 def kodla(ad,V,Nn,U,F,W=None,kemik=None):
     n=len(V); assert n<65536,(ad,n); a,b=V.min(0),np.maximum(np.ptp(V,axis=0),1e-6); c,d=U.min(0),np.maximum(np.ptp(U,axis=0),1e-6)
     q=np.round((V-a)/b*65535).astype('<u2').tobytes()+np.round(np.clip(nrm(Nn),-1,1)*32767).astype('<i2').tobytes()+np.round((U-c)/d*65535).astype('<u2').tobytes()
@@ -102,27 +119,16 @@ def kodla(ad,V,Nn,U,F,W=None,kemik=None):
     return dict(n=ad,v=n,i=int(F.size),k=-1 if kemik is None else kemik,a=r6(a),b=r6(b),c=r6(c),d=r6(d)),q
 def yuzNo(uv,F):
     T_=uv[F]*S; e1=T_[:,1]-T_[:,0]; e2=T_[:,2]-T_[:,0]; ar=np.abs(e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0])/2; kk=np.ceil(ar*4+6).astype(int); id=np.repeat(np.arange(len(F)),kk); r=np.random.default_rng(1).random((len(id),2)); w=r.sum(1)>1; r[w]=1-r[w]; b=np.c_[1-r.sum(1),r]; ix=np.clip((T_[id]*b[...,None]).sum(1).astype(int),0,S-1); tid=np.full((S,S),-1); tid[ix[:,1],ix[:,0]]=id; j=N.distance_transform_edt(tid<0,return_distances=False,return_indices=True); return tid[j[0],j[1]]
-TID=yuzNo(E['uv'],E['F']); assert (el_vm[el_F]==E['F']).all()
-def eluv(U):
-    t=TID[np.clip((U[:,1]*S).astype(int),0,S-1),np.clip((U[:,0]*S).astype(int),0,S-1)]; A=E['uv'][E['F'][t]]; e1=A[:,1]-A[:,0]; e2=A[:,2]-A[:,0]; c=U-A[:,0]; det=e1[:,0]*e2[:,1]-e1[:,1]*e2[:,0]; det=np.where(np.abs(det)<1e-12,1e-12,det); u=np.clip((c[:,0]*e2[:,1]-c[:,1]*e2[:,0])/det,-.2,1.2); v=np.clip((e1[:,0]*c[:,1]-e1[:,1]*c[:,0])/det,-.2,1.2); B=np.c_[1-u-v,u,v]; return (el_uv[el_F[t]]*B[...,None]).sum(1)
-
-def eldivenBicim(q,m_,ad,Sk):   # şişkin eldiveni küçült, koncun körük halkalarını düzle
-    v=m_['v']; V=np.frombuffer(q,'<u2',v*3).reshape(-1,3)/65535*np.array(m_['b'])+m_['a']; Fi=np.frombuffer(q,'<u2',m_['i'],v*24 if m_['k']<0 else v*16).reshape(-1,3).astype(int); s='Left' if ad=='el_0' else 'Right'; H=np.array(Sk['yer'][Sk['ad'].index(s+'Hand')]); A=np.array(Sk['yer'][Sk['ad'].index(s+'ForeArm')]); ax=(A-H)/np.linalg.norm(A-H)
-    _,ix,iv=np.unique(np.round(V,4),axis=0,return_index=True,return_inverse=True); iv=iv.ravel(); Q=V[ix]; T=iv[Fi]; e=np.vstack([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]); from scipy import sparse as sp; Ad=((lambda a:(a+a.T)>0)(sp.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(len(Q),)*2).tocsr())).astype(float); W=sp.diags(1/np.maximum(np.asarray(Ad.sum(1)).ravel(),1))@Ad
-    u=(Q-H)@ax; k=(ss(.012,.030,u)*ss(.097,.080,u))[:,None]
-    for _ in range(40 if v>3000 else 6): Q=Q+k*.6*(W@Q-Q)
-    el=ss(.004,-.012,u)[:,None]   # parmak boğumlarındaki balon şişkinliği: Taubin düzleme (hacim korunur)
-    for i_ in range(16 if v>3000 else 4): Q=Q+el*.62*(W@Q-Q); Q=Q-el*.50*(W@Q-Q)
-    k=np.maximum(k,el*.75)
-    c=Q[(u<-.02)].mean(0); Q=c+(Q-c)*.90; n=np.zeros_like(Q); fn=np.cross(Q[T[:,1]]-Q[T[:,0]],Q[T[:,2]]-Q[T[:,0]]); [np.add.at(n,T[:,i],fn) for i in range(3)]; n=nrm(n)[iv]; n0=np.frombuffer(q,'<i2',v*3,v*6).reshape(-1,3)/32767.; n=nrm(n0*(1-k[iv])+n*k[iv]*np.sign((n*n0).sum(1,keepdims=True))); V=Q[iv]; a,b=V.min(0),np.ptp(V,axis=0); m_=dict(m_); m_['a']=[round(float(x),6) for x in a]; m_['b']=[round(float(x),6) for x in b]
-    return m_, np.round((V-a)/b*65535).astype('<u2').tobytes()+np.round(n*32767).astype('<i2').tobytes()+q[v*12:]
+def elpaket(ad,h,Sk):
+    sol=ad=='el_0'; Vp=E['P' if sol else 'PR'][evm]; Fp=eF if sol else eF[:,::-1]; Wt=E['W'][evm]; Np=np.asarray(trimesh.Trimesh(E['P' if sol else 'PR'],E['F'] if sol else E['F'][:,::-1],process=False).vertex_normals)[evm]; U_=eU
+    if h=='L': d_,j_=cKDTree(np.c_[EP,eU*.3]).query(np.c_[np.asarray(Em.vertices),np.asarray(Em.visual.uv)*.3],k=1); Vp,Np,Wt,U_=Vp[j_],Np[j_],Wt[j_],np.asarray(Em.visual.uv); Fp=np.asarray(Em.faces); Fp=Fp if sol else Fp[:,::-1]
+    W=np.zeros((len(Vp),len(Sk['ad']))); q='Left' if sol else 'Right'; W[:,Sk['ad'].index(q+'Hand')]=Wt; W[:,Sk['ad'].index(q+'ForeArm')]=1-Wt; return kodla(ad,Vp,Np,U_,Fp,W=W)
 for dosya,h in (('kayakci.bin','L'),('kayakci_yakin.bin','Y')):
     B=open(ESKI+dosya,'rb').read(); n=int.from_bytes(B[:4],'little'); Jm=json.loads(B[4:4+n]); base=4+n; meta=[];buf=b''
     for m_ in Jm['parca']:
         ad=m_['n']; v=m_['v']; boy=v*16+(v*8 if m_['k']<0 else 0)+m_['i']*2; boy+=-boy%4; q=B[base+m_['o']:base+m_['o']+boy]
         if ad=='govde': V_,N_,U_,F_,W_=G[h]; m_,q=kodla('govde',V_,N_,U_,F_,W=W_)
-        if ad in('el_0','el_1'): m_,q=eldivenBicim(q,m_,ad,Jm['iskelet'])
-        if ad in('el_0','el_1'): m_=dict(m_); u=np.frombuffer(q,'<u2',v*2,v*12).reshape(-1,2)/65535*m_['d']+m_['c']; u2=eluv(u); c,d=u2.min(0),np.maximum(np.ptp(u2,axis=0),1e-6); q=q[:v*12]+np.round((u2-c)/d*65535).astype('<u2').tobytes()+q[v*16:]; m_['c']=[round(float(x),6) for x in c]; m_['d']=[round(float(x),6) for x in d]
+        if ad in('el_0','el_1'): m_,q=elpaket(ad,h,Jm['iskelet']); print(ad,m_['v'],m_['i']//3)
         m_=dict(m_); m_['o']=len(buf); meta.append(m_); buf+=q
     js=json.dumps(dict(Jm,parca=meta),separators=(',',':')).encode(); js+=b' '*(-len(js)%4); open(OUT+dosya,'wb').write(np.array([len(js)],'<u4').tobytes()+js+buf); T_(dosya,len(js)+len(buf))
-np.savez('atlas.npz',yy=yy,xx=xx,lp=lp.astype('f4'),ln=ln.astype('f4'),MO=MO.astype('f4'),ey=ey,ex=ex,esu=esu.astype('f4'),jd=jd.astype('i2'))
+np.savez('atlas.npz',yy=yy,xx=xx,lp=lp.astype('f4'),ln=ln.astype('f4'),MO=MO.astype('f4'),ey=ey,ex=ex,eq=eq.astype('f4'),eA=eA.astype('f4'),eR=eR.astype('f4'),jd=jd.astype('i2'))
