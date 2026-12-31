@@ -17,3 +17,14 @@ Sıra (hepsi aynı klasörde çalışır, yollar üretim makinesine aittir):
 
 `trellis.py` resimden model üretir (topluluk TRELLIS sayfası, giriş yapmadan kota vermeyebilir); `gor.py` bir GLB'yi dört yönden çizer.
 Oyun tarafı: `takim.js` (film pozunda renk koyulaştırma `uFilm`, kumaş kenar ışığı, botun yüzey sayfası), `esya.js` (varsayılan renkler, oyuncu renginin kumaş tonu), `film.js`.
+
+## Kalan eşyalar: tam yüz kask, bere, pelüş, gözlükler, maske, baton (`uc-boyut/`)
+
+Resim ve 3B model bulut makinesinde, ekran kartı olmadan üretilir: `resim.py` FLUX.2-klein-4B (Apache 2.0) ile resim, `uret3b.py` TRELLIS-image-large (MIT) ile model.
+Ahşap/deri/kumaş ölçü dokuları Poly Haven (CC0). Kaynak resimler ve modeller proje dosyalarında `buz-kayagi/gercekci-kayakci/uretim-3b/`.
+- `tam.py` tam yüz kask (model), `gozluk.py` panorama ve retro gözlük (resme bakılarak kodla), `kayis.py` gözlük kayışı, `bere.py` örgü bere ve ip ponpon,
+  `tuy.py` + `tuysayfa.py` + `pelus.py` kürk kasklar, `baton.py` baton, `mohawk.py` ibik, `maske3b.py` boyunluk maske (model kıvrımları).
+- `hepsi3b.sh` hepsini sırayla çalıştırır; `kask3.py` yeniden çalışırsa ardından `mohawk.py` çalışmalı (aynı sayfanın alt şeridini yazar).
+- `el_yaris.py` yarış eldivenini yakın eldivenden deliksiz sadeleştirir (`doku3.py` çalışınca yeniden çalıştır).
+- `bas.cjs` tek eşyalı yakın görüntüyü birkaç saniyede verir.
+- Yarış ağlarında `sade()` açık ve ince parçaları bozar (sivri cam, tırtıklı çerçeve): onun yerine düzgün şerit (`halka`) ya da seyrek ızgara kullan.

@@ -89,15 +89,32 @@ tk=[]
 for a,b in ((191,243),(1333-243,1333-191)):
     f=np.minimum(np.minimum(uu-a*KX,b*KX-uu),np.minimum(vv-(UK[None]-5),(AK[None]+6)-vv)); ic=np.minimum(np.minimum(uu-(a+13)*KX,(b-13)*KX-uu),np.minimum(vv-(UK[None]+7),(AK[None]-6)-vv)); tk.append(yama(np.minimum(f,-ic),6,TAB,ek=.0050,etek=.005,uv=sf,al=(a*KX-5,b*KX+5,350*KX,460*KX)))
 tk=topla(tk); T_('parçalar',*[len(x[3]) for x in (gl,gf,gh,kb,tk)])
-PAR={'h_yaris':(sY,sL),'t_yaris':(tk,sade(tk,300)),'s_yaris':(sade(kb,2600),kbL),'gl_klasik':(sade(gl,2400),sade(gl,420)),'gf_klasik':(sade(gf,5200),sade(gf,1000)),'gh_klasik':(sade(gh,900),sade(gh,200))}
+def cizgi(n):
+    LY=N.gaussian_filter(LS,3); c=max(cv2.findContours((LY>0).astype('u1'),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)[0],key=len)[:,0].astype(float)+.5; c=N.gaussian_filter1d(c,5,axis=0,mode='wrap'); L=np.r_[0,np.cumsum(np.linalg.norm(np.diff(np.vstack([c,c[:1]]),axis=0),axis=1))]; t=np.linspace(0,L[-1],n+1)[:-1]; return LY,np.stack([np.interp(t,L,np.r_[c[:,i],c[0,i]]) for i in (0,1)],-1)
+def camL(n,ad=(26.,24.)):   # yarış camı: kenarı çerçeveyle aynı noktalardan geçer
+    from scipy.spatial import Delaunay
+    LY,q=cizgi(n); g=np.stack(np.meshgrid(np.arange(x0,x1,ad[0]),np.arange(tp.min(),bt.max(),ad[1])),-1).reshape(-1,2); o=lambda Q: N.map_coordinates(LY,[Q[:,1],Q[:,0]],order=1); Q=np.vstack([q,g[o(g)>ad[0]*.42]]); G=Delaunay(Q).simplices; G=G[o(Q[G].mean(1))>.6]; P=konum(RG,Q[:,0],Q[:,1]); r=P-C; r/=np.linalg.norm(r,axis=1,keepdims=True); P=P+r*.0008
+    fn=np.cross(P[G[:,1]]-P[G[:,0]],P[G[:,2]]-P[G[:,0]]); te=(fn*r[G[:,0]]).sum(1)<0; G[te]=G[te][:,::-1]; ii=o(Q)*0+1; nn,_,_=normal(duz(np.where(LS>4,RG,0),(LS>4)*1.,16)[0],np.clip(Q[:,0],x0+12,x1-12),Q[:,1],12.); nn=nn*np.sign((nn*r).sum(1))[:,None]; return P,nn,cuv(Q),G
+def halka(n,sat):   # yarış çerçevesi: camın dış çizgisi boyunca düzgün şerit; sat: (içeri piksel, yükseklik m, içe kıvrılma m)
+    LY,q=cizgi(n)
+    T=np.roll(q,-1,0)-np.roll(q,1,0); T/=np.linalg.norm(T,axis=1,keepdims=True); O=np.c_[-T[:,1],T[:,0]]; o_=lambda Q: N.map_coordinates(LY,[Q[:,1],Q[:,0]],order=1).mean(); O=O if o_(q+O*4)>o_(q-O*4) else -O; m=len(sat); k=np.array(sat,float); Q=(q[:,None]+O[:,None]*k[None,:,:1]).reshape(-1,2)
+    P=konum(RG,Q[:,0],Q[:,1]); r=P-C; r/=np.linalg.norm(r,axis=1,keepdims=True); P=P+r*np.tile(k[:,1]-k[:,2],n)[:,None]; i=np.arange(n); j=(i+1)%n; G=np.vstack([np.vstack([np.c_[i*m+a,j*m+a,i*m+a+1],np.c_[i*m+a+1,j*m+a,j*m+a+1]]) for a in range(m-1)]); fn=np.cross(P[G[:,1]]-P[G[:,0]],P[G[:,2]]-P[G[:,0]])
+    if (fn*r[G[:,0]]).sum()<0: G=G[:,::-1]; fn=-fn
+    M=np.stack([sum(np.bincount(G[:,a],fn[:,b],minlength=len(P)) for a in range(3)) for b in range(3)],1); return P,nrm(M),np.zeros((len(P),2)),G
+gfL=halka(72,[(4,.0004,0),(1,.0030,0),(-CER*.35,.0042,0),(-CER*.95,.0024,0),(-CER,.0,.0090)]); glL=camL(72); gfY=halka(260,[(5,.0004,0),(2.2,.0011,0),(1.2,.0026,0),(-CER*.10,.0036,0),(-CER*.28,.0043,0),(-CER*.50,.0044,0),(-CER*.72,.0039,0),(-CER*.90,.0028,0),(-CER,.0012,0),(-CER,.0,.0090)]); glY=camL(260,(11.,10.)); print('yarış çerçevesi',len(gfL[3]),len(glL[3]))
+PAR={'h_yaris':(sY,sL),'t_yaris':(tk,sade(tk,300)),'s_yaris':(sade(kb,2600),kbL),'gl_klasik':(glY,glL),'gf_klasik':(gfY,gfL),'gh_klasik':(sade(gh,900),sade(gh,200))}
 if __name__=='__main__':
     # --- sayfalar ---
-    u,v=uu+.5,vv+.5; nb,tt,_=normal(TAB,u,v); nb=nb*YON; dol=np.where((~bos)&~goz&~kayis_ham,ince,TAB); dt=ss(.36*H,.42*H,vv); dol=TAB+(dol-TAB)*dt; ay=np.where(np.abs(dol-TAB)>.012,0,dol-TAB); pd_=ss(-6,2,vv-ALT[None]); ay=ay*pd_+(1-pd_)*(lambda z: np.sign(z)*np.maximum(np.abs(z)-.00040,0)*np.maximum(ss(.50*H,.55*H,vv),N.gaussian_filter((((xk<205*KX)&(vv>280*KX)&(vv<352*KX)&(xk>115*KX))|((xk<112*KX)&(vv>332*KX)&(vv<386*KX)&(xk>24*KX)))*1.,4)))(N.gaussian_filter(ay,2.6,mode=('nearest','wrap'))); dol=TAB+N.gaussian_filter(ay,1.0,mode=('nearest','wrap')); nf,_,_=normal(dol,u,v,1.6); nf=nf*YON; tt=nrm(tt-nb*(tt*nb).sum(-1,keepdims=True)); bb=np.cross(nb,tt); bi=konum(TAB,u,v+2)-konum(TAB,u,v-2); bb=bb*np.sign((bb*bi).sum(-1,keepdims=True)); g=.85
+    u,v=uu+.5,vv+.5; nb,tt,_=normal(TAB,u,v); nb=nb*YON; dol=np.where((~bos)&~goz&~kayis_ham,ince,TAB); dt=ss(.36*H,.42*H,vv); dol=TAB+(dol-TAB)*dt; ay=np.where(np.abs(dol-TAB)>.012,0,dol-TAB); pd_=ss(-6,2,vv-ALT[None]); ay=ay*pd_+(1-pd_)*(lambda z: np.sign(z)*np.maximum(np.abs(z)-.00040,0)*np.maximum(ss(.50*H,.55*H,vv),N.gaussian_filter((((xk<205*KX)&(vv>280*KX)&(vv<352*KX)&(xk>115*KX))|((xk<112*KX)&(vv>332*KX)&(vv<386*KX)&(xk>24*KX)))*1.,4)))(N.gaussian_filter(ay,2.6,mode=('nearest','wrap'))); 
+    DM=np.zeros((H,W),'u1')   # hava delikleri: kaynak resimdeki yerlerinde düzgün kenarlı
+    for pl_ in ([(1180,165),(1190,135),(1215,108),(1250,97),(1283,103),(1296,125),(1290,150),(1268,163),(1225,168)],[(1207,235),(1215,216),(1265,210),(1322,212),(1318,230),(1290,245),(1250,250)],[(1338,158),(1332,120),(1345,90),(1370,82),(1410,108),(1452,145),(1400,152)],[(906,392),(908,312),(925,292),(990,285),(1025,310),(1052,355),(1060,392)]):
+        q_=np.array(pl_,float); q_=np.c_[(q_[:,0]-819.2)/1.6,399.5+q_[:,1]/2]; cv2.fillPoly(DM,[np.round(q_*16).astype(np.int32)],1,cv2.LINE_8,4)
+    DM=np.maximum(DM,DM[:,::-1]); DS=sd(N.gaussian_filter(DM*1.,3)>.5); DV=ss(-1.2,1.2,DS); dol=TAB+N.gaussian_filter(ay*(1-ss(-9,-3,DS)),1.0,mode=('nearest','wrap'))-.0016*ss(-2.5,2.5,DS); nf,_,_=normal(dol,u,v,1.6); nf=nf*YON; tt=nrm(tt-nb*(tt*nb).sum(-1,keepdims=True)); bb=np.cross(nb,tt); bi=konum(TAB,u,v+2)-konum(TAB,u,v-2); bb=bb*np.sign((bb*bi).sum(-1,keepdims=True)); g=.85
     ts=np.stack([(nf*tt).sum(-1)*g,(nf*bb).sum(-1)*g,np.maximum((nf*nb).sum(-1),.1)],-1); ts=nrm(ts)
     pad=ss(-2.5,2.5,vv-ALT[None]); L=Ig@np.array([.3,.59,.11]); Ld=np.where(L>0,L,0); yl=N.gaussian_filter(Ld,30); 
     kum=np.clip((L+4)/(N.gaussian_filter(Ld*pad,45)/np.maximum(N.gaussian_filter(pad,45),.05)+4),.35,1.7)
-    hv=((xk<200*KX)&(vv>285*KX)&(vv<352*KX)&(xk>120*KX))|((xk<110*KX)&(vv>335*KX)&(vv<383*KX)&(xk>28*KX)); hvs=N.gaussian_filter(hv*1.,3); del_=ss(.62,.30,(L+2)/(N.gaussian_filter(Ld,22)+2))*hvs*(1-pad)
-    cizgi=np.clip(1-.5*np.clip((TAB-dol)/.0010,0,1),.5,1)*(1-.85*del_)
+    hv=((xk<200*KX)&(vv>285*KX)&(vv<352*KX)&(xk>120*KX))|((xk<110*KX)&(vv>335*KX)&(vv<383*KX)&(xk>28*KX)); hvs=N.gaussian_filter(hv*1.,3); del_=ss(.62,.30,(L+2)/(N.gaussian_filter(Ld,22)+2))*hvs*(1-pad); del_=DV*(1-pad)
+    cizgi=np.clip(1-.5*np.clip((TAB-dol)/.0010,0,1)*(1-DV),.5,1)*(1-.88*del_)
     dip=np.exp(-np.maximum(vv-ALT[None],0)/9.)*pad
     webp=lambda ad,a,q,yari: (lambda im:(im.resize((W//yari,H//yari),Image.LANCZOS).save(OUT+'t/'+ad+'.webp',quality=q,method=4),im.resize((W//yari//2,H//yari//2),Image.LANCZOS).save(OUT+'t1/'+ad+'.webp',quality=q,method=4)))(Image.fromarray(np.clip(a+.5,0,255).astype('u1')))
     webp('hn_yaris',ts*127.5+128,93,1); webp('hr_yaris',np.stack([(1-pad)*(1-del_)*255,(.42+.42*pad)*255,pad*255],-1),94,1)

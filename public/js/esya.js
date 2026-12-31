@@ -15,10 +15,10 @@ export const ESYA = {
     B('karbon', 'Karbon', 2, { sekil: 'yaris', m: 'karbon', c: ['#3a3e46', '#ff7a00'], ch: ['Karbon', 'Çizgi'], metal: .25 }),
     B('simsek', 'Şimşek', 2, { sekil: 'yaris', m: 'simsek', c: ['#1b1d24', '#ffd21f', '#ffffff'], ch: ['Ana', 'Şimşek', 'Kenar'] }),
     B('mohawk', 'Mohawk', 2, { sekil: 'yaris', m: 'duz', top: ['mohawk'], c: ['#23262d', '#ff2f6d'], ch: ['Ana', 'Mohawk'], mat: 1 }),
-    B('tamyuz', 'Tam Yüz', 2, { sekil: 'tam', m: 'duztam', top: ['cene'], c: ['#2447a8', '#f3f5f7'], ch: ['Ana', 'Çene şeridi'] }),
+    B('tamyuz', 'Tam Yüz', 2, { sekil: 'tam', m: 'duztam', c: ['#2447a8', '#f3f5f7'], ch: ['Ana', 'Çene şeridi'] }),
     B('ayi', 'Kutup Ayısı', 2, { sekil: 'pelus', m: 'pelus', top: ['ayi'], c: ['#f4f6f8', '#e9a3b0'], ch: ['Tüy', 'Kulak içi'] }),
     B('tilki', 'Tilki', 2, { sekil: 'pelus', m: 'pelus', top: ['tilki'], c: ['#e8722a', '#fff0dc'], ch: ['Tüy', 'Kulak içi'] }),
-    B('alev', 'Alev', 3, { sekil: 'tam', m: 'alev', top: ['cene'], c: ['#17181c', '#ff5a1f', '#ffd23c'], ch: ['Ana', 'Alev dışı', 'Alev içi'], isik: .35 }),
+    B('alev', 'Alev', 3, { sekil: 'tam', m: 'alev', c: ['#17181c', '#ff5a1f', '#ffd23c'], ch: ['Ana', 'Alev dışı', 'Alev içi'], isik: .35 }),
     B('buz', 'Buz Kristali', 3, { sekil: 'yaris', m: 'buz', top: ['kristal'], c: ['#06245a', '#4fb4ea', '#eafaff'], ch: ['Alt', 'Üst ve kristal', 'Çatlak'], isik: .6 }),
   ] },
   gozluk: { ad: 'Gözlük', items: [

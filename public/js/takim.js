@@ -28,8 +28,8 @@ async function paketOku(ad) {
     const p = { ad: m.n, v: m.v, kemik: m.k, a: m.a, b: m.b, c: m.c, d: m.d, pos: al(Uint16Array, m.v * 3), nor: al(Int16Array, m.v * 3), uv: al(Uint16Array, m.v * 2) };
     if (m.k < 0) { p.ji = al(Uint8Array, m.v * 4); p.jw = al(Uint8Array, m.v * 4); }
     p.kademe = [al(Uint16Array, m.i)];
-    // sadeleşen gözlük kayışı kasktan içeri kaçmasın: baş ekseninden 2-3 mm dışarı
-    if (m.n.startsWith('s_') && ad === 'kayakci.bin') { const z = J.iskelet.yer[J.iskelet.ad.indexOf('Head')][2] + J.iskelet.kafa[2], k = /pelus/.test(m.n) ? 1.04 : 1.032; p.a[0] *= k; p.b[0] *= k; p.a[2] = z + (p.a[2] - z) * k; p.b[2] *= k; }
+    // uzakta sadeleşen gözlük kayışı kasktan içeri kaçmasın: baş ekseninden 1 mm dışarı
+    if (m.n.startsWith('s_') && ad === 'kayakci.bin') { const z = J.iskelet.yer[J.iskelet.ad.indexOf('Head')][2] + J.iskelet.kafa[2], k = 1.01; p.a[0] *= k; p.b[0] *= k; p.a[2] = z + (p.a[2] - z) * k; p.b[2] *= k; }
     parca.set(m.n, p);
   }
   return { iskelet: J.iskelet, parca };
@@ -58,23 +58,23 @@ function kademeler(p) {
 // Birleşik dokuda her eşyanın yeri (2048 × 1152 birim; gerçek çözünürlük ölçekle değişir)
 const EN = 2048, BOY = 1152, PAY = 2;
 const BOLGE = {
-  govde: [0, 0, 1024, 1024], kask: [1024, 0, 1024, 512], bot: [1024, 512, 512, 512], maske: [1536, 512, 512, 256], cene: [1536, 768, 512, 128],
-  cam: [1536, 896, 256, 64], kristal: [1792, 896, 128, 128], kayak: [0, 1024, 1024, 64], kayis: [1024, 1024, 1024, 64], saft: [0, 1088, 1024, 32],
+  govde: [0, 0, 1024, 1024], kask: [1024, 0, 1024, 512], bot: [1024, 512, 512, 512], maske: [1536, 512, 512, 256], goz: [1536, 768, 512, 128],
+  cam: [1536, 896, 256, 64], kristal: [1792, 896, 128, 128], kayak: [0, 1024, 1024, 64], kayis: [1024, 1024, 1024, 64], saft: [0, 1088, 1024, 32], sap: [1536, 960, 256, 64],
 };
 // düz renkli küçük parçalar: her biri 16 × 16'lık bir kare. [pürüz, metal]
-const DUZ = { lastik: [0.62, 0], astar: [0.95, 0], bant: [0.85, 0], cerceve: [0.24, 0], altin: [0.24, 1], parca: [0.18, 0], celik: [0.22, 1], kopuk: [0.38, 0], tuy: [1, 0], ic: [0.9, 0], toka: [0.3, 0.75], yan: [0.25, 0], bag: [0.17, 0], tut: [0.7, 0] };
+const DUZ = { lastik: [0.62, 0], astar: [0.95, 0], bant: [0.85, 0], cerceve: [0.24, 0], parca: [0.18, 0], celik: [0.22, 1], kopuk: [0.38, 0], tuy: [1, 0], ic: [0.9, 0], toka: [0.3, 0.75], yan: [0.25, 0], bag: [0.17, 0] };
 Object.keys(DUZ).forEach((k, i) => { BOLGE['d_' + k] = [16 + i * 32, 1128, 16, 16]; });
 
 // eşyaları ağ parçalarına çevirir: [parça adı, dokudaki yeri]
 function parcalar(G) {
-  const k = G.kask.e, y = k.sekil === 'bere', t = k.sekil === 'pelus', s = G.kayak.e.sekil, b = G.baton.e.sekil, g = G.gozluk.e, cer = g.metal ? 'd_altin' : 'd_cerceve';
-  const L = [['govde', 'govde'], ['el_0', 'govde'], ['el_1', 'govde'], ['core', 'd_astar'], ['buff', 'maske'], ['h_' + k.sekil, 'kask'], [(y || t ? 's2_' : 't_') + k.sekil, y || t ? 'd_ic' : 'd_lastik'], ['l_' + k.sekil, 'd_astar'], ['s_' + k.sekil, 'kayis'],
+  const k = G.kask.e, y = k.sekil === 'bere', t = k.sekil === 'pelus', s = G.kayak.e.sekil, b = G.baton.e.sekil, g = G.gozluk.e, cer = g.sekil === 'klasik' ? 'd_cerceve' : 'goz';
+  const L = [['govde', 'govde'], ['el_0', 'govde'], ['el_1', 'govde'], ['core', 'd_astar'], ['buff', 'maske'], ['h_' + k.sekil, 'kask'], [(t ? 's2_' : 't_') + k.sekil, t ? 'kask' : 'd_lastik'], ['l_' + k.sekil, 'd_astar'], ['s_' + k.sekil, 'kayis'],
     ['gf_' + g.sekil, cer], ['gh_' + g.sekil, cer], ['gl_' + g.sekil, 'cam']];
-  const tepe = { bar: [['bar_yaris', 'd_parca'], ['barm_yaris', 'd_celik']], mohawk: [['top_mohawk', 'd_kopuk']], cene: [['c_tam', 'cene']], ayi: [['ear_ayi', 'd_tuy'], ['earin_ayi', 'd_kopuk']], tilki: [['ear_tilki', 'd_tuy'], ['earin_tilki', 'd_kopuk']], kristal: [['top_kristal', 'kristal']], ponpon: [['ponpon', 'd_ic']] };
+  const tepe = { bar: [['bar_yaris', 'd_parca'], ['barm_yaris', 'd_celik']], mohawk: [['top_mohawk', 'kask']], ayi: [['ear_ayi', 'kask'], ['earin_ayi', 'kask']], tilki: [['ear_tilki', 'kask'], ['earin_tilki', 'kask']], kristal: [['top_kristal', 'kristal']], ponpon: [['ponpon', 'kask']] };
   for (const q of k.top || []) L.push(...tepe[q]);
   for (const i of [0, 1]) {
     L.push(['bt_k' + i, 'bot'], ['kt_' + s + i, 'kayak'], ['ks_' + s + i, 'd_yan'], ['ke_' + s + i, 'd_celik'],
-      ['kp' + i, 'd_lastik'], ['kg' + i, 'd_bag'], ['kc' + i, 'd_lastik'], ['bs_' + b + i, 'saft'], ['bg' + i, 'd_tut'], ['bk' + i, 'd_tut'], ['bm' + i, 'd_celik']);
+      ['kp' + i, 'd_lastik'], ['kg' + i, 'd_bag'], ['kc' + i, 'd_lastik'], ['bs_' + b + i, 'saft'], ['bg' + i, 'sap'], ['bk' + i, 'sap'], ['bm' + i, 'd_celik']);
   }
   return L;
 }
@@ -176,7 +176,6 @@ export class Takim {
   constructor(renderer, paket, az) {
     Object.assign(this, { renderer, az, iskelet: paket.iskelet, parca: paket.parca, sayfalar: new Map(), bekleyen: 0, indi: new Set(), yakin: null });
     this.B = new Birlestirici(renderer);
-    this.parca.set('ponpon', ponponParca(this));
   }
   // desen sayfası; tam: 2048'lik hâli (kendi kayakçın ve mağaza), yoksa yarım boy
   sayfa(ad, tam) {
@@ -193,7 +192,7 @@ export class Takim {
   onIndir(benim, bot) {
     const L = new Set(), ekle = (kl, g) => {
       const G = gorunum(g), k = G.kask.e;
-      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'tr', 'bn', 'cl', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, ...(k.sekil === 'tam' ? ['cm'] : [])]) L.add(kl + ad);
+      for (const ad of ['g_bolge', 'g_golge', 'g_n', 'tn', 'tr', 'bn', 'cl', ...['mont', 'pantolon', 'eldiven'].map((y) => 'g_' + G[y].e.m), 'hm_' + k.m, 'hn_' + k.sekil, 'hr_' + k.sekil, 'tm_' + G.bot.e.m, 'bm_' + G.maske.e.m, 'km_' + G.kayak.e.m, 'sm_' + G.gozluk.e.k, 'pm_' + G.baton.e.m, 'pg', 'pn', ...(G.gozluk.e.sekil === 'klasik' ? [] : ['gm_', 'gn_', 'gr_'].map((q) => q + G.gozluk.e.sekil))]) L.add(kl + ad);
     };
     ekle(this.az ? 't1/' : 't/', benim); for (const g of bot) ekle('t1/', g);
     for (const k of L) if (!this.indi.has(k)) { this.indi.add(k); fetch(yol(k + '.webp')).then((r) => r.blob()).catch(() => this.indi.delete(k)); }
@@ -209,42 +208,34 @@ export class Takim {
   bosalt() { this.sicakTut([]); for (const [k, o] of this.sayfalar) if (o.t && o.t !== this.B.bos) this.sayfalar.delete(k); }
   async yakinYukle() {
     if (this.yakin || this.az) return !!this.yakin;
-    this.yakinSoz ||= paketOku('kayakci_yakin.bin').then((p) => { p.parca.set('ponpon', ponponParca(this, 3)); this.yakin = p; return true; }).catch(() => { this.yakinSoz = null; return false; });
+    this.yakinSoz ||= paketOku('kayakci_yakin.bin').then((p) => { this.yakin = p; return true; }).catch(() => { this.yakinSoz = null; return false; });
     return this.yakinSoz;
   }
 }
 export async function loadTakim(renderer, az) { return new Takim(renderer, await paketOku('kayakci.bin'), az); }
 
-// ponpon: hafif pürüzlü küre
-function ponponParca(A, ay = 2) {
-  const g = new THREE.IcosahedronGeometry(0.036, ay * 2), P = g.attributes.position, n = P.count, S = A.iskelet, K = S.yer[S.ad.indexOf('Head')].map((x, i) => x + S.kafa[i]);
-  const p = { ad: 'ponpon', v: n, kemik: S.ad.indexOf('Head'), c: [0, 0], d: [0, 0], pos: new Uint16Array(n * 3), nor: new Int16Array(n * 3), uv: new Uint16Array(n * 2), kademe: [new Uint16Array(n).map((_, i) => i)] };
-  const R = 0.045, C = [K[0], K[1] + 0.172, K[2] - 0.012]; p.a = C.map((x) => x - R); p.b = [2 * R, 2 * R, 2 * R];
-  for (let i = 0; i < n; i++) {
-    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.07 * Math.sin(x * 420 + 1) * Math.sin(y * 390) * Math.sin(z * 450 + 2);
-    [x, y, z].forEach((q, j) => { p.pos[i * 3 + j] = (q * k / R * 0.5 + 0.5) * 65535; p.nor[i * 3 + j] = q / 0.036 * 32767; });
-  }
-  return p;
-}
-
 // ---------------- tüy ----------------
 // Kabuk kabuk: aynı yüzey katman katman büyür, her katmanda yalnız tellerin kesiti kalır. Mağazada ve kendi kayakçında.
-function kurk(geo, { boy, sik, kayis = 0, kat, kalin }) {
+// doku verilirse teller gerçek kürk fotoğrafından gelir: renk birleşik dokudan, tel boyu yüzey dokusunun pürüz kanalından (hr_pelus G)
+function kurk(geo, { boy, sik = 0, kayis = 0, kat, kalin = 0, doku = null }) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { boy: { value: boy }, sik: { value: sik }, kay: { value: kayis }, kat: { value: kat }, kalin: { value: kalin } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float boy, kay, kat; varying vec3 vB, vY; varying float vH;').replace('#include <begin_vertex>', `
-      vH = (float(gl_InstanceID) + 0.5) / kat; vB = position; vY = normal; float L = boy;
-      if (kay > 1.5) L *= mix(1.0, 0.10, smoothstep(0.25, 0.75, normal.z));
+    Object.assign(s.uniforms, { boy: { value: boy }, sik: { value: sik }, kay: { value: kayis }, kat: { value: kat }, kalin: { value: kalin }, kR: { value: doku && doku[0] }, kY: { value: doku && doku[1] } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float boy, kay, kat; varying vec3 vB, vY; varying float vH; varying vec2 vK;').replace('#include <begin_vertex>', `
+      vH = (float(gl_InstanceID) + ${doku ? '1.0' : '0.5'}) / kat; vB = position; vY = normal; vK = uv; float L = boy;
+      if (kay > 1.5) L *= kay > 2.5 ? 1.0 : mix(1.0, 0.10, smoothstep(0.25, 0.75, normal.z)); // kulak: içi kısa; 3: iç tüy
       else if (kay > 0.5) { // gözlük kayışının altında ve alında yatık
         float az = abs(atan(position.x, position.z)), yc = 0.004 + 0.012 * smoothstep(1.222, 3.1416, az);
         L *= mix(1.0, max(smoothstep(0.0205, 0.030, abs(position.y - yc)), 0.02), smoothstep(0.78, 0.95, az)) * mix(smoothstep(0.052, 0.080, position.y), 1.0, smoothstep(0.70, 0.95, az));
       }
-      vec3 transformed = position + normalize(normal) * L * vH + vec3(0.0, -0.42, -0.10) * L * vH * vH;`);
+      vec3 transformed = position + normalize(normal) * L * vH + (kay > 1.5 ? vec3(0.0, 0.40, 0.0) : vec3(0.0, -0.42, -0.10)) * L * vH * vH;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float sik, kalin; varying vec3 vB, vY; varying float vH;
+      uniform float sik, kalin; uniform sampler2D kR, kY; varying vec3 vB, vY; varying float vH; varying vec2 vK;
       vec3 h3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }`)
-      .replace('#include <map_fragment>', `
+      .replace('#include <map_fragment>', doku ? `
+      float tel = (texture2D(kY, vK).b - 0.55) / 0.45, ex = tel - (0.30 + 0.66 * pow(vH, 0.75)), al = smoothstep(-0.05, 0.07, ex);
+      if (al < 0.10 + 0.80 * h3(floor(gl_FragCoord.xy)).x) discard;
+      diffuseColor.rgb *= texture2D(kR, vK).rgb * mix(0.62, 1.22, pow(vH, 0.7));` : `
       vec3 an = abs(vY); vec2 q = an.x > an.y && an.x > an.z ? vB.zy : an.y > an.z ? vB.xz : vB.xy;
       float tut = 0.5 + 0.5 * sin(q.x * 210.0 + sin(q.y * 170.0) * 1.7) * sin(q.y * 190.0 + sin(q.x * 150.0) * 1.9);
       q = q * sik + vH * vH * 1.6 * vec2(sin(q.y * 260.0 + q.x * 90.0), cos(q.x * 230.0));
@@ -255,7 +246,7 @@ function kurk(geo, { boy, sik, kayis = 0, kat, kalin }) {
       if (al < 0.15 + 0.6 * h3(floor(gl_FragCoord.xy)).x) discard;
       diffuseColor.rgb *= mix(0.50, 1.42, pow(vH, 0.8)) * (0.88 + 0.24 * r.x) * (0.88 + 0.16 * tut);`);
   };
-  m.customProgramCacheKey = () => 'takim-kurk';
+  m.customProgramCacheKey = () => 'takim-kurk' + (doku ? 'F' : '');
   const o = new THREE.InstancedMesh(geo, m, kat), I = new THREE.Matrix4();
   for (let i = 0; i < kat; i++) o.setMatrixAt(i, I);
   o.frustumCulled = false; o.receiveShadow = true;
@@ -266,6 +257,9 @@ function basGeo(A, ad, kad = 0) {
   const p = A.parca.get(ad), g = new THREE.BufferGeometry(), S = A.iskelet, K = S.yer[S.ad.indexOf('Head')].map((x, i) => x + S.kafa[i]), pos = new Float32Array(p.v * 3);
   for (let i = 0; i < p.v * 3; i++) pos[i] = p.a[i % 3] + p.pos[i] / 65535 * p.b[i % 3] - K[i % 3];
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.nor.slice(), 3, true)); g.setIndex(new THREE.BufferAttribute(kademeler(p)[kad].slice(), 1));
+  const uv = new Float32Array(p.v * 2), [bx, by, bw, bh] = BOLGE.kask; // birleşik dokudaki yeri
+  for (let i = 0; i < p.v; i++) { uv[i * 2] = (bx + PAY + (p.c[0] + p.uv[i * 2] / 65535 * p.d[0]) * (bw - 2 * PAY)) / EN; uv[i * 2 + 1] = (by + PAY + (p.c[1] + p.uv[i * 2 + 1] / 65535 * p.d[1]) * (bh - 2 * PAY)) / BOY; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
 
@@ -333,7 +327,7 @@ export function createTakimSkier(A, color, look, o = {}) {
   const sayfaTam = o.magaza ? !A.az && !o.orta : tam && !A.az, son = new Map();
   const plan = (G, look) => {
     const st = (look && look.stickers) || {}, k = G.kask, ke = k.e, y = ke.sekil === 'bere', t = ke.sekil === 'pelus', R3 = (c) => ({ a: V3(c[0]), b: V3(c[1]), c: V3(c[2]) }), im = (q) => [q.e.id, ...q.c].join();
-    const cam = CAM[G.gozluk.c[1]], z = parlak(G.gozluk.c[2]) > 0.55 ? '#14171c' : '#f2f4f7', cene = ke.id === 'alev' ? [k.c[1], k.c[2]] : [k.c[0], k.c[1]], P = [];
+    const cam = CAM[G.gozluk.c[1]], z = parlak(G.gozluk.c[2]) > 0.55 ? '#14171c' : '#f2f4f7', gz = G.gozluk.e, P = [];
     // r: renk dokusu, y: yüzey dokusu; sayfalar değer adı -> dosya. Botun yüzey sayfası tr: R toka (metal), G pürüz
     const r = (yer, ad, im, u = {}, s = {}, ek) => P.push({ h: 'r', yer, ad, im, u, s, ek }), yz = (yer, ad, im, u = {}, s = {}) => P.push({ h: 'y', yer, ad, im, u, s });
     r('govde', 'govde', im(G.mont) + im(G.pantolon) + im(G.eldiven), { ...Object.fromEntries(['mont', 'pantolon', 'eldiven'].flatMap((q, i) => ['a', 'b', 'c'].map((h, j) => [h + (i + 1), V3(G[q].c[j])]))), isiklar: new THREE.Vector3(G.mont.e.isik || 0, G.pantolon.e.isik || 0, G.eldiven.e.isik || 0) },
@@ -341,16 +335,19 @@ export function createTakimSkier(A, color, look, o = {}) {
     r('kask', 'kask', im(k) + st.helmet, { ...R3(k.c), isik: ke.isik || 0 }, { m: 'hm_' + ke.m, r: 'hr_' + ke.sekil }, () => cikartmalar(A, G, 'kask', st.helmet));
     r('bot', 'desen', im(G.bot), { ...R3(G.bot.c), isik: G.bot.e.isik || 0 }, { m: 'tm_' + G.bot.e.m });
     r('maske', 'desen', im(G.maske), { ...R3(G.maske.c), isik: 0 }, { m: 'bm_' + G.maske.e.m });
-    if (ke.sekil === 'tam') r('cene', 'desen', cene.join(), { ...R3([cene[0], cene[1], cene[1]]), isik: 0 }, { m: 'cm' });
+    // gözlüğün çerçevesi: 1. renk çerçeve ya da deri, 2. koyu sünger ya da metal halka, 3. koyu iç kumaş. Metal gözlükte halka ana renge, deri kayış rengine boyanır
+    if (gz.sekil !== 'klasik') { const deri = gz.metal ? G.gozluk.c[2] : G.gozluk.c[0], halka = gz.sekil === 'retro' ? (gz.metal ? G.gozluk.c[0] : '#8d939c') : '#1b1d22'; r('goz', 'desen', gz.sekil + deri + halka, { ...R3([deri, halka, '#1b1d22']), isik: 0 }, { m: 'gm_' + gz.sekil }); }
+    r('sap', 'desen', G.baton.c[2], { ...R3([G.baton.c[2], '#1a1c21', '#15171c']), isik: 0 }, { m: 'pg' });
     r('kristal', 'kristal', k.c[1], { b: V3(k.c[1]) }); r('cam', 'cam', G.gozluk.c[1], { a: V3(cam[1]), b: V3(cam[2]), c: V3(cam[3]) }, { m: 'cl' });
     r('kayak', 'desen', im(G.kayak) + st.skis, { ...R3(G.kayak.c), isik: G.kayak.e.isik || 0 }, { m: 'km_' + G.kayak.e.m }, () => cikartmalar(A, G, 'kayak', st.skis));
     r('kayis', 'desen', G.gozluk.e.k + G.gozluk.c[2], { ...R3([G.gozluk.c[2], z, z]), isik: 0 }, { m: 'sm_' + G.gozluk.e.k });
     r('saft', 'yatik', im(G.baton), R3(G.baton.c), { m: 'pm_' + G.baton.e.m });
-    const D = { lastik: '#07080a', astar: '#050506', bant: '#15171c', celik: '#c8ced6', cerceve: G.gozluk.c[0], altin: G.gozluk.c[0], parca: k.c[1], kopuk: k.c[1], tuy: k.c[0], ic: t ? k.c[0] : k.c[1], toka: G.bot.c[2], yan: G.kayak.c[1], bag: G.kayak.c[2], tut: G.baton.c[2] };
+    const D = { lastik: '#07080a', astar: '#050506', bant: '#15171c', celik: '#c8ced6', cerceve: G.gozluk.c[0], parca: k.c[1], kopuk: k.c[1], tuy: k.c[0], ic: t ? k.c[0] : k.c[1], toka: G.bot.c[2], yan: G.kayak.c[1], bag: G.kayak.c[2] };
     for (const q in D) { r('d_' + q, 'duz', D[q], { a: V3(D[q]) }); yz('d_' + q, 'duz', 1, { puruz: DUZ[q][0], metal: DUZ[q][1] }); }
     yz('govde', 'govde', 1, {}, { n: 'g_n', r: 'g_golge' }); yz('kask', 'kask', ke.id, { guc: t ? 1.2 : 1, metal: ke.metal || 0, cila: ke.mat ? 0.45 : 0.16, cilaVar: y || t ? 0 : 1 }, { n: 'hn_' + ke.sekil, r: 'hr_' + ke.sekil });
-    yz('bot', 'kask', 1, { guc: 1, metal: 0.85, cila: 0.3, cilaVar: 1 }, { n: 'tn', r: 'tr' }); yz('maske', 'kabart', 1, { puruz: 0.93, metal: 0, guc: 1 }, { n: 'bn' });
-    for (const [q, p, m] of [['cene', 0.16, 0], ['kristal', 0.08, 0], ['cam', 0.08, 0.85], ['kayak', 0.15, 0], ['kayis', 0.8, 0], ['saft', 0.22, 0.35]]) yz(q, 'duz', 1, { puruz: p, metal: m });
+    yz('bot', 'kask', 1, { guc: 1, metal: 0.85, cila: 0.3, cilaVar: 1 }, { n: 'tn', r: 'tr' }); yz('maske', 'kabart', 1, { puruz: 0.93, metal: 0, guc: 1 }, { n: 'bn' }); yz('sap', 'kabart', 1, { puruz: 0.62, metal: 0, guc: 1 }, { n: 'pn' });
+    if (gz.sekil !== 'klasik') yz('goz', 'kask', gz.sekil, { guc: 1, metal: gz.sekil === 'retro' ? 1 : 0, cila: gz.sekil === 'retro' ? 0.3 : 0.34, cilaVar: 1 }, { n: 'gn_' + gz.sekil, r: 'gr_' + gz.sekil });
+    for (const [q, p, m] of [['kristal', 0.08, 0], ['cam', 0.08, 0.85], ['kayak', 0.15, 0], ['kayis', 0.8, 0], ['saft', 0.22, 0.35]]) yz(q, 'duz', 1, { puruz: p, metal: m });
     return P.filter((q) => son.get(q.h + q.yer) !== q.im);
   };
   const boya = (P, s) => {
@@ -366,7 +363,7 @@ export function createTakimSkier(A, color, look, o = {}) {
   let agKod = '';
   const giydir = (G) => {
     const P = o.magaza && A.yakin ? A.yakin : A, eski = body, liste = o.tek ? parcalar(G).filter(([ad]) => TEK[o.tek].test(ad)) : parcalar(G), kod = (P === A) + liste.join();
-    if (kod === agKod) { for (const t of tuyler) t.material.color.set(G.kask.c[t.userData.renk]); return; } // yalnız renk değişti
+    if (kod === agKod) { for (const t of tuyler) if (t.userData.renk >= 0) t.material.color.set(G.kask.c[t.userData.renk]); return; } // yalnız renk değişti
     agKod = kod;
     const geo = birlestir(P, liste);
     body = new THREE.SkinnedMesh(geo, mat); body.name = 'Kayakci'; body.castShadow = body.receiveShadow = true;
@@ -379,11 +376,12 @@ export function createTakimSkier(A, color, look, o = {}) {
     for (const t of tuyler) { t.removeFromParent(); t.geometry.dispose(); t.material.dispose(); }
     tuyler = [];
     if (!tam || A.az && !o.magaza || o.dusuk || o.tek && o.tek !== 'kask') return;
-    const top = G.kask.e.top || [], ek = (geo, p, renk) => { const t = kurk(geo, { ...p, kat: Math.round(p.kat * (o.magaza ? 1 : 0.5)) }); t.position.set(...S.kafa); t.userData.renk = renk; t.material.color.set(G.kask.c[renk]); B.Head.add(t); tuyler.push(t); };
-    if (top.includes('ponpon')) { const g = new THREE.SphereGeometry(0.0205, o.magaza ? 48 : 20, o.magaza ? 32 : 12); g.translate(0, 0.172, -0.012); ek(g, { boy: 0.021, sik: 330, kat: 22, kalin: 0.78 }, 1); }
+    const top = G.kask.e.top || [], ek = (geo, p, renk) => { const t = kurk(geo, { ...p, kat: Math.round(p.kat * (o.magaza ? 1 : 0.5)) }); t.position.set(...S.kafa); t.userData.renk = renk; if (renk >= 0) t.material.color.set(G.kask.c[renk]); B.Head.add(t); tuyler.push(t); };
     if (G.kask.e.sekil === 'pelus') {
-      ek(basGeo(P, 'h_pelus', o.magaza ? 0 : 1), { boy: 0.014, sik: o.magaza ? 440 : 260, kayis: 1, kat: 20, kalin: 0.76 }, 0);
-      for (const k of ['ayi', 'tilki']) if (top.includes(k)) ek(basGeo(P, 'ear_' + k), { boy: 0.008, sik: o.magaza ? 520 : 300, kat: 12, kalin: 0.76, kayis: 2 }, 0);
+      const doku = [renk.texture, yuzey.texture]; // renk birleşik dokuda hazır, ayrıca boyanmaz
+      ek(basGeo(P, 'h_pelus', o.magaza ? 0 : 1), { boy: 0.016, kayis: 1, kat: 20, doku }, -1);
+      for (const k of ['ayi', 'tilki']) if (top.includes(k)) ek(basGeo(P, 'ear_' + k), { boy: 0.010, kat: 14, kayis: 2, doku }, -1);
+      if (top.includes('tilki')) ek(basGeo(P, 'earin_tilki'), { boy: 0.007, kat: 10, kayis: 3, doku }, -1);
     }
   };
   // yeni görünüm: sayfalar inince ağ ve doku birlikte değişir (arada yarım görünüm olmaz)
