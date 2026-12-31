@@ -53,7 +53,7 @@ yb=lp[:,1]; kav=.158-.085*np.clip((yb-1.02)/.30,0,1)**1.7+.0*yb; ey_=ax-kav; pn=
 ro=np.abs(yb-(1.405+.35*ax*ax)); roba=ss(.0042,.0030,ro)*(1-kol_)
 arr=arr*(1-tr)+tr*np.maximum(pn*(1-bi),roba); arw=arw*(1-tr)+tr*bi
 ro_=visb*(1-vis); frb=frb*(1-tr)+arr*tr; fwb=fwb*(1-tr)+arw*tr; r=vis*fr+ro_*frb+(1-vis-ro_)*arr; g=vis*fw+ro_*fwb+(1-vis-ro_)*arw
-kq=np.nonzero(yuk>.01)[0]; ic=ss(.10,.40,-(wn[:,0]*_rx+wn[:,2]*_rz)/_rr)*ss(.205,.185,_rr); K_=cKDTree(lp[kq[::4]]); D_,j_=K_.query(lp[kq],k=24,workers=-1); w_=np.exp(-(D_/.006)**2)*(((ln[kq[::4]][j_]*ln[kq][:,None]).sum(-1)>.2)+1e-3); hs=np.zeros(len(lp)); hs[kq]=ss(.38,.52,(ic[kq[::4]][j_]*w_).sum(1)/w_.sum(1)); on_f=ss(.05,.07,lp[:,2])*(np.abs(lp[:,0]-.0065)<.035); dis_f=np.maximum(on_f*vis,ro_*(1-hs)); rk=hs+(1-hs)*r*dis_f; r=r*(1-yuk)+yuk*rk; g=g*(1-yuk)
+kq=np.nonzero(yuk>.01)[0]; ic=ss(.0,.25,-(ln[:,0]*_rx+ln[:,2]*_rz)/_rr)*ss(.205,.185,_rr); K_=cKDTree(lp[kq[::16]]); D_,j_=K_.query(lp[kq],k=40,workers=-1); w_=np.exp(-(D_/.010)**2)*(((ln[kq[::16]][j_]*ln[kq][:,None]).sum(-1)>-.1)+1e-3); hs=np.zeros(len(lp)); hs[kq]=ss(.38,.52,(ic[kq[::16]][j_]*w_).sum(1)/w_.sum(1)); on_f=ss(.05,.07,lp[:,2])*(np.abs(lp[:,0]-.0065)<.035); dis_f=np.maximum(on_f*vis,ro_*(1-hs)); rk=hs+(1-hs)*r*dis_f; r=r*(1-yuk)+yuk*rk; g=g*(1-yuk)
  # pantolon: fotoğraftaki kopuk parçalar yerine kalçadan paçaya kesintisiz yan şerit
 sgn=np.sign(lp[:,0]); hy=np.arange(.26,.98,.02); mer=np.zeros((2,len(hy),2))
 for q_,s_ in enumerate((-1,1)):

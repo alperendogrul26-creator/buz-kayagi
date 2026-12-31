@@ -11,7 +11,9 @@ Sıra (hepsi aynı klasörde çalışır, yollar üretim makinesine aittir):
 4. `el_ham.py` ham modelin elini kapalı ağ yapar; `eldiven3.py` parmakları baton çevresine kapatır (`el3.npz`), sağ el solun aynası; `doku3.py <takim klasörü>` atlas, `g_n`, `g_golge`, `g_bolge`, `g_serit`, iki paket, fotoğraf kumaşlı eldiven (beyaz koruma 2., kırmızı ayrıntı 3. renk)
 5. `desen3.py <takim klasörü>` öbür 8 gövde desenini eski sayfalardan yeni atlasa taşır, eldiven desenlerini çizer
 6. `bot2.py <bot.glb> <takim klasörü>` botu ayağa oturtur; `tm_*` (8 desen), `tn` (kabartma), `tr` (R toka = metal, G pürüz); paketlerden eski toka, taban ve bant parçalarını çıkarır. `doku3.py` her çalıştığında yeniden çalıştırılmalı.
-7. `../kr.cjs` + `../kr.py` mağaza küçük resimleri (`KOK=<public> node kr.cjs PORT yuva,yuva`; sayfası `../t.html`, gölgesiz çizer)
+7. `kutup.py` kask modelini (`kask-model-alpi.glb`, TRELLIS, MIT) kutup haritasına açar; `maske.py` kabuk, kayış ve cam sınırlarını tutar; `kask3.py <takim klasörü>` kask, toka, kayış, cam ve çerçeve parçalarını, `hn_yaris`, `hr_yaris` (R parlak, G pürüz, B boyanmayan kumaş), 7 `hm_*` desenini ve cam yansıması `cl`yi yazar. Bütün havalandırmalı kasklar artık bu biçimi (`yaris`) kullanır.
+`hepsi.sh <takim klasörü>` 4-7. adımları sırayla çalıştırır (yaklaşık 90 sn).
+8. `../kr.cjs` + `../kr.py` mağaza küçük resimleri (`KOK=<public> node kr.cjs PORT yuva,yuva`; sayfası `../t.html`, gölgesiz çizer)
 
 `trellis.py` resimden model üretir (topluluk TRELLIS sayfası, giriş yapmadan kota vermeyebilir); `gor.py` bir GLB'yi dört yönden çizer.
 Oyun tarafı: `takim.js` (film pozunda renk koyulaştırma `uFilm`, kumaş kenar ışığı, botun yüzey sayfası), `esya.js` (varsayılan renkler, oyuncu renginin kumaş tonu), `film.js`.
