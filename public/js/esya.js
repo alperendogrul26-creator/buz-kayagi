@@ -5,7 +5,7 @@ const B = (id, ad, sev, o) => ({ id, ad, sev, ...o });
 // sev: 0 Sıradan, 1 Nadir, 2 Epik, 3 Efsanevi · c: varsayılan renkler · ch: gösterilecek renk bölümleri
 export const ESYA = {
   kask: { ad: 'Kask', items: [
-    B('klasik', 'Klasik', 0, { sekil: 'vent', m: 'serit', c: ['#1e2b4a', '#e6e9ee', '#e23a35'], ch: ['Ana', 'Şerit', 'İnce şerit'] }),
+    B('klasik', 'Klasik', 0, { sekil: 'yaris', m: 'yaris', c: ['#1d212a', '#12141a', '#a5161a'], ch: ['Ana', 'Şerit', 'İnce şerit'], mat: 1 }),
     B('duz', 'Düz', 0, { sekil: 'vent', m: 'duz', c: ['#e9edf2'], ch: ['Ana'], mat: 1 }),
     B('bere', 'Ponponlu Bere', 0, { sekil: 'bere', m: 'bere', top: ['ponpon'], c: ['#c8384a', '#f4efe6', '#f4efe6'], ch: ['Ana', 'Bant ve ponpon', 'Çizgi'] }),
     B('yarisci', 'Yarışçı', 1, { sekil: 'yaris', m: 'yaris', top: ['bar'], c: ['#f3f5f7', '#c8102e', '#0c2c84'], ch: ['Ana', 'Arka ve koruma', 'Çizgi'] }),
@@ -32,7 +32,7 @@ export const ESYA = {
     B('kasif', 'Kâşif', 3, { sekil: 'retro', k: 'serit', c: ['#c9a24a', 'siyah', '#1d4030'], metal: 1 }),
   ].map((i) => ({ ...i, ch: ['Çerçeve', 'Cam', 'Kayış'] })) },
   maske: { ad: 'Maske', items: [
-    B('duz', 'Düz', 0, { m: 'duz', c: ['#1b2237'], ch: ['Ana'] }),
+    B('duz', 'Düz', 0, { m: 'duz', c: ['#15181f'], ch: ['Ana'] }),
     B('serit', 'Şeritli', 0, { m: 'serit', c: ['#0c2c84', '#c8102e', '#f3f5f7'], ch: ['Ana', 'Şerit', 'İnce çizgi'] }),
     B('zikzak', 'Zikzak', 0, { m: 'zikzak', c: ['#7c2f8f', '#ffd9f2', '#ff8fc7'], ch: ['Ana', 'Zikzak', 'İnce çizgi'] }),
     B('dag', 'Dağlar', 1, { m: 'dag', c: ['#0b2a5c', '#2b7fc4', '#eaf6ff'], ch: ['Gökyüzü', 'Arka dağ', 'Ön dağ'] }),
@@ -43,7 +43,7 @@ export const ESYA = {
   ] },
   mont: { ad: 'Mont', items: [
     B('duz', 'Düz', 0, { m: 'duz', c: ['#c8102e', '#f3f5f7', '#f3f5f7'], ch: ['Ana', 'Yaka içi', 'Fermuar ve yazı'] }),
-    B('klasik', 'Klasik', 0, { m: 'serit', c: ['#1b2743', '#e23a35', '#e9ecf1'], ch: ['Ana', 'Şerit', 'İnce çizgi'] }),
+    B('klasik', 'Klasik', 0, { m: 'serit', c: ['#232938', '#a5161a', '#d3d6dc'], ch: ['Ana', 'Şerit', 'İnce çizgi'] }),
     B('blok', 'Renk Bloğu', 0, { m: 'blok', c: ['#f0b429', '#1c2b4d', '#f3f5f7'], ch: ['Ana', 'Omuz', 'Kol ucu'] }),
     B('yarisci', 'Yarışçı', 1, { m: 'capraz', c: ['#0a2a80', '#eef1f5', '#d3122e'], ch: ['Alt', 'Üst', 'Şerit'] }),
     B('zikzak', 'Zikzak', 1, { m: 'zikzak', c: ['#6d2a86', '#ff9ad0', '#fff1fa'], ch: ['Ana', 'Kalın zikzak', 'İnce zikzak'] }),
@@ -54,7 +54,7 @@ export const ESYA = {
   ] },
   pantolon: { ad: 'Pantolon', items: [
     B('duz', 'Düz', 0, { m: 'duz', c: ['#23272f'], ch: ['Ana'] }),
-    B('klasik', 'Klasik', 0, { m: 'serit', c: ['#1b2743', '#e23a35', '#e9ecf1'], ch: ['Ana', 'Yan şerit', 'İnce çizgi'] }),
+    B('klasik', 'Klasik', 0, { m: 'serit', c: ['#232938', '#a5161a', '#d3d6dc'], ch: ['Ana', 'Yan şerit', 'İnce çizgi'] }),
     B('blok', 'Renk Bloğu', 0, { m: 'blok', c: ['#1c2b4d', '#f0b429', '#f3f5f7'], ch: ['Ana', 'Alt', 'Çizgi'] }),
     B('yarisci', 'Yarışçı', 1, { m: 'capraz', c: ['#0a2a80', '#eef1f5', '#d3122e'], ch: ['Ana', 'Kenar', 'Yan şerit'] }),
     B('zikzak', 'Zikzak', 1, { m: 'zikzak', c: ['#2c2140', '#ff9ad0', '#fff1fa'], ch: ['Ana', 'Kalın zikzak', 'İnce zikzak'] }),
@@ -74,7 +74,7 @@ export const ESYA = {
     B('buz', 'Buz Kristali', 3, { m: 'buz', c: ['#0a2f74', '#8fdcf7', '#eafaff'], ch: ['Bilek', 'Parmaklar', 'Çatlak'], isik: .3 }),
   ] },
   bot: { ad: 'Bot', items: [
-    B('duz', 'Düz', 0, { m: 'duz', c: ['#c3262a', '#c3262a', '#c4cad3'], ch: ['Kabuk', null, 'Tokalar'] }),
+    B('duz', 'Düz', 0, { m: 'ikirenk', c: ['#1a1c22', '#8c1216', '#8a9099'], ch: ['Kabuk', null, 'Tokalar'] }),
     B('ikirenk', 'İki Renk', 0, { m: 'ikirenk', c: ['#f1f3f6', '#1b2a52', '#c4cad3'], ch: ['Kabuk', 'Bilek', 'Tokalar'] }),
     B('yarisci', 'Yarışçı', 1, { m: 'serit', c: ['#0a2a80', '#eef1f5', '#d3122e'], ch: ['Kabuk', 'Şerit', 'Tokalar'] }),
     B('kamuflaj', 'Kamuflaj', 1, { m: 'kamuflaj', c: ['#66755a', '#2f3a29', '#bdb28c'], ch: ['Kabuk', 'Leke', 'Tokalar'] }),
@@ -85,7 +85,7 @@ export const ESYA = {
   ] },
   kayak: { ad: 'Kayak', items: [
     B('duz', 'Düz', 0, { sekil: 'yaris', m: 'duz', c: ['#15181e', '#15181e', '#f3f5f7'], ch: ['Ana', 'Yan', 'Yazı ve bağlama'] }),
-    B('slalom', 'Slalom', 0, { sekil: 'yaris', m: 'serit', c: ['#1b2743', '#e23a35', '#e9ecf1'], ch: ['Ana', 'Şerit', 'Çizgi ve bağlama'] }),
+    B('slalom', 'Slalom', 0, { sekil: 'yaris', m: 'serit', c: ['#14171e', '#a5161a', '#565b65'], ch: ['Ana', 'Şerit', 'Çizgi ve bağlama'] }),
     B('yarisci', 'Yarışçı', 1, { sekil: 'yaris', m: 'yaris', c: ['#eef1f5', '#0a2a80', '#d3122e'], ch: ['Ana', 'Uçlar', 'Yazı ve bağlama'] }),
     B('zikzak', 'Zikzak', 1, { sekil: 'cift', m: 'zikzak', c: ['#6d2a86', '#ff9ad0', '#fff1fa'], ch: ['Ana', 'Kalın zikzak', 'İnce zikzak'] }),
     B('zirve', 'Zirve', 1, { sekil: 'genis', m: 'topo', c: ['#0d5866', '#8fe3d8', '#ffffff'], ch: ['Ana', 'Hatlar', 'Yazı ve bağlama'] }),
@@ -95,7 +95,7 @@ export const ESYA = {
     B('buz', 'Buz Kristali', 3, { sekil: 'genis', m: 'buz', c: ['#0a2f74', '#8fdcf7', '#eafaff'], ch: ['Arka', 'Uç', 'Çatlak'], isik: .5 }),
   ] },
   baton: { ad: 'Baton', items: [
-    B('duz', 'Düz', 0, { sekil: 'duz', m: 'duz', c: ['#c9ced6', '#23272f', '#15181e'] }),
+    B('duz', 'Düz', 0, { sekil: 'duz', m: 'duz', c: ['#33363d', '#a5161a', '#15181e'] }),
     B('bant', 'Bantlı', 0, { sekil: 'duz', m: 'bant', c: ['#f3f5f7', '#c8102e', '#15181e'] }),
     B('sarmal', 'Sarmal', 1, { sekil: 'duz', m: 'sarmal', c: ['#17181c', '#ff7a00', '#ff7a00'] }),
     B('yarisci', 'Yarışçı', 1, { sekil: 'kivrik', m: 'duz', c: ['#0a2a80', '#d3122e', '#d3122e'] }),
@@ -111,7 +111,9 @@ export const YUVALAR = Object.keys(ESYA);
 export const PALET = ['#ffffff', '#b9c2ce', '#5d6776', '#17191e', '#1b2743', '#0f3fb5', '#2f8fe6', '#8fdcf7', '#0f6f73', '#2fbf71', '#c6ff3b', '#ffd21f', '#ff7a00', '#d3122e', '#7a1230', '#ff5fa8', '#ffc4dd', '#7b3ff2', '#4b2a7a', '#6b3f22', '#c9a24a', '#f4e6cf', '#66755a'];
 export const VARSAYILAN = { kask: 'klasik', gozluk: 'klasik', maske: 'duz', mont: 'klasik', pantolon: 'klasik', eldiven: 'duz', bot: 'duz', kayak: 'slalom', baton: 'duz' };
 // Oyuncunun menüde seçtiği renk, rengi değiştirilmemiş klasik eşyaların şeridine işler
-const OYUNCU_RENGI = { 'kask:klasik': 2, 'mont:klasik': 1, 'pantolon:klasik': 1, 'kayak:slalom': 1, 'bot:duz': 0 };
+const OYUNCU_RENGI = { 'kask:klasik': 2, 'mont:klasik': 1, 'pantolon:klasik': 1, 'kayak:slalom': 1, 'bot:duz': 1 };
+// Seçilen renk kumaşta ekrandaki kadar parlak durmaz: boyanmış kumaş gibi bir ton koyu
+const KUMAS = (h) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.74).toString(16).padStart(2, '0')).join('');
 // Hazır takımlar: 'eşya|renk 1|renk 2|renk 3'
 export const TAKIMLAR = {
   Klasik: VARSAYILAN,
@@ -135,7 +137,7 @@ export function gorunum(g, oyuncu) {
       return RENK.test(ham[i]) ? ham[i] : e.c[i] || null;
     });
     const k = OYUNCU_RENGI[y + ':' + e.id];
-    if (k !== undefined && !RENK.test(ham[k]) && RENK.test(oyuncu)) c[k] = oyuncu;
+    if (k !== undefined && !RENK.test(ham[k]) && RENK.test(oyuncu)) c[k] = KUMAS(oyuncu);
     if (c[1] === null) c[1] = y === 'bot' ? c[0] : ham[1] || c[0];
     if (c[2] === null) c[2] = c[1];
     o[y] = { e, c };
