@@ -1,4 +1,5 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
+import { EK } from './surum.js'; // İLK import kalmalı: sayfa ile kod uyuşmuyorsa gerisi hiç çalışmaz
 import { MAPS, SPEEDS, OBSTACLES, getMap, locate, tuneMap, buildTrack, trackSteps } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld, FX } from './physics.js';
@@ -934,12 +935,12 @@ $('durKayit').onclick = () => {
     let gpu = ''; try { const gl = R.getContext(), gx = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(gx ? gx.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 40); } catch (e) { /* yok */ }
     const O = ozet({ harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, pr: pr0, prTavan: world.maxPR, tasarruf: !!world.lowMem, kalite: world.quality, hz: tempo.ekranHz, boyut: `${canvas.width}×${canvas.height}`, gpu });
     if (race && !race.myFinished) duraklat(true);
-    (await import('./teshis.js')).kayitGoster(O);
+    (await import('./teshis.js' + EK)).kayitGoster(O);
   });
 };
 $('durOlc').onclick = async () => {
   const st = race && race.entries.get(myId) && race.entries.get(myId).st;
-  (await import('./teshis.js')).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0, prTavan: world.maxPR, tasarruf: !!world.lowMem });
+  (await import('./teshis.js' + EK)).teshisAc(world, { harita: track && track.map ? track.map.name || '' : '', metre: st ? Math.round(st.trackD) : 0, hiz: st ? Math.round(st.speed * 3.6) : 0, prTavan: world.maxPR, tasarruf: !!world.lowMem });
 };
 $('durAyar').onclick = openSettings;
 // adsız kayıt: yarışın bırakıldığı yer ve o ana kadarki akıcılık

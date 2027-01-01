@@ -46,6 +46,12 @@ jobs:
           # damga, oyun dosyalarını en son değiştiren kayıttır: yalnız deneme güncellenince canlı oyun yenilenmez
           damga public "$(git log -1 --format=%H -- public | cut -c1-8)"
           if [ -d public/deneme ]; then damga public/deneme "$(git rev-parse origin/deneme | cut -c1-8)"; fi
+      # sayfa ile kod birbirini tutmuyorsa iş burada durur, oyuncular önceki sürümde kalır
+      - name: Yayın denetimi
+        shell: bash
+        run: |
+          python3 tools/denetim.py public
+          if [ -d public/deneme ]; then python3 tools/denetim.py public/deneme; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

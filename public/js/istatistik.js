@@ -3,6 +3,7 @@
 // Yarış sürerken ağa hiçbir şey gitmez: olaylar telefonda birikir, menüde, sonuç ekranında ya da oyun arka plana geçince yollanır.
 // Sunucu tarafı: sunucu/kayit (sorgular: sunucu/rapor.sql).
 import { dil } from './dil.js';
+import { KOD, SAYFA, onarimNotu } from './surum.js';
 
 const ADRES = 'https://wfkuyeevlnknvjkfqoqf.supabase.co/functions/v1/kayit'; // boş olursa hiçbir şey birikmez ve gönderilmez
 const KEY = 'buzkayagi_kayit', EN_COK = 80, GUN = 864e5;
@@ -63,7 +64,9 @@ const gorulen = new Set();
 export function hata(m) {
   const x = String(m).replace(/https?:\/\/[^\s)]+\//g, '').replace(/\?[^\s:)]*/g, '').slice(0, 160);
   if (gorulen.size >= 8 || gorulen.has(x)) return; gorulen.add(x); // oturumda her hata bir kez, en çok 8 ayrı hata
-  kaydet('hata', { m: x, nerede: document.body.dataset.ekran || '', b: Y ? Y.b || Y.h : '' });
+  // hatanın olduğu sürüm (gönderme anında oyun yenilenmiş olabilir); sayfa ile kod ayrıysa ikisi de
+  const sur = KOD || SAYFA ? ` [${SAYFA === KOD ? KOD : `${SAYFA || '?'}+${KOD || '?'}`}]` : '';
+  kaydet('hata', { m: x.slice(0, 160 - sur.length) + sur, nerede: document.body.dataset.ekran || '', b: Y ? Y.b || Y.h : '' });
 }
 
 addEventListener('error', (e) => { if (e.message) hata(`${e.message} ${(e.filename || '').split('/').pop()}:${e.lineno}`); });
@@ -73,6 +76,7 @@ addEventListener('unhandledrejection', (e) => hata((e.reason && e.reason.message
 // izin: ayar açık mı; durum: yarış yarıdayken { yuzde, … } döndürür; cokme: önceki oturum beklenmedik bitti
 export function istatistikKur({ izin, durum, ekran, cokme, eskiOyuncu }) {
   acik = izin;
+  const on = onarimNotu();
   if (kapali()) { if (D.k.length) { D.k = []; D.p = null; yaz(); } }
   else {
     const g = gunNo(), ilk = D.ilk == null;
@@ -80,6 +84,7 @@ export function istatistikKur({ izin, durum, ekran, cokme, eskiOyuncu }) {
     if (cokme) kaydet('cokme', { b: D.yerde || '', nerede: D.ekran || '' });
     if (D.yarim) kaydet('birak', { ...D.yarim, nasil: 'kapat' }); // yarış yarıdayken çıkıldı ve geri dönülmedi
     kaydet('acilis', { ...(ilk && { ilk: 1 }), gun: g - D.ilk, ...(D.sonGun !== g && { gunilk: 1 }), uyg: navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ? 1 : 0 });
+    if (on) kaydet('hata', { t: on.t, m: on.m, nerede: 'acilis' }); // açılışta onarılan sürüm uyuşmazlığı
     D.sonGun = g; D.yarim = null; D.yerde = ''; yaz();
   }
   document.addEventListener('visibilitychange', () => {
