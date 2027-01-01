@@ -1,5 +1,6 @@
 // Oyun dili: Türkçe metin hem kaynak hem anahtardır, İngilizcesi ingilizce.js'tedir. Yeni bir yazı eklenince
 // kodda cev('…') ile yazılır, karşılığı ingilizce.js'e konur; karşılığı olmayan yazı Türkçe kalır.
+import {} from './surum.js'; // İLK import kalmalı: sayfa bu dosyayı ayrıca çağırır, açılış koruması buradan da başlar
 import { EN, EN_HTML } from './ingilizce.js';
 
 const oku = () => { try { return JSON.parse(localStorage.getItem('buzkayagi') || '{}').lang; } catch (e) { return null; } };

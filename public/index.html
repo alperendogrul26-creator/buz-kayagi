@@ -236,17 +236,17 @@
       const b = e.target.closest && e.target.closest('#soloBtn, #shopBtn, #settingsBtn');
       if (b) { b.classList.add('bekliyor'); window.__bekleyen = [b.id]; }
     }, true);
-    // Açılış koruması js/surum.js'te. Kod hiç çalışamadıysa (dosya inmedi, sürümler karıştı) o dosya yeniden istenir; o da inmezse ölü menü yerine açıklama çıkar.
+    // Açılış koruması js/surum.js'te. O dosya hiç çalışamadıysa yeniden istenir; yine inmezse ölü menü yerine açıklama çıkar, düğme aynı şeyi yeniden dener.
     addEventListener('DOMContentLoaded', () => {
-      if (window.__hazir || window.__surum) return;
-      import('./js/surum.js?k=' + Date.now()).then((m) => m.kurtar('surum')).catch(() => {
+      const koru = () => import('./js/surum.js?k=' + Date.now()).then((m) => m.kurtar('surum')).catch(() => {
         let en = false; try { en = JSON.parse(localStorage.getItem('buzkayagi')).lang === 'en'; } catch (e) { /* kayıt yok: Türkçe */ }
-        const d = document.createElement('div'); d.id = 'surumPerde'; d.setAttribute('role', 'alert');
+        const d = document.getElementById('surumPerde') || document.createElement('div'); d.id = 'surumPerde'; d.setAttribute('role', 'alert');
         d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a1a3a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;font:600 18px system-ui';
         d.innerHTML = en ? '<b style="font-size:24px">The game could not load</b><span>Your gold and progress are safe. Check your connection and try again.</span>' : '<b style="font-size:24px">Oyun inemedi</b><span>Altınların ve ilerlemen duruyor. İnternetini kontrol edip yeniden dene.</span>';
-        const b = document.createElement('button'); b.textContent = en ? 'Try again' : 'Yeniden dene'; b.onclick = () => { try { localStorage.setItem('buzkayagi_boot', '0'); } catch (e) { /* kayıt kapalı */ } location.reload(); };
+        const b = document.createElement('button'); b.textContent = en ? 'Try again' : 'Yeniden dene'; b.onclick = () => { b.textContent = '…'; b.disabled = true; koru(); };
         b.style.cssText = 'font:800 20px system-ui;padding:12px 34px;border:0;border-radius:10px;background:#e4002b;color:#fff'; d.append(b); document.body.append(d);
       });
+      if (!window.__hazir && !window.__surum) koru();
     });
   </script>
 

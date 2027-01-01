@@ -1,22 +1,24 @@
 // Açılış koruması: sayfa (index.html) ile kod aynı yayından mı?
 // Telefon eski sayfayı saklayıp yeni kodu indirebilir; o zaman kod sayfada olmayan bir düğmeyi arar, oyun yarıda kalır, menü ölü görünür.
-// Bu dosya main.js'in İLK importu kalmalı ve hiçbir şey import etmemeli: uyuşmazlıkta burada hata fırlatılır, oyunun öbür dosyaları
-// hiç çalışmaz, oyuncunun kaydına dokunulmaz. Damgaları (?v=) yayın iş akışı ekler; yerelde ve uygulamada damga yoktur, denetim atlanır.
+// Bu dosya main.js'in ve dil.js'in İLK importu kalmalı ve hiçbir şey import etmemeli: uyuşmazlıkta burada hata fırlatılır, oyunun öbür
+// dosyaları hiç çalışmaz, oyuncunun kaydına dokunulmaz. dil.js sayfadan ayrıca çağrıldığı için oyunun bir dosyası inmese de burası çalışır.
+// Damgaları (?v=) yayın iş akışı ekler; yerelde ve uygulamada damga yoktur, denetim atlanır.
 export const EK = new URL(import.meta.url).search; // sonradan çağrılan dosyaların adresine eklenir
 export const KOD = new URL(import.meta.url).searchParams.get('v') || '';
 const betik = document.querySelector('script[src^="js/main.js"]');
 export const SAYFA = (/\?v=(\w+)/.exec(betik ? betik.getAttribute('src') : '') || [])[1] || '';
 const SAY = 'buzkayagi_kurtar', NOT = 'buzkayagi_onarim', EN_COK = 2, OMUR = 600000;
-const q = new URLSearchParams(location.search);
+const q = new URLSearchParams(location.search), ayri = !!KOD && KOD !== SAYFA;
+let patladi = false; addEventListener('error', () => { patladi = true; }); // oyun açılırken hata verdi; inmeyen dosya bunu tetiklemez
 
 window.__surum = { KOD, SAYFA }; // index.html: bu dosya çalıştı, gerisi burada
 addEventListener('DOMContentLoaded', () => { // main.js bundan önce biter
-  if (!window.__hazir) return kurtar(KOD && KOD !== SAYFA ? 'surum' : 'hata');
+  if (!window.__hazir) return kurtar(patladi && !ayri ? 'hata' : 'surum');
   // oyun açıldı: sayaç silinir, adres temizlenir (telefon bu adresi saklayıp günler sonra yeniden açabilir)
   try { sessionStorage.removeItem(SAY); } catch (e) { /* kayıt kapalı */ }
   if (q.has('k')) { q.delete('k'); const s = q.toString(); history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash); }
 });
-if (KOD && KOD !== SAYFA) { kurtar('surum'); throw new Error(`surum uyusmuyor: sayfa ${SAYFA || 'damgasiz'}, kod ${KOD}`); }
+if (ayri) { kurtar('surum'); throw new Error(`surum uyusmuyor: sayfa ${SAYFA || 'damgasiz'}, kod ${KOD}`); }
 
 // önceki açılışta ne onarıldı (adsız kayda yazılır, istatistik.js); okununca silinir
 export function onarimNotu() {
@@ -31,34 +33,39 @@ export function kurtar(neden) {
   const say = (x) => { const [n, t] = String(x || '').split('.'); return Math.abs(Date.now() - t) < OMUR ? +n || 0 : 0; };
   let n = say(q.get('k')); try { n = Math.max(n, say(sessionStorage.getItem(SAY))); } catch (e) { /* kayıt kapalı */ }
   if (n >= EN_COK) return dur();
-  perde('Oyun güncelleniyor…', 'Updating the game…', 'Altınların ve ilerlemen duruyor.', 'Your gold and progress are safe.');
-  try { sessionStorage.setItem(SAY, `${n + 1}.${Date.now()}`); } catch (e) { /* kayıt kapalı */ }
-  try { localStorage.setItem('buzkayagi_boot', '0'); } catch (e) { /* kayıt kapalı */ } // bilerek yenileniyor: çökme koruması (assets.js) bunu çökme saymasın
-  if (neden === 'surum' && !n) try { localStorage.setItem(NOT, JSON.stringify({ t: Date.now(), m: `surum uyusmazligi onarildi [${SAYFA || '?'}+${KOD || '?'}]` })); } catch (e) { /* kayıt kapalı */ }
+  if (neden === 'surum' && !n) try { localStorage.setItem(NOT, JSON.stringify({ t: Date.now(), m: ayri ? `surum uyusmazligi onarildi [${SAYFA || '?'}+${KOD}]` : `inmeyen dosya onarildi [${SAYFA}]` })); } catch (e) { /* kayıt kapalı */ }
+  basla(2);
 
-  const al = async (u) => {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
-    try { const r = await fetch(u, { cache: 'reload', signal: c.signal }); if (!r.ok) throw new Error(u); return await r.text(); } finally { clearTimeout(t); }
-  };
-  const tut = (metin, v) => [...metin.matchAll(/from '\.\/[a-z]+\.js\?v=(\w+)'/g)].every((x) => x[1] === v);
-  const dene = async (kalan) => {
+  function basla(kalan) {
+    perde('Oyun güncelleniyor…', 'Updating the game…', 'Altınların ve ilerlemen duruyor.', 'Your gold and progress are safe.');
+    dene(kalan);
+  }
+  async function dene(kalan) {
+    // yavaş internette tek dosyaya değil ilerlemeye bakılır: 40 sn hiçbir dosya bitmezse vazgeçilir
+    const c = new AbortController(); let t; const ilerle = () => { clearTimeout(t); t = setTimeout(() => c.abort(), 40000); };
+    const al = async (u) => { const r = await fetch(u, { cache: 'reload', signal: c.signal }); if (!r.ok) throw new Error(u); const x = await r.text(); ilerle(); return x; };
     try {
-      const html = await al(location.pathname), v = (/src="js\/main\.js\?v=(\w+)"/.exec(html) || [])[1];
-      const kodlar = v ? await Promise.all([...new Set(html.match(/(?:js\/[a-z]+\.js|style\.css)\?v=\w+/g))].map(al)) : [];
-      if (v && kodlar.every((x) => tut(x, v))) return git(n + 1, v);
-    } catch (e) { /* internet yok ya da yayın yarıda */ }
+      ilerle();
+      const html = await al(location.pathname), m = /src="js\/main\.js(?:\?v=(\w+))?"/.exec(html), v = m && m[1];
+      const kodlar = await Promise.all([...new Set(html.match(/(?:js\/[a-z]+\.js|style\.css)\?v=\w+/g))].map(al));
+      // her dosyanın çağırdığı damga sayfanınkiyle aynı mı (damgasız sayfa: yerel ya da uygulama)
+      if (m && (v || !SAYFA) && kodlar.every((x) => [...x.matchAll(/from '\.\/[a-z]+\.js\?v=(\w+)'/g)].every((y) => y[1] === v))) return git(n + 1, v);
+    } catch (e) { /* internet yok ya da yayın yarıda */ } finally { clearTimeout(t); c.abort(); }
     if (kalan) setTimeout(dene, 2500, kalan - 1); else dur();
-  };
+  }
   function git(k, v) {
+    try { sessionStorage.setItem(SAY, `${k}.${Date.now()}`); } catch (e) { /* kayıt kapalı */ }
+    try { localStorage.setItem('buzkayagi_boot', '0'); } catch (e) { /* kayıt kapalı */ } // bilerek yenileniyor: çökme koruması (assets.js) bunu çökme saymasın
     q.delete('k'); q.delete('v'); const s = q.toString();
+    setTimeout(dur, 20000); // yenileme yarıda kalırsa düğme gelsin
     location.replace(`${location.pathname}?${v ? `v=${v}&` : ''}k=${k}.${Date.now()}${s ? '&' + s : ''}${location.hash}`);
   }
+  // düğme sayfadan ayrılmadan önce dosyaları yeniden indirir: internet hâlâ yoksa bu ekran kalır
   function dur() {
-    const yeniden = () => { try { sessionStorage.removeItem(SAY); } catch (e) { /* kayıt kapalı */ } git(0, q.get('v')); };
+    const yeniden = () => { n = 0; basla(0); };
     if (neden === 'surum') perde('Oyun güncellenemedi', 'The game could not be updated', 'Altınların ve ilerlemen duruyor. İnternetini kontrol edip yeniden dene.', 'Your gold and progress are safe. Check your connection and try again.', yeniden);
     else perde('Oyun açılamadı', 'The game could not start', 'Altınların ve ilerlemen duruyor. Yeniden dene.', 'Your gold and progress are safe. Please try again.', yeniden);
   }
-  dene(2);
 }
 
 // style.css ve dil.js de eski ya da eksik olabilir: görünüm ve iki dil burada
