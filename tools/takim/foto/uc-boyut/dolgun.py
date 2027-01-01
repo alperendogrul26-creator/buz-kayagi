@@ -1,7 +1,8 @@
 # eldiven, omuz ve kolları biraz dolgunlaştırır (Alpi, 31 Ara 2026): python dolgun.py <takim klasörü> <dolgunlaşmamış takim klasörü>
 # yer değiştirme yakın ağda düzgün bir alan olarak hesaplanır, iki paket aynı alanı kullanır; doku koordinatı ve ağırlık değişmez
 import sys; sys.path[:0]=['/root/w/kod3d']; from yuzey import *; from scipy.spatial import cKDTree
-OUT,ESKI=sys.argv[1:3]; OM,KOL,ON,GOG,BEL=-.004,.000,.006,-.012,.014   # omuz, üst kol, ön kol, göğüs ve sırt, bel (m); .022 .017 .011 .009 0 Alpi'ye "omuz göğüs ve sırtı fazla yapılı" geldi
+OUT,ESKI=sys.argv[1:3]; ORAN=float(sys.argv[3]) if len(sys.argv)>3 else .35   # 0 = denemedeki gövde, 1 = Alpi'ye "fazla ince" gelen (1 Oca 2027)
+OM,KOL,ON,GOG,BEL=-.004,.000,.006,-.012,.014   # omuz, üst kol, ön kol, göğüs ve sırt, bel (m); .022 .017 .011 .009 0 Alpi'ye "omuz göğüs ve sırtı fazla yapılı" geldi
 ICE,DUZ=.011,.50                                # omuzu içe alma (m), kas gibi duran kabarıkları düzleme oranı
 EL,SIS=1.09,.0020                                               # eldiven oranı ve kumaş kalınlığı (m)
 pk={f:paket(ESKI+f) for f in ('kayakci_yakin.bin','kayakci.bin')}; IS=pk['kayakci.bin'][2]['iskelet']; ye=lambda a: np.array(IS['yer'][IS['ad'].index(a)])
@@ -28,7 +29,7 @@ def alan(d):
     for _ in range(30): Q=(Q[j]*w[...,None]).sum(1)
     b=DUZ*ss(1.12,1.24,P[:,1])*(1-ss(1.49,1.55,P[:,1]))*np.where(kol>.5,u,1)
     for _ in range(4): b=(b[j]*w).sum(1)
-    return D+(Q-P)*b[:,None]
+    return (D+(Q-P)*b[:,None])*ORAN
 def normal(P0,P1,F,N0):   # biçim değişince ışık da değişsin: yüzey normalindeki farkı ekle
     _,k=np.unique(np.round(P0/.0002).astype(int),axis=0,return_inverse=True); k=k.ravel(); G=k[F]; m=k.max()+1
     def h(P):

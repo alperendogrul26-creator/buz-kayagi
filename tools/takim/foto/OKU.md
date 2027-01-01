@@ -26,6 +26,6 @@ Ahşap/deri/kumaş ölçü dokuları Poly Haven (CC0). Kaynak resimler ve modell
   `tuy.py` + `tuysayfa.py` + `pelus.py` kürk kasklar, `baton.py` baton, `mohawk.py` ibik, `maske3b.py` boyunluk maske (model kıvrımları).
 - `hepsi3b.sh` hepsini sırayla çalıştırır; `kask3.py` yeniden çalışırsa ardından `mohawk.py` çalışmalı (aynı sayfanın alt şeridini yazar).
 - `el_yaris.py` yarış eldivenini yakın eldivenden deliksiz sadeleştirir (`doku3.py` çalışınca yeniden çalıştır).
-- `dolgun.py <takim klasörü>/ <dolgunlaşmamış takim klasörü>/` en son çalışır: omuzu, göğsü ve sırtı inceltip kas gibi duran kabarıkları düzler, beli düşürür (bol mont), eldiveni biraz büyütür, kol ağzının içini kapatır. Ölçüler ilk iki satırda; ilk dolgun hâl (omuz 55 cm) Alpi'ye fazla yapılı geldi. Kaynağı caee738'deki paketler; aynı paketin üstünde iki kez çalıştırma.
+- `dolgun.py <takim klasörü>/ <dolgunlaşmamış takim klasörü>/` en son çalışır: omuzu, göğsü ve sırtı inceltip kas gibi duran kabarıkları düzler, beli düşürür (bol mont), eldiveni biraz büyütür, kol ağzının içini kapatır. Üçüncü sayı incelme oranı: 0 denemedeki gövde, 1 Alpi'ye fazla ince gelen hâl; varsayılan 0,35. Omuzu 55 cm olan dolgun hâl ise fazla yapılı gelmişti. Kaynağı caee738'deki paketler; aynı paketin üstünde iki kez çalıştırma.
 - `bas.cjs` tek eşyalı yakın görüntüyü birkaç saniyede verir.
 - Yarış ağlarında `sade()` açık ve ince parçaları bozar (sivri cam, tırtıklı çerçeve): onun yerine düzgün şerit (`halka`) ya da seyrek ızgara kullan.
