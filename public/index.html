@@ -260,7 +260,7 @@
     });
   </script>
 
-  <!-- Ana menü: film afişi gibi, oyuncunun kendi kayakçısı rampadan ona doğru atlar (main.js menuCiz, world._menuAtlayis) -->
+  <!-- Ana menü: film afişi gibi, oyuncunun kendi kayakçısı ona doğru iner, yan dönüp kayarak durur (main.js menuCiz, world._menuDurus) -->
   <div id="menu" class="screen acikEkran">
     <div class="mUst">
       <svg class="mLogo" viewBox="0 -20 4120 1500" role="img" aria-label="Ski Cross"><use href="#jHarf"/><path fill="#e4002b" d="M2199 142L2227 0 4117 0 4089 142z"/><path fill="#00a651" d="M2161 328L2190 186 3750 186 3721 328z"/><path fill="#1f6bff" d="M2124 514L2153 372 3883 372 3854 514z"/><path fill="#ffc400" d="M2087 700L2115 558 3515 558 3487 700z"/></svg>
@@ -270,7 +270,6 @@
         <button id="settingsBtn" class="yuv" aria-label="Ayarlar"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></button>
       </div>
     </div>
-    <div id="camKar" aria-hidden="true"></div>
     <p id="iosHint" class="hidden" data-cev="ios">iPhone'da <b>tam ekran</b> için: Safari'de alttaki <b>Paylaş</b> › <b>Ana Ekrana Ekle</b>. Sonra oyunu ana ekrandaki <b>Ski Cross</b> simgesinden aç.</p>
     <div class="mListe">
       <button id="soloBtn" class="oyna"><svg class="ic" aria-hidden="true"><use href="#i-oyna"/></svg><span>OYNA</span><small id="siradaki" class="siradaki"></small></button>
@@ -280,6 +279,7 @@
       <button id="gorevBtn" class="mBtn"><svg class="ic" aria-hidden="true"><use href="#i-gorev"/></svg><span>Görevler</span><i id="gorevRozet" class="rozet yazi hidden"></i></button>
       <button id="shopBtn" class="mBtn"><svg class="ic" aria-hidden="true"><use href="#i-magaza"/></svg><span>Mağaza</span></button>
     </div>
+    <canvas id="camKar" width="1" height="1" aria-hidden="true"></canvas>
   </div>
 
   <!-- Arkadaşlarla -->

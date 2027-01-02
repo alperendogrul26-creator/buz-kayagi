@@ -809,7 +809,7 @@ async function menuIsit() {
     menude = true;
     const sk = world.skiers.get('__preview'), ayni = () => gecerli() && world.skiers.get('__preview') === sk;
     if (sk && sk.real) { await Promise.race([sk.real.hazir, new Promise((r) => setTimeout(r, 8000))]); if (ayni()) await world.onDerle(sk.root); }
-    camKarYukle(); await ara();
+    await Promise.race([camKarYukle(), new Promise((r) => setTimeout(r, 4000))]); await ara();
     for (let i = 0; i < 2 && ayni(); i++) { menuCiz(0.016); await ara(); } // ilk çizim görünmeden yapılır: kalan hazırlık burada biter
     tam = ayni() && menude;
   } catch (e) { console.warn('menü sahnesi', e); } finally { isinan = null; }
@@ -820,23 +820,55 @@ function menuCiz(dt) {
   // kayakçı dikken logo ile OYNA arasında, yatayda listenin sağında durur
   const u = $('soloBtn').getBoundingClientRect(), i = $('iosHint').offsetHeight, y = document.querySelector('.mUst').getBoundingClientRect(), dik = innerWidth <= innerHeight;
   world.render(dt, { preview: true, menu: true, dik, free: dik ? { x0: 0, x1: innerWidth, y0: y.bottom + 6, y1: Math.max(y.bottom + 90, u.top + 4) } : { x0: u.right, x1: innerWidth, y0: 0, y1: innerHeight - i } });
+  if (camKar) camKarCiz(dt);
 }
-// Kayakçı ana ekranda kayarak durunca kar cama sıçrar: lekeler yapışır, sonra aşağı kayıp erir (görsel tools/menu/cam_kar.py)
-const CAM_KAR = dosya('cam_kar.webp');
-let camKarIm = null, camKarT = 0;
-const camKarYukle = () => { if (!camKarIm) { camKarIm = new Image(); camKarIm.src = CAM_KAR; camKarIm.decode().catch(() => {}); } };
-world.karVur = () => {
-  if (curScreen !== 'menu' || !camKarIm || !camKarIm.complete) return;
-  const k = $('camKar'), W = innerWidth, H = innerHeight, m = Math.min(W, H), u = $('soloBtn').getBoundingClientRect(), dik = W <= H, R = Math.random;
-  const cx = dik ? W / 2 : (u.right + W) / 2, cy = dik ? u.top - H * 0.14 : H * 0.42; let h = '';
-  for (let i = 0; i < 15; i++) {
-    const iri = i < 6; let x, y, n = 0; // iri lekeler kayakçının önüne gelmez
-    do { x = (((i * 0.618 + R() * 0.25) % 1) * 1.1 - 0.05) * W; y = (R() * 1.02 - 0.02) * (dik ? u.bottom : H); } while (Math.hypot(x - cx, y - cy) < m * (iri ? 0.34 : 0.2) && n++ < 12);
-    const b = m * (iri ? 0.34 + R() * 0.3 : 0.14 + R() * 0.16), s = iri ? Math.floor(R() * 5) : 5 + Math.floor(R() * 3), sn = 2.2 + R() * 2;
-    h += `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--b:${b.toFixed(0)}px;--r:${(R() * 360).toFixed(0)}deg;--k:${(m * (0.12 + R() * 0.3)).toFixed(0)}px;--s:${sn.toFixed(2)}s;--g:${(R() * 0.14).toFixed(2)}s;background-image:url(${CAM_KAR});background-position:${(s % 4) * 100 / 3}% ${s > 3 ? 100 : 0}%"></i>`;
+// Kayakçı ana ekranda kayarak durunca kar cama çarpar: ekranı kaplar, sonra önce kayakçının önünden eriyip akar (görsel tools/menu/cam_kar.py)
+const CAM_KAR = dosya('cam_kar.webp'), CK = 256, EVRE = 6; // kalın parçanın erime evreleri önceden çıkarılır
+let camKarIm = null, camEvre = null, camKar = null, camSoz = null;
+const camKarYukle = () => camSoz || (camSoz = camKarHazirla());
+async function camKarHazirla() {
+  camKarIm = new Image(); camKarIm.src = CAM_KAR;
+  try { await camKarIm.decode(); } catch { camSoz = null; return; } // inmediyse kar sıçramaz, sonraki gelişte yeniden denenir
+  const tuval = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), a = tuval(CK * 4, CK), ac = a.getContext('2d', { willReadFrequently: true });
+  ac.drawImage(camKarIm, 0, -2 * CK); const d = ac.getImageData(0, 0, CK * 4, CK), D = d.data, K = new Uint8Array(D.length / 4); for (let i = 0; i < K.length; i++) K[i] = D[i * 4 + 3];
+  const e = tuval(CK * 4, CK * EVRE), ec = e.getContext('2d');
+  for (let n = 0; n < EVRE; n++) {
+    await ara(); const L = new Uint8Array(256), th = 0.07 + 0.83 * (n / EVRE) ** 0.8; // kalınlık eşiği: ince yerler önce erir
+    for (let v = 0; v < 256; v++) { const q = Math.min(1, Math.max(0, ((v - 50) / 205 - th) / 0.2)); L[v] = 250 * q * q * (3 - 2 * q); }
+    for (let i = 0; i < K.length; i++) D[i * 4 + 3] = L[K[i]];
+    ec.putImageData(d, 0, CK * n);
   }
-  k.innerHTML = h; clearTimeout(camKarT); camKarT = setTimeout(() => { k.textContent = ''; }, 4600);
+  camEvre = e;
+}
+world.karVur = () => {
+  if (curScreen !== 'menu' || !camEvre) return;
+  const W = innerWidth, H = innerHeight, m = Math.min(W, H), u = $('soloBtn').getBoundingClientRect(), dik = W <= H, R = Math.random, cx = dik ? W / 2 : (u.right + W) / 2, cy = dik ? u.top - H * 0.16 : H * 0.5, p = [];
+  const ekle = (x, y, b, s, kalin) => { // t0: cama varış, t1: erimeye başlama. Kar ortadan kenara doğru çarpar, yine ortadan kenara doğru temizlenir
+    const z = Math.hypot(x - cx, (y - cy) * (dik ? 0.8 : 1)) / m;
+    p.push({ x, y, b, s, kalin, a: kalin ? (R() - 0.5) * 1.1 : R() * 6.28, t0: z * 0.07 + R() * 0.07, t1: 0.24 + Math.max(0, z - 0.2) * (dik ? 0.55 : 0.42) + R() * 0.22 + (kalin ? 0 : 0.1 + R() * 0.7), sn: kalin ? 0.5 + R() * 0.35 : 0.9 + R() * 0.8, k: m * (0.25 + R() * 0.5) });
+  };
+  const ad = m * 0.24, nx = Math.ceil(W / ad), ny = Math.ceil(H / ad);
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) ekle((i + (j % 2) / 2 + (R() - 0.5) * 0.5) * W / nx, (j + (R() - 0.5) * 0.5) * H / ny, m * (0.48 + R() * 0.18), Math.floor(R() * 4), true);
+  for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 16; i++) { let x, y, n = 0; do { x = R() * W; y = R() * H; } while (Math.hypot(x - cx, y - cy) < m * 0.34 && n++ < 9); ekle(x, y, m * (0.2 + R() * 0.25), Math.floor(R() * 8), false); }
+  const k = $('camKar'), o = Math.min(devicePixelRatio || 1, 1.5); k.width = Math.round(W * o); k.height = Math.round(H * o);
+  camKar = { p, t: 0, o, c: k.getContext('2d') };
 };
+function camKarCiz(dt) {
+  const { p, c, o } = camKar, t = camKar.t += dt; let var1 = false;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  for (const s of p) {
+    const g = Math.min(1, (t - s.t0) / 0.07), q = Math.max(0, (t - s.t1) / s.sn); if (q >= 1) continue; var1 = true; if (g <= 0) continue;
+    const b = s.b * (0.7 + 0.3 * g) / 2, al = s.kalin ? 1 : g, ca = Math.cos(s.a) * o, sa = Math.sin(s.a) * o; // çarparken taneden doluya, erirken doludan taneye; erirken aşağı da kayar
+    c.setTransform(ca, sa, -sa, ca, s.x * o, (s.y + s.k * q * q) * o);
+    if (!s.kalin) { c.globalAlpha = al * (1 - q * q); c.drawImage(camKarIm, (s.s % 4) * CK, s.s > 3 ? CK : 0, CK, CK, -b, -b, b * 2, b * 2); continue; }
+    const e = Math.max(q * EVRE, (1 - g) * (EVRE - 1)), n = Math.floor(e);
+    if (e > n || !n) { c.globalAlpha = al * (1 - (e - n)); c.drawImage(camEvre, s.s * CK, n * CK, CK, CK, -b, -b, b * 2, b * 2); }
+    if (e > n && n < EVRE - 1) { c.globalAlpha = al; c.drawImage(camEvre, s.s * CK, (n + 1) * CK, CK, CK, -b, -b, b * 2, b * 2); }
+  }
+  if (!var1) camKarSil();
+}
+function camKarSil() { camKar = null; const k = $('camKar'); k.width = k.height = 1; }
 const siradakiBolum = () => LEVELS[siradakiNo(profile)];
 
 // Yükleme ekranı: pist hazır olana kadar durur; oyuncu isterse geri döner.
@@ -1933,7 +1965,7 @@ let sonDokunus = -1e9;
 let dokunusDinle = false;
 const dokunusAni = () => { sonDokunus = performance.now(); };
 function dokunusDinlemesi(ac) { if (ac === dokunusDinle) return; dokunusDinle = ac; for (const ad of ['pointerdown', 'pointermove']) (ac ? addEventListener : removeEventListener)(ad, dokunusAni, { passive: true, capture: true }); }
-const menuTempo = () => !race && !world.sahne && !world.menuGelis && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
+const menuTempo = () => !race && !world.sahne && !world.menuGelis && !camKar && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
 // dik ekranda saat çubuğunun arkasındaki lacivert şeridin yüksekliği (style.css ile aynı ölçü): sahne onun altına sığdırılır
 let gUst = null; addEventListener('resize', () => { gUst = null; });
 function guvenliUst() {
@@ -1970,6 +2002,7 @@ function kare(now) {
   let gecen = Math.max(0, (now - last) / 1000); const onceki = last; // son kareden beri geçen gerçek süre
   let dt = Math.min(0.05, gecen);
   last = now;
+  if (camKar && curScreen !== 'menu') camKarSil(); // kar camdayken menüden çıkıldı
   if (!race) {
     // menüde arka plan olarak yavaşça dönen kamera
     if (!sahneCanli || !track) return; // durağan görüntü var: pist arka planda kuruluyor
