@@ -205,6 +205,8 @@ const STOP = both(pose([0.24, 0.6, -0.1, 0.45, -0.32, -0.12, 0.72, 0.0, -0.75, 0
 const POZ = both(pose([0.05, 0.75, 0.1, 0.36, -0.05, -0.3, 0.52, -0.02, -0.92, 0.2, 0.02, -1.22], [[0.17, 0, 0.08, 0.02, 0, -0.1], [0.17, 0, -0.06, 0.04, 0, -0.1]], [[0.27, -0.16, 0.24], [0.3, -0.2, 0.2]], [[0.42, -0.85, -0.3]], [0.02]));
 const st4 = [[0.15, 0, 0.03, 0.03, 0, 0], [0.16, 0, -0.04, 0.05, 0, 0]];
 const STAND = pose([0, 0.87, -0.03, 0.05, 0, 0, 0.1, 0, 0, 0.05, 0, 0], st4, [[0.16, -0.32, 0.14]], [[0.2, -0.95, -0.1]], [-0.04]);
+// ana menüde karı attıktan sonraki olağan duruş: ayaklar omuz genişliğinde, gövde dik, batonlar yanda yere değer
+const DURUS = both(pose([0.01, 0.865, -0.02, 0.05, 0, 0.02, 0.1, 0.02, 0.02, 0.04, 0.03, -0.1], [[0.16, 0, 0.05, 0.05, 0, -0.02], [0.17, 0, -0.05, 0.08, 0, 0.02]], [[0.25, -0.3, 0.17], [0.23, -0.32, 0.14]], [[0.3, -0.94, 0.05]], [-0.02]));
 // sevinç: kollar yukarı ve açık, göğüs önde, baş geride, yumruklar sıkı
 const V_UP = pose([0, 0.88, 0.04, -0.14, 0, 0, -0.24, 0, 0, -0.42, 0, 0], st4, [[0.26, 0.34, 0.03]], [[0.42, 0.9, -0.2]], [0.38]);
 const V_OUT = pose([0, 0.82, 0.02, -0.06, 0, 0, -0.2, 0, 0, -0.38, 0, 0], st4, [[0.4, 0.1, 0.02]], [[0.75, 0.45, -0.4]], [0.16]);
@@ -494,7 +496,7 @@ export function createSkierAnim() {
       const stood = st.stopT > 0.95 && pl >= 0;
       if (stood) st.moodT += dt;
       const wMood = clamp(chase(w.cheer, stood && !flying ? 1 : 0, 6, dt), 0, 1);
-      const q = tmp; q.set(s.poz ? POZ[s.poz] : RISE);
+      const q = tmp; q.set(s.poz ? POZ[s.poz] : RISE); const don = s.poz ? ease(s.don || 0) : 0; if (don) mix(q, DURUS[s.poz], don);
       // süzülürken: derece alan kollarını açar, alamayan başını eğer; ikisi de tabelaya bakar
       const gl = step01(st.finT, 0.6, 1.2), good = pl >= 0 && pl < 3 ? 1 : 0;
       if (pl >= 0) mix(q, good ? V_OUT : SLUMP, gl * (good ? 0.85 : 0.6));
@@ -521,11 +523,12 @@ export function createSkierAnim() {
       }
       if (wStop > 0.01) mix(q, STOP[st.stopDir], wStop);
       // kayaklar önce döner, gövde arkadan gelir
-      if (wYaw > 0.001) turnPose(q, st.stopDir * (s.poz ? 1.4 : 1.2) * wYaw);
+      if (wYaw > 0.001) turnPose(q, st.stopDir * (s.poz ? 1.4 - 1.02 * don : 1.2) * wYaw);
       if (s.poz && s.yamac) { // kayaklar yamaca yapışık kalır, gövde yamaca yaslanıp dik durur
         const e = s.yamac * ease(wYaw); q[I.hz] -= q[I.hy] * Math.tan(e);
         for (const [p, r2, w2] of [[I.hp, I.hr, I.hw], [I.cp, I.cr, I.cw], [I.dp, I.dr, I.dw]]) { q[p] -= e * Math.cos(q[w2]); q[r2] -= e * Math.sin(q[w2]); }
       }
+      if (don > 0 && don < 1) { const h = Math.sin(Math.PI * don) ** 2 * 0.07; q[I.hy] += h * 1.3; q[F(0, 1)] += h; q[F(1, 1)] += h; } // küçük bir sıçramayla öne döner
       mix(P, q, wRise);
     }
 

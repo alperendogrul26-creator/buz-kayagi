@@ -13,7 +13,7 @@ const q = new URLSearchParams(tarayici ? location.search : '');
 
 if (tarayici) {
   let patladi = false; addEventListener('error', () => { patladi = true; }); // oyun açılırken hata verdi; inmeyen dosya bunu tetiklemez
-  window.__surum = { KOD, SAYFA }; // index.html: bu dosya çalıştı, gerisi burada
+  window.__surum = { KOD, SAYFA, kurtar }; // index.html: bu dosya çalıştı, gerisi burada; bir dosya takılırsa kurtar'ı oradan çağırır
   addEventListener('DOMContentLoaded', () => { // main.js bundan önce biter
     if (!window.__hazir) return kurtar(patladi && !ayri ? 'hata' : 'surum');
     // oyun açıldı: sayaç silinir, adres temizlenir (telefon bu adresi saklayıp günler sonra yeniden açabilir)
@@ -30,13 +30,15 @@ export function onarimNotu() {
 
 // Yeni sayfa ve bütün kod önbellek atlanarak iner, birbirini tuttuğu görülür, ancak ondan sonra yenilenir. Olmazsa açıklama çıkar.
 // neden: 'surum' sayfa ile kod uyuşmuyor ya da kod inmedi, 'hata' oyun açılırken hata verdi
-export function kurtar(neden) {
+// takili: dosya ne indi ne hata verdi (index.html bekçisi); bu arada gelirse onarımdan vazgeçilir, oyun açılır
+export function kurtar(neden, takili) {
   if (window.__kurtariyor) return; window.__kurtariyor = true;
+  const geldi = () => { if (!takili || !window.__hazir) return false; window.__kurtariyor = false; const d = document.getElementById('surumPerde'); if (d) d.remove(); return true; };
   // kaçıncı deneme: depo kapalıysa adresteki sayı kullanılır; 10 dakikadan eskisi sayılmaz
   const say = (x) => { const [n, t] = String(x || '').split('.'); return Math.abs(Date.now() - t) < OMUR ? +n || 0 : 0; };
   let n = say(q.get('k')); try { n = Math.max(n, say(sessionStorage.getItem(SAY))); } catch (e) { /* kayıt kapalı */ }
-  if (n >= EN_COK) return dur();
-  if (neden === 'surum' && !n) try { localStorage.setItem(NOT, JSON.stringify({ t: Date.now(), m: ayri ? `surum uyusmazligi onarildi [${SAYFA || '?'}+${KOD}]` : `inmeyen dosya onarildi [${SAYFA}]` })); } catch (e) { /* kayıt kapalı */ }
+  if (n >= EN_COK) { if (takili) return; return dur(); }
+  if (neden === 'surum' && !n) try { localStorage.setItem(NOT, JSON.stringify({ t: Date.now(), m: ayri ? `surum uyusmazligi onarildi [${SAYFA || '?'}+${KOD}]` : `${takili ? 'takilan' : 'inmeyen'} dosya onarildi [${SAYFA}]` })); } catch (e) { /* kayıt kapalı */ }
   basla(2);
 
   function basla(kalan) {
@@ -57,6 +59,7 @@ export function kurtar(neden) {
     if (kalan) setTimeout(dene, 2500, kalan - 1); else dur();
   }
   function git(k, v) {
+    if (geldi()) return;
     try { sessionStorage.setItem(SAY, `${k}.${Date.now()}`); } catch (e) { /* kayıt kapalı */ }
     try { localStorage.setItem('buzkayagi_boot', '0'); } catch (e) { /* kayıt kapalı */ } // bilerek yenileniyor: çökme koruması (assets.js) bunu çökme saymasın
     q.delete('k'); q.delete('v'); const s = q.toString();
@@ -65,6 +68,7 @@ export function kurtar(neden) {
   }
   // düğme sayfadan ayrılmadan önce dosyaları yeniden indirir: internet hâlâ yoksa bu ekran kalır
   function dur() {
+    if (geldi()) return;
     const yeniden = () => { n = 0; basla(0); };
     if (neden === 'surum') perde('Oyun güncellenemedi', 'The game could not be updated', 'Altınların ve ilerlemen duruyor. İnternetini kontrol edip yeniden dene.', 'Your gold and progress are safe. Check your connection and try again.', yeniden);
     else perde('Oyun açılamadı', 'The game could not start', 'Altınların ve ilerlemen duruyor. Yeniden dene.', 'Your gold and progress are safe. Please try again.', yeniden);

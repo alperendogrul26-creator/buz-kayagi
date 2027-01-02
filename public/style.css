@@ -22,7 +22,7 @@ body.canli #poster { opacity: 0; visibility: hidden; animation-play-state: pause
 .yukleYol { height: 8px; margin: 12px 0 14px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
 .yukleYol i { display: block; height: 100%; border-radius: 4px; background: #6fd0ff; transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s linear; }
 #yukle.yaris #yukleGeri { visibility: hidden; }
-button.bekliyor { opacity: .7; }
+button.bekliyor { opacity: .7; } .yukleniyor { animation: nabiz 1.1s ease-in-out infinite alternate; } @keyframes nabiz { from { opacity: .45; } to { opacity: 1; } }
 
 input[type=range] { width: 100%; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -342,7 +342,7 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 .mBtn .rozet { position: static; margin-left: auto; min-width: 0; padding: 4px 8px; border-radius: 0; font: 700 12.5px/1.1 Barlow, sans-serif; text-transform: uppercase; text-shadow: none; } .mBtn .rozet.yazi { padding: 0; background: none; color: #c9d8f8; font-weight: 500; font-size: 14px; text-transform: none; }
 .rozet { position: absolute; top: -8px; right: -4px; min-width: 24px; padding: 4px 6px; background: var(--kir); color: #fff; font: 700 14px/16px Barlow, sans-serif; text-align: center; border-radius: 12px; font-style: normal; }
 /* kayakçı dururken ekrana sıçrayan kar: tuşların altında kalır, dokunmayı engellemez */
-#camKar { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#menu::before, #menu > * { transition: opacity .5s ease-out; } #menu.karda::before, #menu.karda > * { opacity: 0; transition: opacity .16s linear; }
 #iosHint { position: absolute; right: var(--sag); bottom: var(--alt); width: min(430px, 48vw); margin: 0; padding: 6px 12px; background: rgba(10,26,58,.8); font-size: 12.5px; line-height: 1.35; }
 @media (orientation: portrait) {
   #menu::before { background: linear-gradient(0deg, rgba(6,14,34,.95), rgba(6,14,34,.72) 30%, rgba(6,14,34,0) 47%), linear-gradient(180deg, rgba(6,18,44,.62), rgba(6,18,44,.34) 24%, rgba(6,18,44,0) 36%); }

@@ -16,6 +16,7 @@ import { buildStart, START_X } from './start.js';
 import { cevrePlani, cevresi, cevreTakimi } from './cevre.js';
 import { parcaBirak, kayaMalzeme, buzMalzeme } from './parca.js';
 import { KarPuskurtme } from './kar.js';
+import { KarBulut, KAR_SURE } from './karbulut.js';
 import { Cizgiler } from './cizgi.js';
 import { Gosterge } from './gosterge.js';
 import { iz, K } from './kayit.js';
@@ -2827,9 +2828,16 @@ export class World {
     if (pr < this.maxPR - 0.01) { const now = performance.now(); this._ar = { last: now, ema: 16.7 * ((this.kareMs || 16.7) / 16.7), t0: now, good: 0, ban: now + 20000, cap: this.maxPR, k: (this.kareMs || 16.7) / 16.7 }; }
   }
 
-  // Ana menü (film afişi): kayakçı yamaçtan oyuncuya doğru iner, önünde yan dönüp kayarak durur; kar ekrana sıçrar (main.js karVur).
+  // Ana menü (film afişi): kayakçı yamaçtan oyuncuya doğru iner, önünde yan dönüp kayarak durur, kayakların kenarından kalkan kar bulutu kamerayı kaplar (karbulut.js).
   // Sonra orada bekler: nefes alır, ağırlığını değiştirir, etrafa bakar. Kamera alçakta ve yokuş yukarı bakar; arkada dağlar görünür.
-  get menuGelis() { return !!this._mY && this._mY.x != null && this.time - this._mY.t0 < 2.8; } // iniş ve duruş 60 kare çizilir, bekleyiş 30
+  get menuGelis() { return !!this._mY && this._mY.x != null && this.time - this._mY.t0 < 1.3 + KAR_SURE; } // iniş, duruş ve kar 60 kare çizilir, bekleyiş 30
+  get menuKarda() { const f = this._mY && this.bulut ? this.time - this._mY.t0 - 1.3 : 0; return f > 0.62 && f < 1.2; } // kamera kar içinde: yazılar da görünmez (main.js menuCiz)
+  // kar bulutunun görseli ve gölgelendiricisi menü görünmeden hazırlanır; inmezse kayakçı bulutsuz durur
+  async menuKarYukle(adres) {
+    if (this.bulut || !yeni('karbulut')) return;
+    const y = await fetch(adres); if (!y.ok) return; const b = await createImageBitmap(await y.blob()); if (this.bulut) return;
+    const B = new KarBulut(b); this.scene.add(B.mesh); this.renderer.initTexture(B.tex); B.mesh.visible = true; await this.onDerle(B.mesh); B.mesh.visible = false; this.bulut = B;
+  }
   menuBasla() { this._mY = null; } // menüye her dönüşte kayakçı yeniden gelir
   // Yer: düz ve engelsiz bir parça; kayakçının yüzüne güneş vursun, tam arkasında ağaç olmasın, yokuş dağları kapatmasın
   _menuYer() {
@@ -2853,37 +2861,37 @@ export class World {
       }
     }
     this._mYer = en || { T };
-    return this._mY = { ...this._mYer, t0: this.time, vur: false };
+    return this._mY = { ...this._mYer, t0: this.time };
   }
   _menuDurus(dt, fr, dik) {
-    const m = this._menuYer(), { yan } = m, c = this.camera, cw = innerWidth, ch = innerHeight, yon = Math.atan2(m.dx, m.dz), T = this.time, t = T - m.t0;
-    // geliş: 15 m/sn ile iner, bir saniyede kayarak durur. kal: durma yerine kalan yol
-    const V = 15, BAS = 0.3, FREN = BAS + 1, SURE = 1, u = Math.min(1, Math.max(0, (t - FREN) / SURE)), hiz = V * (1 - u);
+    const m = this._menuYer(), { yan } = m, c = this.camera, cw = innerWidth, ch = innerHeight, yon = Math.atan2(m.dx, m.dz), T = this.time, t = T - m.t0, yum = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+    // geliş: 15 m/sn ile iner, bir saniyede kayarak durur, karı atınca öne döner. kal: durma yerine kalan yol, f: frenin başından geçen süre
+    const V = 15, BAS = 0.3, FREN = BAS + 1, SURE = 1, f = t - FREN, u = Math.min(1, Math.max(0, f / SURE)), hiz = V * (1 - u);
     const kal = t < FREN ? V * (SURE / 2 + FREN - Math.max(t, 0)) : V * SURE / 2 * (1 - u) ** 2, yer = (d) => { const l = -yan * 2.6 * (d / 22) ** 1.7; return [m.x - m.dx * d + m.dz * l, m.z - m.dz * d - m.dx * l]; };
     const [x, z] = yer(kal), [x2, z2] = yer(Math.max(0, kal - 0.5)), h = kal > 0.5 ? Math.atan2(x2 - x, z2 - z) : yon;
     const fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0), y = this._h(m.x, m.z);
-    // kamera yerinden oynamaz, hafifçe salınır; kar çarpınca bir an sarsılır. Kayakçının (oyunda 2,4 m) ekrandaki boyu görüş açısıyla ayarlanır,
-    // açı 60 dereceyi geçecekse (dik ekran) kamera geri çekilir
-    const boy = dik ? Math.min(0.87 * fh, 0.72 * fw) : Math.min(0.65 * fh, 0.74 * fw), ac = Math.max(0.18, Math.min(0.577, 0.24 * ch / boy)), R = Math.max(5, 1.2 * ch / boy / ac);
-    const a = yon + yan * (0.16 + Math.sin(T * 0.22) * 0.04), px = m.x + Math.sin(a) * R, pz = m.z + Math.cos(a) * R, sar = Math.max(0, t - FREN - 0.5), sr = sar > 0 ? Math.exp(-sar * 6) * 0.035 : 0;
-    c.position.set(px + Math.sin(T * 61) * sr, this._h(px, pz) + 0.62 + Math.sin(T * 47) * sr, pz);
-    c.fov = 2 * Math.atan(ac) * 180 / Math.PI; c.lookAt(m.x, y + (dik ? 1.17 : 1.04), m.z);
+    // Kayakçının (oyunda 2,4 m) ekrandaki boyu görüş açısıyla ayarlanır, açı 60 dereceyi geçecekse (dik ekran) kamera uzaklaşır.
+    // Kamera karı yerken çok yakındadır; kar içindeyken geri çekilir ve kayakçının bütünü görünür. Sonra hafifçe salınır
+    const boy = dik ? Math.min(0.87 * fh, 0.72 * fw) : Math.min(0.65 * fh, 0.74 * fw), ac = Math.max(0.18, Math.min(0.577, 0.24 * ch / boy)), R1 = Math.max(5, 1.2 * ch / boy / ac), geri = yum(0.92, 2.1, f), R = R1 * (0.62 + 0.38 * geri);
+    const a = yon + yan * (0.16 + Math.sin(T * 0.22) * 0.04 * geri), px = m.x + Math.sin(a) * R, pz = m.z + Math.cos(a) * R, sar = Math.max(0, f - 0.78), sr = sar > 0 ? Math.exp(-sar * 5) * 0.05 : 0;
+    c.position.set(px + Math.sin(T * 61) * sr, this._h(px, pz) + 0.45 + 0.17 * geri + Math.sin(T * 47) * sr, pz);
+    c.fov = 2 * Math.atan(ac) * 180 / Math.PI; c.lookAt(m.x, y + (dik ? 1.17 - 0.42 * (1 - geri) : 1.04 - 0.1 * (1 - geri)), m.z); // yakındayken kayaklar OYNA'nın arkasında kalmasın
     c.setViewOffset(cw, ch, cw / 2 - (fr.x0 + fr.x1) / 2, ch / 2 - (dik ? (fr.y0 + fr.y1) / 2 : fh * 0.54), cw, ch); c.updateProjectionMatrix(); this._viewOff = true;
     this.sun.target.position.set(m.x, y, m.z); this.sun.position.set(m.x + this.sunDir.x * 150, y + this.sunDir.y * 150, m.z + this.sunDir.z * 150);
     this.sky.position.copy(c.position); if (this.ranges) this.ranges.position.copy(c.position);
     if (this.blur) this.blur.enabled = false;
+    if (this.bulut) { const sx = m.x + Math.sin(a) * 3, sz = m.z + Math.cos(a) * 3; this.bulut.ciz(f, m, a, yan, this._h(sx, sz) + 0.5, y + 0.95, [(fr.x0 + fr.x1) / 2 / cw, 1 - (fr.y0 + fr.y1) / 2 / ch], cw / ch, this._karI, this._karG, { x, y: this._h(x, z), z }, c.position); }
     if (!this.skiers.has('__preview')) return;
-    const egim = Math.atan2(this._h(x - m.dx, z - m.dz) - this._h(x + m.dx, z + m.dz), 2);
-    this.updateSkier('__preview', { x, z, heading: h, vdir: h, speed: t < FREN - 0.1 ? 40 : hiz, steer: 0, drift: 0, y: this._h(x, z) - 0.07, yamac: egim, fin: t >= FREN, poz: yan, place: -1, karTasi: 0.1 }, dt);
-    if (u > 0.04 && u < 0.8) this._durusKari(x, z, hiz, a, dt);
-    if (!m.vur && u > 0.5) { m.vur = true; if (this.karVur) this.karVur(); }
+    const egim = Math.atan2(this._h(x - m.dx, z - m.dz) - this._h(x + m.dx, z + m.dz), 2), don = Math.min(1, Math.max(0, (f - 1.25) / 0.9));
+    this.updateSkier('__preview', { x, z, heading: h, vdir: h, speed: t < FREN - 0.1 ? 40 : hiz, steer: 0, drift: 0, y: this._h(x, z) - 0.07 + 0.075 * yum(0.3, 0.9, don), yamac: egim, fin: t >= FREN, poz: yan, don, place: -1, karTasi: 0.1 }, dt);
+    if (u > 0.03 && u < 0.9) this._durusKari(x, z, hiz, a, dt);
   }
-  // Kayarak duruşta iki kayağın kenarından kameraya doğru savrulan kar perdesi
+  // Kayarak duruşta kayak kenarından kameraya fırlayan tek tek taneler; bulutu karbulut.js çizer, o yoksa (?kapali=karbulut) toz öbekleri de burada doğar
   _durusKari(x, z, hiz, a, dt) {
-    const fx = Math.sin(a), fz = Math.cos(a), R = Math.random, k = Math.min(1, hiz / 12), n = Math.floor((this.quality === 'low' ? 200 : 900) * k * dt + R());
-    for (let i = 0; i < n; i++) { // taneler kameraya uçar; yumuşak toz kayakların dibinde kalır, yüzü kapatmaz
-      const e = (R() - 0.5) * 1.9, orta = Math.max(0, 1 - Math.abs(e) * 1.6), toz = R() < 0.24, v = toz ? hiz * 0.35 + R() * 1.6 : hiz * 0.6 + 1.5 + R() * 4.5, s = e * (toz ? 1.8 : 1.3) + (R() - 0.5) * (toz ? 1.2 : 2.4);
-      this.emitCrystal(x + fx * 0.25 + fz * e, 0.04, z + fz * 0.25 - fx * e, { vx: fx * v + fz * s, vz: fz * v - fx * s, vy: toz ? 0.5 + R() * (2 - 1.3 * orta) : 1 + R() * 3.4, life: toz ? 0.5 + R() * 0.5 : 0.45 + R() * 0.45, size: toz ? 0.34 + R() * 0.4 : 0.1 + R() * 0.14, op: toz ? 0.7 : 0.95, drag: toz ? 1.8 : 0.5 });
+    const fx = Math.sin(a), fz = Math.cos(a), R = Math.random, b = !!this.bulut, n = Math.floor((this.quality === 'low' ? 200 : b ? 520 : 900) * Math.min(1, hiz / 9 + 0.15) * dt + R());
+    for (let i = 0; i < n; i++) {
+      const e = (R() - 0.5) * 2.2, toz = !b && R() < 0.24, v = toz ? hiz * 0.35 + R() * 1.6 : hiz * 0.7 + 3 + R() * 6, s = e * (toz ? 1.8 : 1.5) + (R() - 0.5) * 2;
+      this.emitCrystal(x + fx * 0.25 + fz * e, 0.04, z + fz * 0.25 - fx * e, { vx: fx * v + fz * s, vz: fz * v - fx * s, vy: toz ? 0.5 + R() : 1 + R() * 4, life: toz ? 0.5 + R() * 0.5 : 0.28 + R() * 0.3, size: toz ? 0.34 + R() * 0.4 : 0.08 + R() * 0.14, op: toz ? 0.7 : 0.95, drag: toz ? 1.8 : 0.5 });
     }
   }
   // Eski ana menü (?kapali=afis): kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür

@@ -113,6 +113,7 @@
   <link rel="modulepreload" href="js/realroutes.js">
   <link rel="modulepreload" href="js/resort.js">
   <link rel="modulepreload" href="js/kar.js">
+  <link rel="modulepreload" href="js/karbulut.js">
   <link rel="modulepreload" href="js/cizgi.js">
   <link rel="modulepreload" href="js/gosterge.js">
   <link rel="modulepreload" href="js/kayit.js">
@@ -228,21 +229,21 @@
   </script>
   <canvas id="game"></canvas>
   <!-- Pist kurulana kadar menünün arkasındaki görüntü (oyunun kendi ekranından) -->
-  <picture><source media="(orientation: portrait)" srcset="assets/menu_d.webp?h=685d21bf"><img id="poster" alt="" src="assets/menu.webp?h=2ed02630" fetchpriority="high" decoding="async"></picture>
+  <picture><source media="(orientation: portrait)" srcset="assets/menu_d.webp?h=4a50b57c"><img id="poster" alt="" src="assets/menu.webp?h=c8e14bc3" fetchpriority="high" decoding="async"></picture>
   <script>
     // oyun kodu inmeden basılan tuş kaybolmasın: hazır olunca çalışır
     window.__bekleyen = [];
     addEventListener('click', (e) => {
       if (window.__hazir) return;
-      const b = e.target.closest && e.target.closest('#soloBtn, #shopBtn, #settingsBtn');
+      const b = e.target.closest && e.target.closest('#menu button');
       if (b) { b.classList.add('bekliyor'); window.__bekleyen = [b.id]; }
     }, true);
     // Açılış koruması js/surum.js'te. O dosya hiç çalışamadıysa yeniden istenir. Yine yoksa (internet kesik ya da korumasız eski sürüme dönüldü)
     // sunucudaki sayfa başka sürümdense ona bir kez geçilir, değilse ölü menü yerine açıklama çıkar.
-    addEventListener('DOMContentLoaded', () => {
-      if (window.__hazir || window.__surum) return;
+    const koruma = (takili) => {
+      if (window.__hazir) return; if (window.__surum) { if (takili) window.__surum.kurtar('surum', true); return; }
       const sure = (p) => Promise.race([p, new Promise((_, r) => setTimeout(r, 10000))]), surum = (t) => (/src="js\/main\.js\?v=(\w+)"/.exec(t) || [])[1] || '', q = new URLSearchParams(location.search);
-      const koru = (elle) => sure(import('./js/surum.js?k=' + Date.now())).then((m) => m.kurtar('surum')).catch(async () => {
+      const koru = (elle) => sure(import('./js/surum.js?k=' + Date.now())).then((m) => m.kurtar('surum', takili)).catch(async () => {
         perde();
         const v = await sure(fetch(location.pathname, { cache: 'reload' }).then((r) => (r.ok ? r.text() : ''))).then(surum, () => '');
         if (!v || (!elle && (q.has('k') || v === surum(document.querySelector('script[src^="js/main.js"]').outerHTML)))) return;
@@ -257,7 +258,17 @@
         b.style.cssText = 'font:800 20px system-ui;padding:12px 34px;border:0;border-radius:10px;background:#e4002b;color:#fff'; d.append(b); document.body.append(d);
       };
       koru(false);
-    });
+    };
+    addEventListener('DOMContentLoaded', () => koruma(false));
+    // Bekçi: bir dosya yolda takılırsa tarayıcı onu bir dakikaya yakın bekler, menü bu sırada ölü görünürdü. Hiçbir dosya bitmeden 7 sn
+    // geçerse (yavaş internette daha uzun) onarım hemen başlar. O ana kadar OYNA'nın yanında "Yükleniyor" yazar.
+    { let n = 0, son = 0; const t = setInterval(() => {
+      if (window.__hazir || window.__kurtariyor) return clearInterval(t);
+      const simdi = performance.now(), k = performance.getEntriesByType('resource').length, y = document.getElementById('siradaki');
+      if (y && !y.textContent && simdi > 1500) { let en = false; try { en = JSON.parse(localStorage.getItem('buzkayagi')).lang === 'en'; } catch (e) { /* kayıt yok: Türkçe */ } y.textContent = en ? 'Loading…' : 'Yükleniyor…'; y.classList.add('yukleniyor'); }
+      if (k > n || document.hidden) { n = k; son = simdi; return; }
+      if (simdi - son > Math.max(7000, son * 0.6)) { clearInterval(t); koruma(true); }
+    }, 400); }
   </script>
 
   <!-- Ana menü: film afişi gibi, oyuncunun kendi kayakçısı ona doğru iner, yan dönüp kayarak durur (main.js menuCiz, world._menuDurus) -->
@@ -279,7 +290,6 @@
       <button id="gorevBtn" class="mBtn"><svg class="ic" aria-hidden="true"><use href="#i-gorev"/></svg><span>Görevler</span><i id="gorevRozet" class="rozet yazi hidden"></i></button>
       <button id="shopBtn" class="mBtn"><svg class="ic" aria-hidden="true"><use href="#i-magaza"/></svg><span>Mağaza</span></button>
     </div>
-    <canvas id="camKar" width="1" height="1" aria-hidden="true"></canvas>
   </div>
 
   <!-- Arkadaşlarla -->
