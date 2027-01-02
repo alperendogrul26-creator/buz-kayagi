@@ -2316,7 +2316,7 @@ export class World {
     const hiz = Math.min(1.3, st.speed / 45), donus = dr || Math.min(1, Math.max(0, Math.abs(st.steer || 0) - 0.12) * 1.3);
     const say = (this.quality === 'low' ? 0.4 : this.quality === 'mid' ? 0.7 : 1) * (far ? 0.4 : 1) * hiz * dt;
     const yan = Math.sign(st.drift || st.steer || 0) || 1, sx = fz, sz = -fx; // steer > 0 sağa döner; kar virajın dışına, sola (+) gider
-    const E = this._egim(st.x, st.z), R = Math.random, tasi = st.speed * 0.82;
+    const E = this._egim(st.x, st.z), R = Math.random, tasi = st.speed * (st.karTasi ?? 0.82);
     const at = (toz, geri, en, ileri, out, vy, omur, boy, op, dir) => {
       const vx = fx * tasi * ileri + sx * out, vz = fz * tasi * ileri + sz * out;
       const x = st.x - fx * geri + sx * en, z = st.z - fz * geri + sz * en;
@@ -2847,7 +2847,7 @@ export class World {
   }
   _menuAtlayis(dt, fr, dik) {
     const { r, yan, t0 } = this._menuRampa(), c = this.camera, kalk = r.H ? 0.34 : 0.75, cw = innerWidth, ch = innerHeight, yon = Math.atan2(r.dx, r.dz), t = this.time;
-    // giriş: kayakçı rampanın ucundan gelir, yavaşlayarak yerini alır; sonra yalnız hafifçe süzülür
+    // giriş: kayakçı rampanın ucundan gelir, yavaşlayarak yerini alır; sonra yalnız hafifçe süzülür (kar arkasında kalır, yüzünü kapatmaz)
     const g = Math.min(1, (t - t0) / 1.5), ge = (1 - g) ** 3, one = 0.9 - ge * 5 + Math.sin(t * 0.5) * 0.1;
     const lx = r.x0 + r.dx * r.len, lz = r.z0 + r.dz * r.len, ly = this._h(lx - r.dx * 0.05, lz - r.dz * 0.05);
     const x = lx + r.dx * one, z = lz + r.dz * one, yer = one < 0 ? this._h(x, z) : ly, y = yer + (one < 0 ? 0 : kalk + Math.sin(t * 0.7) * 0.07);
@@ -2864,7 +2864,7 @@ export class World {
     this.sky.position.copy(c.position); if (this.ranges) this.ranges.position.copy(c.position);
     if (this.blur) this.blur.enabled = false;
     const h = yon + yan * 0.1 + Math.sin(t * 0.4) * 0.04;
-    if (this.skiers.has('__preview')) this.updateSkier('__preview', { x, z, y, heading: h, vdir: h, speed: 20, steer: Math.sin(t * 0.55) * 0.12, drift: 0, egim: one < 0 && r.H ? Math.atan2(this._h(x - r.dx, z - r.dz) - this._h(x, z), 1) : 0.05 + Math.sin(t * 0.45) * 0.1 }, one < 0 ? dt : dt * 0.16); // ağır çekim: hareket de yavaşlar
+    if (this.skiers.has('__preview')) this.updateSkier('__preview', { x, z, y, heading: h, vdir: h, speed: 20, karTasi: 0.08, steer: Math.sin(t * 0.55) * 0.12, drift: 0, egim: one < 0 && r.H ? Math.atan2(this._h(x - r.dx, z - r.dz) - this._h(x, z), 1) : 0.05 + Math.sin(t * 0.45) * 0.1 }, one < 0 ? dt : dt * 0.16); // ağır çekim: hareket de yavaşlar
   }
   // Eski ana menü (?kapali=afis): kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür
   _menuKayakci(p, dt, fr) {
