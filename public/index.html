@@ -218,6 +218,7 @@
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { j.classList.add('sade'); setTimeout(bitir, 1600); }
       const gec = () => { j.classList.add('go', 'gec'); setTimeout(bitir, 1200); };
       j.addEventListener('pointerdown', gec, { once: true }); addEventListener('keydown', gec, { once: true });
+      j.addEventListener('animationstart', (e) => { if (e.target.matches('.jL:last-child')) j.dataset.acildi = 1; }); // şeritler geçiyor: ana ekranın filmi başlar (main.js perde)
       j.addEventListener('animationend', (e) => { if (e.target.matches('.jL:last-child')) bitir(); });
       const basla = () => {
         if (document.hidden) return document.addEventListener('visibilitychange', basla, { once: true });
@@ -228,8 +229,22 @@
     })();
   </script>
   <canvas id="game"></canvas>
-  <!-- Pist kurulana kadar menünün arkasındaki görüntü (oyunun kendi ekranından) -->
-  <picture><source media="(orientation: portrait)" srcset="assets/menu_d.webp?h=4a50b57c"><img id="poster" alt="" src="assets/menu.webp?h=c8e14bc3" fetchpriority="high" decoding="async"></picture>
+  <!-- Pist kurulana kadar menünün arkasındaki görüntü: sıradaki bölümün ana ekran filminin ilk karesi, kayakçı daha gelmemiş (tools/menu/ilk_kare.mjs).
+       Böylece sahne hazır olunca film kopmadan başlar. Canlı sahne hiç açılmayacaksa (Düşük grafik, az bellek) bekleyen kayakçılı görüntü durur. -->
+  <img id="poster" alt="" fetchpriority="high" decoding="async">
+  <script>
+    window.__afis = (() => {
+      const H = /*afis*/{"k1":["d6975c1a","6c5f6221"],"k2":["11f1a469","dccb5fd6","","5de25e6e"],"k3":["dab0e574","f8908c84"],"k4":["254d4f85","b0c4a37f","","bbd13a69"],"p1":["f6563c3d","6857a652"],"p2":["85f684d9","1ffaa767"],"p3":["23e250c3","dfe3f31e"],"p4":["c7ea3f97","ee6c4b36"],"s1":["6851ad6c","3cabb8be"],"s2":["199948ff","419a8d54","","4593553d"],"s3":["c30fdf79","25989cd6"],"z1":["9a7ff7df","37623427","09ded943","eb7b339e"],"z2":["b00fcb2a","aa355505","f285affd","77151713"],"z3":["0193b3f0","44e79006","228f086a","fe76e376"],"c1":["af2ca944","701163f4","0db80774","e4ecfb45"],"c2":["2c4b3692","6cf32be9","7bf6f753","d185096b"],"c3":["806652a9","27777b5a","2db8f706","149257d6"],"u1":["e13be723","efaa8db3"],"u2":["b2ee3420","4ecedb92"],"u3":["09ac4ba4","71da10ee","","0240ef17"],"t1":["fa0ec69e","04297aff","cffc3807","664b574a"],"t2":["704cba72","b2a70bea","90d42e9c","ae6191ec"],"e1":["190475e8","6b8e6bf0"],"e2":["00fe054b","d113e6d8"],"e3":["d686ce70","655d157d"]}/*afis*/, P = document.getElementById('poster'), dik = matchMedia('(orientation: portrait)'); let ad = null;
+      const ing = () => { try { return JSON.parse(localStorage.getItem('buzkayagi')).lang === 'en'; } catch (e) { return false; } }; // pistteki tabelalar İngilizcede başka yazar
+      const adres = (k) => { const h = H[k], d = dik.matches, i = d ? 0 : 1, e = h && h[i + 2] && ing(); return h ? 'assets/afis/' + k + (d ? '_d' : '_y') + (e ? '_en' : '') + '.webp?h=' + h[e ? i + 2 : i] : d ? 'assets/menu_d.webp?h=4a50b57c' : 'assets/menu.webp?h=c8e14bc3'; };
+      const koy = () => { const u = adres(ad); P.classList.toggle('bekler', !H[ad]); if (P.getAttribute('src') !== u) P.src = u; document.documentElement.style.setProperty('--afis', 'url("' + new URL(u, location.href) + '")'); };
+      dik.addEventListener('change', () => ad && koy());
+      // k: bölüm ya da 'bekler'; sonra: sahne şu an canlı, görüntü yalnız sonraki açılış için hazırlanır
+      const sec = (k, sonra) => { try { if (localStorage.getItem('buzkayagi_afis') !== k) localStorage.setItem('buzkayagi_afis', k); } catch (e) { /* kayıt kapalı */ } if (sonra) { if (k !== ad) new Image().src = adres(k); } else { ad = k; koy(); } };
+      let k = null; try { const L = (JSON.parse(localStorage.getItem('buzkayagi_profile')) || {}).levels || {}; k = localStorage.getItem('buzkayagi_afis') || Object.keys(H).find((i) => !(L[i] || {}).done) || 'e3'; } catch (e) { k = 'k1'; }
+      sec(k); return sec;
+    })();
+  </script>
   <script>
     // oyun kodu inmeden basılan tuş kaybolmasın: hazır olunca çalışır
     window.__bekleyen = [];

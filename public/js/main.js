@@ -740,10 +740,13 @@ socket.on('race', (r) => {
 const pist = { key: null, track: null, p: null, sira: 0, acele: false };
 const pistKey = (id, speed, obst) => [id, speed || 'normal', obst || 'normal', gfxQuality(), dil()].join('|');
 let sahneCanli = false; // 3D sahne çiziliyor mu; değilse menünün arkasında durağan görüntü durur
-function canli(on) { sahneCanli = on; document.body.classList.toggle('canli', on); }
+function canli(on) { sahneCanli = on; if (!on) afisSec(); document.body.classList.toggle('canli', on); }
+// Menünün durağan görüntüsü (index.html __afis): sıradaki bölümün film başlangıcı; canlı sahne açılmayacaksa bekleyen kayakçı
+function afisSec() { window.__afis(gfxQuality() === 'low' || crashSafe() ? 'bekler' : siradakiBolum().id, sahneCanli); }
 function pistBirak() { pist.sira++; pist.key = pist.track = pist.sahne = pist.p = null; }
 // Giriş jeneriği menüyü örterken dokunulacak bir şey yoktur (jenerik kodsuz oynar): hazırlık ara vermeden yürür, jenerik bitince ana ekran hazır olur.
 const ortulu = () => !!document.getElementById('jenerik');
+const perde = () => { const j = document.getElementById('jenerik'); return !!j && !j.dataset.acildi; }; // jenerik ekranı daha açmadı
 
 function pistHazirla(id, speed, obst) {
   const key = pistKey(id, speed, obst);
@@ -819,6 +822,7 @@ async function menuIsit() {
 }
 let karda = false;
 function menuCiz(dt) {
+  if (sahneCanli && perde()) world.menuBasla(); // film jeneriğin arkasında oynayıp bitmez, şeritler açılırken baştan başlar
   // kayakçı dikken logo ile OYNA arasında, yatayda listenin sağında durur
   const u = $('soloBtn').getBoundingClientRect(), i = $('iosHint').offsetHeight, y = document.querySelector('.mUst').getBoundingClientRect(), dik = innerWidth <= innerHeight;
   world.render(dt, { preview: true, menu: true, dik, free: dik ? { x0: 0, x1: innerWidth, y0: y.bottom + 6, y1: Math.max(y.bottom + 90, u.top + 4) } : { x0: u.right, x1: innerWidth, y0: 0, y1: innerHeight - i } });
@@ -1295,7 +1299,7 @@ function soloGeri() { const g = soloMode.gunluk, m = soloMode.meydan; leaveSolo(
 const soloTekrar = () => { const lv = soloMode; leaveSolo(); startSolo(lv.gunluk ? gunlukYaris() : lv); };
 $('soloBtn').onclick = () => { sfx.play('pick'); show('solo'); menu.bolumler(); };
 $('soloClose').onclick = () => { sfx.play('tap'); show('menu'); };
-function siradakiYaz() { const l = siradakiBolum(); $('siradaki').classList.remove('yukleniyor'); $('siradaki').innerHTML = `<b>${cev(l.name)}</b>${cev(l.chap)}`; }
+function siradakiYaz() { const l = siradakiBolum(); afisSec(); $('siradaki').classList.remove('yukleniyor'); $('siradaki').innerHTML = `<b>${cev(l.name)}</b>${cev(l.chap)}`; }
 siradakiYaz();
 $('nextLevel').onclick = () => {
   const i = LEVELS.indexOf(soloMode);

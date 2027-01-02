@@ -10,13 +10,15 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 10
 .hidden { display: none !important; }
 
 /* pist arka planda kurulurken menünün arkasındaki görüntü; 3D sahne açılınca (body.canli) yumuşakça kaybolur */
-#poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 85% 50%; z-index: 1; pointer-events: none; transform-origin: 60% 45%; animation: posterYaklas 14s ease-in-out infinite alternate; transition: opacity .5s, visibility 0s .5s; }
+#poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 85% 50%; z-index: 1; pointer-events: none; transform-origin: 60% 45%; animation: posterOtur 3.5s cubic-bezier(.2, .7, .3, 1) both; transition: opacity .5s, visibility 0s .5s; }
+/* ilk kare yerine oturur, film tam onun üstünden başlar; canlı sahnesiz menüde (bekler) görüntü yavaşça gidip gelir */
+@keyframes posterOtur { from { transform: scale(1.04); } to { transform: none; } }
+#poster.bekler { animation: posterYaklas 14s ease-in-out infinite alternate; }
 @keyframes posterYaklas { from { transform: scale(1); } to { transform: scale(1.04); } }
 body.canli #poster { opacity: 0; visibility: hidden; animation-play-state: paused; }
 @media (orientation: portrait) { #poster { object-position: 50% 50%; } }
-@media (prefers-reduced-motion: reduce) { #poster { animation: none; } }
-#yukle { position: fixed; inset: 0; z-index: 25; display: flex; align-items: flex-end; justify-content: center; padding: 24px 24px max(30px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(5,20,45,.15), rgba(5,20,45,.88)), url(assets/menu.webp) 50% 45% / cover #0b2447; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
-@media (orientation: portrait) { #yukle { background-image: linear-gradient(rgba(5,20,45,.15), rgba(5,20,45,.88)), url(assets/menu_d.webp); } }
+@media (prefers-reduced-motion: reduce) { #poster, #poster.bekler { animation: none; } }
+#yukle { position: fixed; inset: 0; z-index: 25; display: flex; align-items: flex-end; justify-content: center; padding: 24px 24px max(30px, env(safe-area-inset-bottom)); background: linear-gradient(rgba(5,20,45,.15), rgba(5,20,45,.88)), var(--afis, none) 50% 45% / cover #0b2447; opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 #yukle.on { opacity: 1; visibility: visible; transition: none; }
 .yukleIc { width: min(420px, 100%); text-align: center; font-size: 20px; }
 .yukleYol { height: 8px; margin: 12px 0 14px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }

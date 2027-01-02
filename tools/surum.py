@@ -22,6 +22,8 @@ export const RAPIER_YOL = '../vendor/rapier.mjs?h={rapier}';
 p = os.path.join(K, 'index.html'); html = open(p, encoding='utf-8').read()
 yeni = re.sub(r'vendor/three\.module\.min\.js(\?h=\w+)?', 'vendor/three.module.min.js?h=' + three, html)
 yeni = re.sub(r'(?<![\w/])assets/([\w/.-]+\.(?:webp|png|jpg))(\?h=\w+)?', lambda m: f'assets/{m[1]}?h={H[m[1]]}' if m[1] in H else m[0], yeni)
+A = {k: [H.get(f'afis/{k}_{y}.webp', '') for y in ('d', 'y')] + ([H.get(f'afis/{k}_{y}_en.webp', '') for y in ('d', 'y')] if f'afis/{k}_d_en.webp' in H or f'afis/{k}_y_en.webp' in H else []) for k in re.findall(r"^  L\('(\w+)'", open(os.path.join(K, 'js', 'levels.js'), encoding='utf-8').read(), re.M) if f'afis/{k}_d.webp' in H} if os.path.exists(os.path.join(K, 'js', 'levels.js')) else {}
+yeni = re.sub(r'/\*afis\*/.*?/\*afis\*/', lambda m: '/*afis*/' + json.dumps(A, separators=(',', ':')) + '/*afis*/', yeni)
 d = os.path.join(K, 'js', 'dosya.js'); eski = open(d, encoding='utf-8').read() if os.path.exists(d) else ''
 if '--kontrol' in sys.argv:
     ok = eski == js and yeni == html
