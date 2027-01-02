@@ -1,24 +1,27 @@
 // Açılış koruması: sayfa (index.html) ile kod aynı yayından mı?
 // Telefon eski sayfayı saklayıp yeni kodu indirebilir; o zaman kod sayfada olmayan bir düğmeyi arar, oyun yarıda kalır, menü ölü görünür.
-// Bu dosya main.js'in ve dil.js'in İLK importu kalmalı ve hiçbir şey import etmemeli: uyuşmazlıkta burada hata fırlatılır, oyunun öbür
-// dosyaları hiç çalışmaz, oyuncunun kaydına dokunulmaz. dil.js sayfadan ayrıca çağrıldığı için oyunun bir dosyası inmese de burası çalışır.
-// Damgaları (?v=) yayın iş akışı ekler; yerelde ve uygulamada damga yoktur, denetim atlanır.
+// Burada uyuşmazlık görülür ve onarım başlar; oyunu durduran uyum.js'tir. Hiçbir şey import etmez, oyuncunun kaydına dokunmaz.
+// dil.js'ten de çağrılır: sayfa dil.js'i ayrıca yüklediği için oyunun bir dosyası inmese de koruma çalışır.
+// Damgaları (?v=) yayın iş akışı ekler; yerelde, uygulamada ve sunucuda (sunucu/sira levels.js'i kullanır) damga yoktur, denetim atlanır.
 export const EK = new URL(import.meta.url).search; // sonradan çağrılan dosyaların adresine eklenir
 export const KOD = new URL(import.meta.url).searchParams.get('v') || '';
-const betik = document.querySelector('script[src^="js/main.js"]');
+const tarayici = typeof document === 'object', betik = tarayici && document.querySelector('script[src^="js/main.js"]');
 export const SAYFA = (/\?v=(\w+)/.exec(betik ? betik.getAttribute('src') : '') || [])[1] || '';
+export const ayri = !!KOD && KOD !== SAYFA;
 const SAY = 'buzkayagi_kurtar', NOT = 'buzkayagi_onarim', EN_COK = 2, OMUR = 600000;
-const q = new URLSearchParams(location.search), ayri = !!KOD && KOD !== SAYFA;
-let patladi = false; addEventListener('error', () => { patladi = true; }); // oyun açılırken hata verdi; inmeyen dosya bunu tetiklemez
+const q = new URLSearchParams(tarayici ? location.search : '');
 
-window.__surum = { KOD, SAYFA }; // index.html: bu dosya çalıştı, gerisi burada
-addEventListener('DOMContentLoaded', () => { // main.js bundan önce biter
-  if (!window.__hazir) return kurtar(patladi && !ayri ? 'hata' : 'surum');
-  // oyun açıldı: sayaç silinir, adres temizlenir (telefon bu adresi saklayıp günler sonra yeniden açabilir)
-  try { sessionStorage.removeItem(SAY); } catch (e) { /* kayıt kapalı */ }
-  if (q.has('k')) { q.delete('k'); const s = q.toString(); history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash); }
-});
-if (ayri) { kurtar('surum'); throw new Error(`surum uyusmuyor: sayfa ${SAYFA || 'damgasiz'}, kod ${KOD}`); }
+if (tarayici) {
+  let patladi = false; addEventListener('error', () => { patladi = true; }); // oyun açılırken hata verdi; inmeyen dosya bunu tetiklemez
+  window.__surum = { KOD, SAYFA }; // index.html: bu dosya çalıştı, gerisi burada
+  addEventListener('DOMContentLoaded', () => { // main.js bundan önce biter
+    if (!window.__hazir) return kurtar(patladi && !ayri ? 'hata' : 'surum');
+    // oyun açıldı: sayaç silinir, adres temizlenir (telefon bu adresi saklayıp günler sonra yeniden açabilir)
+    try { sessionStorage.removeItem(SAY); } catch (e) { /* kayıt kapalı */ }
+    if (q.has('k')) { q.delete('k'); const s = q.toString(); history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '') + location.hash); }
+  });
+  if (ayri) kurtar('surum');
+}
 
 // önceki açılışta ne onarıldı (adsız kayda yazılır, istatistik.js); okununca silinir
 export function onarimNotu() {
@@ -50,7 +53,7 @@ export function kurtar(neden) {
       const kodlar = await Promise.all([...new Set(html.match(/(?:js\/[a-z]+\.js|style\.css)\?v=\w+/g))].map(al));
       // her dosyanın çağırdığı damga sayfanınkiyle aynı mı (damgasız sayfa: yerel ya da uygulama)
       if (m && (v || !SAYFA) && kodlar.every((x) => [...x.matchAll(/from '\.\/[a-z]+\.js\?v=(\w+)'/g)].every((y) => y[1] === v))) return git(n + 1, v);
-    } catch (e) { /* internet yok ya da yayın yarıda */ } finally { clearTimeout(t); c.abort(); }
+    } catch (e) { if (c.signal.aborted) kalan = 0; /* internet yok ya da yayın yarıda; takılıp kaldıysa yeniden bekletmeden düğme gelir */ } finally { clearTimeout(t); c.abort(); }
     if (kalan) setTimeout(dene, 2500, kalan - 1); else dur();
   }
   function git(k, v) {

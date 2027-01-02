@@ -62,6 +62,7 @@
   <!-- Oyun dosyaları sırayla değil birlikte insin. js/ içine yeni dosya eklenirse buraya da eklenir. -->
   <link rel="modulepreload" href="js/main.js">
   <link rel="modulepreload" href="js/surum.js">
+  <link rel="modulepreload" href="js/uyum.js">
   <link rel="modulepreload" href="vendor/three.module.min.js?h=512c8b83">
   <link rel="modulepreload" href="js/adim.js">
   <link rel="modulepreload" href="js/gunluk.js">
@@ -236,17 +237,26 @@
       const b = e.target.closest && e.target.closest('#soloBtn, #shopBtn, #settingsBtn');
       if (b) { b.classList.add('bekliyor'); window.__bekleyen = [b.id]; }
     }, true);
-    // Açılış koruması js/surum.js'te. O dosya hiç çalışamadıysa yeniden istenir; yine inmezse ölü menü yerine açıklama çıkar, düğme aynı şeyi yeniden dener.
+    // Açılış koruması js/surum.js'te. O dosya hiç çalışamadıysa yeniden istenir. Yine yoksa (internet kesik ya da korumasız eski sürüme dönüldü)
+    // sunucudaki sayfa başka sürümdense ona bir kez geçilir, değilse ölü menü yerine açıklama çıkar.
     addEventListener('DOMContentLoaded', () => {
-      const koru = () => import('./js/surum.js?k=' + Date.now()).then((m) => m.kurtar('surum')).catch(() => {
+      if (window.__hazir || window.__surum) return;
+      const sure = (p) => Promise.race([p, new Promise((_, r) => setTimeout(r, 10000))]), surum = (t) => (/src="js\/main\.js\?v=(\w+)"/.exec(t) || [])[1] || '', q = new URLSearchParams(location.search);
+      const koru = (elle) => sure(import('./js/surum.js?k=' + Date.now())).then((m) => m.kurtar('surum')).catch(async () => {
+        perde();
+        const v = await sure(fetch(location.pathname, { cache: 'reload' }).then((r) => (r.ok ? r.text() : ''))).then(surum, () => '');
+        if (!v || (!elle && (q.has('k') || v === surum(document.querySelector('script[src^="js/main.js"]').outerHTML)))) return;
+        q.set('v', v); q.set('k', '1.' + Date.now()); location.replace(location.pathname + '?' + q + location.hash);
+      });
+      const perde = () => {
         let en = false; try { en = JSON.parse(localStorage.getItem('buzkayagi')).lang === 'en'; } catch (e) { /* kayıt yok: Türkçe */ }
         const d = document.getElementById('surumPerde') || document.createElement('div'); d.id = 'surumPerde'; d.setAttribute('role', 'alert');
         d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a1a3a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;font:600 18px system-ui';
         d.innerHTML = en ? '<b style="font-size:24px">The game could not load</b><span>Your gold and progress are safe. Check your connection and try again.</span>' : '<b style="font-size:24px">Oyun inemedi</b><span>Altınların ve ilerlemen duruyor. İnternetini kontrol edip yeniden dene.</span>';
-        const b = document.createElement('button'); b.textContent = en ? 'Try again' : 'Yeniden dene'; b.onclick = () => { b.textContent = '…'; b.disabled = true; koru(); };
+        const b = document.createElement('button'); b.textContent = en ? 'Try again' : 'Yeniden dene'; b.onclick = () => { b.textContent = '…'; koru(true); };
         b.style.cssText = 'font:800 20px system-ui;padding:12px 34px;border:0;border-radius:10px;background:#e4002b;color:#fff'; d.append(b); document.body.append(d);
-      });
-      if (!window.__hazir && !window.__surum) koru();
+      };
+      koru(false);
     });
   </script>
 

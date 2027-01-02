@@ -1,5 +1,5 @@
 // Oyunun ana dosyası: ağ, kontroller, yarış döngüsü, arayüz
-import { EK } from './surum.js'; // İLK import kalmalı: sayfa ile kod uyuşmuyorsa gerisi hiç çalışmaz
+import { EK } from './uyum.js'; // İLK import kalmalı: sayfa ile kod uyuşmuyorsa gerisi hiç çalışmaz
 import { MAPS, SPEEDS, OBSTACLES, getMap, locate, tuneMap, buildTrack, trackSteps } from './tracks.js';
 import { createPlayer, stepPlayer, stepBullet, stepButtonSteer, botInput, angWrap, driftLevel } from './sim.js';
 import { loadPhysics, physicsReady, PhysWorld, FX } from './physics.js';

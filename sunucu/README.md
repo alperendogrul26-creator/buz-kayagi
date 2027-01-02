@@ -14,7 +14,7 @@ Raporlar: `select * from rapor.bolum;` (bölüm bölüm bırakma), `rapor.gorev`
 Oyun tarafı: `public/js/siralama.js` (ekran ve istekler), `gunluk.js` (günün pisti ve ödüller), `iz.js` (koşu izi). Adsız kayıtla bağı yoktur.
 
 - `sira.sql`: tablolar (`oyuncu`, `kosu`, `derece`) ve yalnız uç işlevin çağırabildiği `sira_*` işlevleri; her gece 03:25 (UTC) `sira_temizle`.
-- `sira/index.ts`: uç işlev (`verify_jwt` kapalı). `ad.js` takma adı, `denet.js` koşunun izini denetler. Pisti oyunun kendi dosyalarından (`tracks.js`, `gunluk.js`) kurar: **pist üretimi ya da günün kuralları değişince uç işlev de yeniden yüklenmeli**, yoksa oyuncular "yeni sürüm var" yanıtı alır.
+- `sira/index.ts`: uç işlev (`verify_jwt` kapalı). `ad.js` takma adı, `denet.js` koşunun izini denetler. Pisti oyunun kendi dosyalarından (`tracks.js`, `gunluk.js`, `levels.js` ve onların çağırdıkları; `dil.js` artık `surum.js`'i de ister) kurar: **pist üretimi ya da günün kuralları değişince uç işlev de yeniden yüklenmeli**, yoksa oyuncular "yeni sürüm var" yanıtı alır.
 - Bir hileciyi gizlemek: `update public.oyuncu set engel = true where ad = '…';`
 - Hile sınırları (`denet.js` SINIR, m/sn, pistin hız çarpanına bölünmüş): bilgisayar sürücünün 8 günlük en iyi koşularında 0,5 sn'lik en yüksek hız 65-70, 3 sn'lik 62-68, 15 sn'lik 49-57, ortalama 46-52 çıktı. Yüzde 15 hızlandırılmış koşularda 0,5 sn'lik değer 77-81. Sınırlar 76, 72, 66 ve 61. Oyun hızını biraz artıran ya da oyunu bilgisayara oynatan birini bu denetim yakalamaz.
 
