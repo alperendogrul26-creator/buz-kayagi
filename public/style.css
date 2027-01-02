@@ -341,6 +341,10 @@ button.alt { --b: #2a4b8f; } button.koyu { --b: #22396b; } button.danger { --b: 
 .mBtn .ic { width: 21px; height: 21px; color: #b9cdf7; }
 .mBtn .rozet { position: static; margin-left: auto; min-width: 0; padding: 4px 8px; border-radius: 0; font: 700 12.5px/1.1 Barlow, sans-serif; text-transform: uppercase; text-shadow: none; } .mBtn .rozet.yazi { padding: 0; background: none; color: #c9d8f8; font-weight: 500; font-size: 14px; text-transform: none; }
 .rozet { position: absolute; top: -8px; right: -4px; min-width: 24px; padding: 4px 6px; background: var(--kir); color: #fff; font: 700 14px/16px Barlow, sans-serif; text-align: center; border-radius: 12px; font-style: normal; }
+/* kayakçı dururken ekrana sıçrayan kar: tuşların altında kalır, dokunmayı engellemez */
+#camKar { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#camKar i { position: absolute; width: var(--b); height: var(--b); margin: calc(var(--b) / -2); background-size: 400% 200%; animation: camKar var(--s) var(--g) both; will-change: transform, opacity; }
+@keyframes camKar { 0% { opacity: 0; transform: rotate(var(--r)) scale(.55); } 2.5% { opacity: 1; transform: rotate(var(--r)) scale(1.05); } 5% { transform: rotate(var(--r)); } 30% { opacity: 1; transform: translateY(3px) rotate(var(--r)); animation-timing-function: cubic-bezier(.45,0,.8,.7); } 100% { opacity: 0; transform: translateY(var(--k)) rotate(var(--r)) scale(.94,1.06); } }
 #iosHint { position: absolute; right: var(--sag); bottom: var(--alt); width: min(430px, 48vw); margin: 0; padding: 6px 12px; background: rgba(10,26,58,.8); font-size: 12.5px; line-height: 1.35; }
 @media (orientation: portrait) {
   #menu::before { background: linear-gradient(0deg, rgba(6,14,34,.95), rgba(6,14,34,.72) 30%, rgba(6,14,34,0) 47%), linear-gradient(180deg, rgba(6,18,44,.62), rgba(6,18,44,.34) 24%, rgba(6,18,44,0) 36%); }

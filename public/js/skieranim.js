@@ -201,6 +201,8 @@ const RISE = pose([0, 0.87, -0.03, 0.06, 0, 0, 0.12, 0, 0, 0.0, 0, 0], [[0.16, 0
 // Duruş sonrası duruşlar kayakçının kendi yönünde yazılır; turnPose hepsini birlikte yan çevirir.
 // yan durma: yükselip ağırlığı boşaltır -> kayaklar gövdenin altında döner, kenarlar ısırır, dizler çöker -> doğrulur
 const STOP = both(pose([0.24, 0.6, -0.1, 0.45, -0.32, -0.12, 0.72, 0.0, -0.75, 0.05, 0, -0.95], [[0.2, 0, 0.12, 0, 0, -0.62], [0.17, 0, -0.06, 0, 0, -0.62]], [[0.3, -0.06, 0.26], [0.36, -0.12, 0.22]], [[0.5, -0.5, -0.7]], [0.08]));
+// ana menüde durduktan sonra: kayaklar yan, dizler yumuşak, göğüs ve baş oyuncuya dönük, kollar açık
+const POZ = both(pose([0.05, 0.75, 0.1, 0.36, -0.05, -0.3, 0.52, -0.02, -0.92, 0.2, 0.02, -1.22], [[0.17, 0, 0.08, 0.02, 0, -0.1], [0.17, 0, -0.06, 0.04, 0, -0.1]], [[0.27, -0.16, 0.24], [0.3, -0.2, 0.2]], [[0.42, -0.85, -0.3]], [0.02]));
 const st4 = [[0.15, 0, 0.03, 0.03, 0, 0], [0.16, 0, -0.04, 0.05, 0, 0]];
 const STAND = pose([0, 0.87, -0.03, 0.05, 0, 0, 0.1, 0, 0, 0.05, 0, 0], st4, [[0.16, -0.32, 0.14]], [[0.2, -0.95, -0.1]], [-0.04]);
 // sevinç: kollar yukarı ve açık, göğüs önde, baş geride, yumruklar sıkı
@@ -317,7 +319,7 @@ export function createSkierAnim() {
     // viraj evresi: +1 yatış kuruluyor (giriş), 0 tepe, -1 yatış çözülüyor (çıkış ve geçiş)
     const bld = chase(w.build, clamp(dn * lean.v / 2.2, -1, 1), 12, dt);
     const straight = 1 - clamp((al - 0.2) / 0.3, 0, 1);
-    const egg = clamp(chase(w.egg, (s.boost && !flying) ? 1 : !s.drift && !crashing && !flying && !fin ? straight * clamp((speed - 28) / 12, 0, 1) * (st.landT < 0.5 ? 0.3 : 1) : fin && st.finT < 0.35 ? 1 : 0, s.boost ? 9 : 5, dt), 0, 1);
+    const egg = clamp(chase(w.egg, (s.boost && !flying) ? 1 : !s.drift && !crashing && !flying && !fin ? straight * clamp((speed - 28) / 12, 0, 1) * (st.landT < 0.5 ? 0.3 : 1) : fin && !s.poz && st.finT < 0.35 ? 1 : 0, s.boost ? 9 : 5, dt), 0, 1);
     const wLow = clamp(chase(w.low, s.boost ? 1 : clamp((speed - 48) / 30, 0, 0.6), 5, dt), 0, 1);
     const wDrift = clamp(chase(w.drift, s.drift && !flying ? 1 : 0, 9, dt), 0, 1);
     if (s.drift) st.driftDir = Math.sign(s.drift);
@@ -485,19 +487,19 @@ export function createSkierAnim() {
       const pl = s.place ?? -1, side = seed > 5 ? 1 : -1;
       if (!s.fin) { st.stopT = -1; st.moodT = 0; }
       else if (st.stopT >= 0) st.stopT += dt;
-      else if (st.finT > 0.7 && speed < 13 && !flying && !crashing) { st.stopT = 0; st.stopDir = lean.x > 0.05 ? -1 : lean.x < -0.05 ? 1 : side; }
-      const wRise = clamp(chase(w.rise, fin && st.finT > 0.3 && !flying ? 1 : 0, 5, dt), 0, 1);
+      else if ((s.poz || st.finT > 0.7) && speed < 13 && !flying && !crashing) { st.stopT = 0; st.stopDir = s.poz || (lean.x > 0.05 ? -1 : lean.x < -0.05 ? 1 : side); }
+      const wRise = clamp(chase(w.rise, fin && (s.poz || st.finT > 0.3) && !flying ? 1 : 0, s.poz ? 9 : 5, dt), 0, 1);
       const stopping = st.stopT >= 0 && st.stopT < 0.85;
       const wStop = clamp(chase(w.stop, stopping && !flying ? 1 : 0, stopping ? 9 : 6, dt), 0, 1);
       const stood = st.stopT > 0.95 && pl >= 0;
       if (stood) st.moodT += dt;
       const wMood = clamp(chase(w.cheer, stood && !flying ? 1 : 0, 6, dt), 0, 1);
-      const q = tmp; q.set(RISE);
+      const q = tmp; q.set(s.poz ? POZ[s.poz] : RISE);
       // süzülürken: derece alan kollarını açar, alamayan başını eğer; ikisi de tabelaya bakar
       const gl = step01(st.finT, 0.6, 1.2), good = pl >= 0 && pl < 3 ? 1 : 0;
       if (pl >= 0) mix(q, good ? V_OUT : SLUMP, gl * (good ? 0.85 : 0.6));
       const br = Math.sin(st.finT * 3.6);
-      q[I.hx] += Math.sin(st.finT * 1.3) * 0.02;
+      if (!s.poz) q[I.hx] += Math.sin(st.finT * 1.3) * 0.02;
       if (wMood > 0.01) {
         const S = (pl === 0 ? WIN : good ? PODIUM : (seed * 7) % 2 < 1 ? LOSE : LOSE2)[side];
         const m2 = tmp2; along(m2, S.K, seq(S, st.moodT));
@@ -511,10 +513,19 @@ export function createSkierAnim() {
         }
         mix(q, m2, wMood);
       }
-      q[I.cp] -= br * 0.03; for (let i = 0; i < 2; i++) q[SH(i)] += br * 0.05;
+      if (!s.poz) { q[I.cp] -= br * 0.03; for (let i = 0; i < 2; i++) q[SH(i)] += br * 0.05; }
+      if (s.poz) { // ana menü: nefes, ağırlığı bir bacaktan öbürüne alma, arada etrafa bakış
+        const k = ease(step01(st.stopT, 0.7, 1.8)), sm = Math.sin(time * 0.62), n = Math.sin(time * 1.9), b0 = Math.sin(time * 0.37) * 0.7 + Math.sin(time * 0.83) * 0.3, bak = Math.sign(b0) * step01(Math.abs(b0), 0.45, 0.95);
+        q[I.hx] += sm * 0.025 * k; q[I.hr] += sm * 0.035 * k; q[I.hy] += (n * 0.006 + sm * 0.012) * k; q[I.cr] -= sm * 0.03 * k; q[I.cw] += (sm * 0.05 + bak * 0.08) * k; q[I.dw] += bak * 0.38 * k;
+        q[I.cp] -= n * 0.025 * k; for (let i = 0; i < 2; i++) { q[H(i, 1)] += n * 0.01 * k; q[SH(i)] += n * 0.035 * k; }
+      }
       if (wStop > 0.01) mix(q, STOP[st.stopDir], wStop);
       // kayaklar önce döner, gövde arkadan gelir
-      if (wYaw > 0.001) turnPose(q, st.stopDir * 1.2 * wYaw);
+      if (wYaw > 0.001) turnPose(q, st.stopDir * (s.poz ? 1.4 : 1.2) * wYaw);
+      if (s.poz && s.yamac) { // kayaklar yamaca yapışık kalır, gövde yamaca yaslanıp dik durur
+        const e = s.yamac * ease(wYaw); q[I.hz] -= q[I.hy] * Math.tan(e);
+        for (const [p, r2, w2] of [[I.hp, I.hr, I.hw], [I.cp, I.cr, I.cw], [I.dp, I.dr, I.dw]]) { q[p] -= e * Math.cos(q[w2]); q[r2] -= e * Math.sin(q[w2]); }
+      }
       mix(P, q, wRise);
     }
 

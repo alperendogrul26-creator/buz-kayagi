@@ -30,6 +30,7 @@ import { watchUpdates } from './update.js';
 import { sakla } from './saklama.js';
 import { cev, dil, dilSec, sayi } from './dil.js';
 import { Tempo } from './tempo.js';
+import { dosya } from './dosya.js';
 import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
 import { yukleme } from './perf.js';
 import { iskeletSaat } from './takim.js';
@@ -808,11 +809,11 @@ async function menuIsit() {
     menude = true;
     const sk = world.skiers.get('__preview'), ayni = () => gecerli() && world.skiers.get('__preview') === sk;
     if (sk && sk.real) { await Promise.race([sk.real.hazir, new Promise((r) => setTimeout(r, 8000))]); if (ayni()) await world.onDerle(sk.root); }
-    await ara();
+    camKarYukle(); await ara();
     for (let i = 0; i < 2 && ayni(); i++) { menuCiz(0.016); await ara(); } // ilk çizim görünmeden yapılır: kalan hazırlık burada biter
     tam = ayni() && menude;
   } catch (e) { console.warn('menü sahnesi', e); } finally { isinan = null; }
-  if (tam && kayakciliMenu()) { canli(true); performance.mark('anaekran'); istatistikHazir(performance.now()); setTimeout(() => { if (!race) sakla(); }, 3000); }
+  if (tam && kayakciliMenu()) { world.menuBasla(); canli(true); performance.mark('anaekran'); istatistikHazir(performance.now()); setTimeout(() => { if (!race) sakla(); }, 3000); }
   else if (gecerli() && kayakciliMenu() && pist.sahne === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
 }
 function menuCiz(dt) {
@@ -820,6 +821,22 @@ function menuCiz(dt) {
   const u = $('soloBtn').getBoundingClientRect(), i = $('iosHint').offsetHeight, y = document.querySelector('.mUst').getBoundingClientRect(), dik = innerWidth <= innerHeight;
   world.render(dt, { preview: true, menu: true, dik, free: dik ? { x0: 0, x1: innerWidth, y0: y.bottom + 6, y1: Math.max(y.bottom + 90, u.top + 4) } : { x0: u.right, x1: innerWidth, y0: 0, y1: innerHeight - i } });
 }
+// Kayakçı ana ekranda kayarak durunca kar cama sıçrar: lekeler yapışır, sonra aşağı kayıp erir (görsel tools/menu/cam_kar.py)
+const CAM_KAR = dosya('cam_kar.webp');
+let camKarIm = null, camKarT = 0;
+const camKarYukle = () => { if (!camKarIm) { camKarIm = new Image(); camKarIm.src = CAM_KAR; camKarIm.decode().catch(() => {}); } };
+world.karVur = () => {
+  if (curScreen !== 'menu' || !camKarIm || !camKarIm.complete) return;
+  const k = $('camKar'), W = innerWidth, H = innerHeight, m = Math.min(W, H), u = $('soloBtn').getBoundingClientRect(), dik = W <= H, R = Math.random;
+  const cx = dik ? W / 2 : (u.right + W) / 2, cy = dik ? u.top - H * 0.14 : H * 0.42; let h = '';
+  for (let i = 0; i < 15; i++) {
+    const iri = i < 6; let x, y, n = 0; // iri lekeler kayakçının önüne gelmez
+    do { x = (((i * 0.618 + R() * 0.25) % 1) * 1.1 - 0.05) * W; y = (R() * 1.02 - 0.02) * (dik ? u.bottom : H); } while (Math.hypot(x - cx, y - cy) < m * (iri ? 0.34 : 0.2) && n++ < 12);
+    const b = m * (iri ? 0.34 + R() * 0.3 : 0.14 + R() * 0.16), s = iri ? Math.floor(R() * 5) : 5 + Math.floor(R() * 3), sn = 2.2 + R() * 2;
+    h += `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px;--b:${b.toFixed(0)}px;--r:${(R() * 360).toFixed(0)}deg;--k:${(m * (0.12 + R() * 0.3)).toFixed(0)}px;--s:${sn.toFixed(2)}s;--g:${(R() * 0.14).toFixed(2)}s;background-image:url(${CAM_KAR});background-position:${(s % 4) * 100 / 3}% ${s > 3 ? 100 : 0}%"></i>`;
+  }
+  k.innerHTML = h; clearTimeout(camKarT); camKarT = setTimeout(() => { k.textContent = ''; }, 4600);
+};
 const siradakiBolum = () => LEVELS[siradakiNo(profile)];
 
 // Yükleme ekranı: pist hazır olana kadar durur; oyuncu isterse geri döner.
@@ -1916,7 +1933,7 @@ let sonDokunus = -1e9;
 let dokunusDinle = false;
 const dokunusAni = () => { sonDokunus = performance.now(); };
 function dokunusDinlemesi(ac) { if (ac === dokunusDinle) return; dokunusDinle = ac; for (const ad of ['pointerdown', 'pointermove']) (ac ? addEventListener : removeEventListener)(ad, dokunusAni, { passive: true, capture: true }); }
-const menuTempo = () => !race && !world.sahne && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
+const menuTempo = () => !race && !world.sahne && !world.menuGelis && !((shop.open || kursu) && performance.now() - sonDokunus < 1500);
 // dik ekranda saat çubuğunun arkasındaki lacivert şeridin yüksekliği (style.css ile aynı ölçü): sahne onun altına sığdırılır
 let gUst = null; addEventListener('resize', () => { gUst = null; });
 function guvenliUst() {
