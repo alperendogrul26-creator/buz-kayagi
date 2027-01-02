@@ -229,9 +229,9 @@ export class KutuBatch {
     }
   }
   // sahnenin dünya konumları güncellendikten sonra çağrılır
-  update(fr, goz) {
+  update(fr, goz, gizle = false) { // gizle: ana menüde güç kutusu çizilmez
     for (const s of this.sets) {
-      const L = s.gor; L.length = 0;
+      const L = s.gor; L.length = 0; if (gizle) { s.im.count = 0; continue; }
       for (const e of s.l) {
         if (!e.kok.visible) continue;
         const m = e.o.matrixWorld.elements; _ks.center.set(m[12], m[13], m[14]); _ks.radius = s.r;

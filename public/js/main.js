@@ -28,7 +28,7 @@ import { ik, altin } from './simge.js';
 import { titre, titresimAc } from './titresim.js';
 import { watchUpdates } from './update.js';
 import { sakla } from './saklama.js';
-import { cev, dil, dilSec } from './dil.js';
+import { cev, dil, dilSec, sayi } from './dil.js';
 import { Tempo } from './tempo.js';
 import { K, iz, kareBas, baslat, ozet, bitir as kayitBitir } from './kayit.js';
 import { yukleme } from './perf.js';
@@ -55,7 +55,7 @@ const shop = createGardirop({
   onChange: () => { updateWallet(); if (joined && socket.id) join(); },
   toast: (m) => { const el = $('connInfo'); flashMsg(m); },
 });
-function updateWallet() { for (const id of ['menuGold', 'shopGold', 'soloGold', 'gorevGold']) { const el = $(id); if (el) el.textContent = profile.gold; } }
+function updateWallet() { for (const id of ['menuGold', 'shopGold', 'gorevGold']) { const el = $(id); if (el) el.textContent = sayi(profile.gold); } }
 let flashT = 0;
 function flashMsg(m) {
   const el = $('tiltWarn');
@@ -244,7 +244,7 @@ function show(screen) {
   curScreen = screen;
   onHazirla();
   if (!race) setTimeout(gonder, 900);
-  updateWallet();
+  updateWallet(); if (screen === 'menu') siradakiYaz();
   for (const s of EKRAN) $(s).classList.toggle('hidden', s !== screen);
   $('hud').classList.toggle('hidden', screen !== 'hud' && !(race && (screen === 'dur' || screen === 'settings')));
   document.body.dataset.ekran = screen;
@@ -792,7 +792,7 @@ function menuSahne() {
     if (!menude) world.prevRot = world.prevVel = 0;
     if (!sahneCanli) { menuIsit(); return; } // durağan görüntü dururken hazırlanır, bitince canlı sahneye geçilir
     world.setPreview(lookOf(profile), settings.color); menude = true;
-  } else if (menude) { menude = false; if (!shop.open) world.setPreview(null); }
+  } else if (menude) { menude = false; world.menuBasla(); if (!shop.open) world.setPreview(null); }
 }
 // Menü sahnesinin ilk gösterimi: kayakçının dokuları ve gölgelendiricileri tek karede hazırlanınca ekran 1-2 sn donuyordu.
 // Durağan görüntü ekrandayken parça parça hazırlanır; her parçanın arasında tarayıcı dokunuşlara bakabilir.
@@ -816,9 +816,9 @@ async function menuIsit() {
   else if (gecerli() && kayakciliMenu() && pist.sahne === t) menuSahne(); // arada menüden çıkılıp dönüldü: baştan
 }
 function menuCiz(dt) {
-  // kayakçı ekranın ortasında, OYNA tuşunun üstünde
-  const u = $('soloBtn').getBoundingClientRect(), y = document.querySelector('.mUst').getBoundingClientRect();
-  world.render(dt, { preview: true, menu: true, free: { x0: 0, x1: innerWidth, y0: innerWidth > innerHeight ? 0 : y.bottom, y1: Math.max(120, u.top + 8) } });
+  // kayakçı dikken logo ile OYNA arasında, yatayda listenin sağında durur
+  const u = $('soloBtn').getBoundingClientRect(), i = $('iosHint').offsetHeight, y = document.querySelector('.mUst').getBoundingClientRect(), dik = innerWidth <= innerHeight;
+  world.render(dt, { preview: true, menu: true, dik, free: dik ? { x0: 0, x1: innerWidth, y0: y.bottom + 6, y1: Math.max(y.bottom + 90, u.top + 4) } : { x0: u.right, x1: innerWidth, y0: 0, y1: innerHeight - i } });
 }
 const siradakiBolum = () => LEVELS[siradakiNo(profile)];
 
@@ -1290,8 +1290,8 @@ function leaveSolo() {
 function soloGeri() { const g = soloMode.gunluk, m = soloMode.meydan; leaveSolo(); if (m) meydan.ac(m.kod, m); else if (g) { show('gunYaris'); sira.ac(); } else { show('solo'); menu.bolumler(); } }
 const soloTekrar = () => { const lv = soloMode; leaveSolo(); startSolo(lv.gunluk ? gunlukYaris() : lv); };
 $('soloBtn').onclick = () => { sfx.play('pick'); show('solo'); menu.bolumler(); };
-$('soloClose').onclick = () => { sfx.play('tap'); show('menu'); siradakiYaz(); };
-function siradakiYaz() { const l = siradakiBolum(); $('siradaki').textContent = `${LEVELS.indexOf(l) + 1}. ${cev(l.name)}`; }
+$('soloClose').onclick = () => { sfx.play('tap'); show('menu'); };
+function siradakiYaz() { const l = siradakiBolum(); $('siradaki').innerHTML = `<b>${cev(l.name)}</b>${cev(l.chap)}`; }
 siradakiYaz();
 $('nextLevel').onclick = () => {
   const i = LEVELS.indexOf(soloMode);

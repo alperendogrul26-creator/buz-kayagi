@@ -3,7 +3,7 @@
 import { ESYA, YUVALAR, SEVIYE, CAM, PALET, TAKIMLAR, takimAc, gorunum, bul } from './esya.js';
 import { STICKERS, lookOf, saveProfile } from './profile.js';
 import { createKutu } from './kutu.js';
-import { cev } from './dil.js';
+import { cev, sayi } from './dil.js';
 import { dosya } from './dosya.js';
 import { ik } from './simge.js';
 import { FIYAT, sahip, satinAl } from './ekonomi.js';
@@ -37,7 +37,7 @@ export function createGardirop({ profile, world, sfx, getColor, onChange }) {
   const kart = (kod, resim, ad, sev, on, fiyat) => `<button class="kart${on ? ' on' : ''}" data-k="${kod}" style="--sev:${SEVIYE[sev][1]}"><img src="${resim}" alt="" loading="lazy" draggable="false"><span>${ad}</span>${fiyat ? `<em>${fiyat}</em>` : ''}</button>`;
 
   function render() {
-    $('shopGold').textContent = profile.gold;
+    $('shopGold').textContent = sayi(profile.gold);
     const T = $('shopTabs'), L = $('shopList'), C = $('shopColors'), kay = T.scrollLeft;
     T.innerHTML = SEKME.map((y) => `<button data-t="${y}" class="${y === sek ? 'on' : ''}">${y === 'takim' ? `<i>${ik('takim')}</i>` : y === 'cikartma' ? `<i>${ik('cikartma')}</i>` : `<img src="${RESIM(y, secili(y).id)}" alt="" draggable="false">`}${cev(AD[y])}</button>`).join('');
     T.scrollLeft = kay;

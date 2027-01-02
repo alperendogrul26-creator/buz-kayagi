@@ -728,7 +728,7 @@ export class World {
         placeFir(of('dead'), HN * 0.7, K.dead);
       } else placeFir(near, HN, A.firGeos);
       placeFir(obstTrees, 10.7, A.firGeos);
-      this._firCount = near.length + obstTrees.length;
+      this._firCount = near.length + obstTrees.length; this.agacYer = near.concat(obstTrees); // ana menü kayakçının arkası açık rampayı arar
     } else {
       place(forest, 1.45);
       place(obstTrees, 1.0);
@@ -2185,7 +2185,7 @@ export class World {
     const airH = st.duz ? 0 : y - yg; // duz: kürsünün üstünde
     sk.root.position.set(st.x, y, st.z);
     const fx = Math.sin(st.heading), fz = Math.cos(st.heading);
-    const pitchG = st.duz ? 0 : Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
+    const pitchG = st.duz ? 0 : st.egim ?? Math.atan2(hAt(st.x - fx, st.z - fz) - hAt(st.x + fx, st.z + fz), 2);
     // havada gövde yere paralel kalmaya çalışır (iniş için)
     sk.pitch = (sk.pitch ?? pitchG) + (pitchG - (sk.pitch ?? pitchG)) * Math.min(1, dt * (airH > 0.5 ? 3 : 14));
     // yan eğim: kayaklar yamaçta yere paralel dursun (bir kenarı karın içine girmesin)
@@ -2827,7 +2827,46 @@ export class World {
     if (pr < this.maxPR - 0.01) { const now = performance.now(); this._ar = { last: now, ema: 16.7 * ((this.kareMs || 16.7) / 16.7), t0: now, good: 0, ban: now + 20000, cap: this.maxPR, k: (this.kareMs || 16.7) / 16.7 }; }
   }
 
-  // Ana menü: kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür
+  // Ana menü (film afişi): kayakçı rampanın ucundan oyuncuya doğru atlar, ağır çekimde havada kalır. Kamera rampanın önünde ve alçakta; arkada dağın yamacı görünür.
+  // Rampa olarak kayakçının yüzüne güneşin en çok vurduğu seçilir. Rampasız pistte (Kanyon Nişancısı) kayakçı düz ve engelsiz bir yerde zıplar.
+  menuBasla() { this._mR = null; } // menüye her dönüşte kayakçı yeniden atlar
+  _menuRampa() {
+    const T = this.track; if (this._mR && this._mR.T === T) return this._mR;
+    let en = null; const gh = Math.hypot(this.sunDir.x, this.sunDir.z) || 1;
+    const aday = (T.ramps || []).slice();
+    if (!aday.length) for (let i = 90; i < T.N - 90; i += 12) { const q = T.samples[i]; if (Math.abs(q.curv) < 0.008 && !T.obstacles.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 14)) aday.push({ x0: q.x, z0: q.z, dx: q.tx, dz: q.tz, len: 0, H: 0, lat: 0 }); }
+    for (const r of aday) for (const yan of [1, -1]) {
+      const a = Math.atan2(r.dx, r.dz) + yan * 0.28, isik = (Math.sin(a) * this.sunDir.x + Math.cos(a) * this.sunDir.z) / gh;
+      // kayakçının tam arkasına düşen ağaç siluetini bozar: yakındakiler puan düşürür, arkası açık bir rampa varsa o seçilir
+      const lx = r.x0 + r.dx * r.len, lz = r.z0 + r.dz * r.len, sa = Math.sin(a), ca = Math.cos(a); let arka = 0;
+      for (const o of this.agacYer || T.obstacles) { const g = (lx - o.x) * sa + (lz - o.z) * ca + 5.4; if (g > 7 && g < 90 && Math.abs((o.x - lx) * ca - (o.z - lz) * sa) < 1.5 + g * 0.16) arka = Math.max(arka, g < 50 ? 0.6 : 0.35); }
+      const p = isik + (r.big ? 0.12 : 0) - Math.abs(r.lat) / T.half * 0.1 - arka;
+      if (!en || p > en.p) en = { p, r, yan };
+    }
+    return this._mR = { T, ...(en || {}), t0: this.time };
+  }
+  _menuAtlayis(dt, fr, dik) {
+    const { r, yan, t0 } = this._menuRampa(), c = this.camera, kalk = r.H ? 0.34 : 0.75, cw = innerWidth, ch = innerHeight, yon = Math.atan2(r.dx, r.dz), t = this.time;
+    // giriş: kayakçı rampanın ucundan gelir, yavaşlayarak yerini alır; sonra yalnız hafifçe süzülür
+    const g = Math.min(1, (t - t0) / 1.5), ge = (1 - g) ** 3, one = 0.9 - ge * 5 + Math.sin(t * 0.5) * 0.1;
+    const lx = r.x0 + r.dx * r.len, lz = r.z0 + r.dz * r.len, ly = this._h(lx - r.dx * 0.05, lz - r.dz * 0.05);
+    const x = lx + r.dx * one, z = lz + r.dz * one, yer = one < 0 ? this._h(x, z) : ly, y = yer + (one < 0 ? 0 : kalk + Math.sin(t * 0.7) * 0.07);
+    const fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
+    // kamera yerinden oynamaz, yalnız hafifçe salınır; kayakçının ekrandaki boyu görüş açısıyla ayarlanır
+    const sx = lx + r.dx * 0.9, sz = lz + r.dz * 0.9, sy = ly + kalk, a = yon + yan * (0.28 + Math.sin(t * 0.22) * 0.05), R = 5.4;
+    const px = sx + Math.sin(a) * R, pz = sz + Math.cos(a) * R;
+    c.position.set(px, Math.max(sy + (dik ? -0.9 : 0.15), this._h(px, pz) + 0.3), pz);
+    const boy = dik ? Math.min(0.82 * fh, 0.62 * fw) : Math.min(0.52 * fh, 0.56 * fw), tan = 1.75 / R * ch / boy / 2; // kayakçı 1,75 m
+    c.fov = Math.max(24, Math.min(72, 2 * Math.atan(tan) * 180 / Math.PI)); c.lookAt(sx, sy + 1.42, sz);
+    const ox = (fr.x0 + fr.x1) / 2, oy = dik ? (fr.y0 + fr.y1) / 2 : fh * 0.49;
+    c.setViewOffset(cw, ch, cw / 2 - ox, ch / 2 - oy, cw, ch); c.updateProjectionMatrix(); this._viewOff = true;
+    this.sun.target.position.set(sx, sy, sz); this.sun.position.set(sx + this.sunDir.x * 150, sy + this.sunDir.y * 150, sz + this.sunDir.z * 150);
+    this.sky.position.copy(c.position); if (this.ranges) this.ranges.position.copy(c.position);
+    if (this.blur) this.blur.enabled = false;
+    const h = yon + yan * 0.1 + Math.sin(t * 0.4) * 0.04;
+    if (this.skiers.has('__preview')) this.updateSkier('__preview', { x, z, y, heading: h, vdir: h, speed: 20, steer: Math.sin(t * 0.55) * 0.12, drift: 0, egim: one < 0 && r.H ? Math.atan2(this._h(x - r.dx, z - r.dz) - this._h(x, z), 1) : 0.05 + Math.sin(t * 0.45) * 0.1 }, one < 0 ? dt : dt * 0.16); // ağır çekim: hareket de yavaşlar
+  }
+  // Eski ana menü (?kapali=afis): kayakçı pistin başında, sırtı vadiye dönük durur; kamera alçaktan bakar, arkada pist ve sıradağlar görünür
   _menuKayakci(p, dt, fr) {
     const T = this.track, s = T.samples[Math.min(T.N - 1, Math.round((T.startD + 26) / 2))], c = this.camera, cw = innerWidth, ch = innerHeight;
     const as = Math.atan2(s.tx, s.tz), bas = as + Math.PI, y = this._h(s.x, s.z), fw = Math.max(80, fr.x1 - fr.x0), fh = Math.max(80, fr.y1 - fr.y0);
@@ -2855,7 +2894,7 @@ export class World {
     if (this.sahne) { this.sahne(dt); return; } // sandık ekranı tuvali tek başına kullanır
     if (!(focus && focus.kursu) && !this._teshis) this._adaptRes();
     if (focus && !focus.preview && !focus.menu && !focus.kursu && focus.x != null) this._sonOdak = focus; // "Bu anı ölç" aynı görüntüyü yeniden çizer
-    this.time += dt;
+    this.time += dt; this._afis = !!(focus && focus.menu);
     if (this.gate) this.gate.update(dt);
     if (this.resort) this.resort.update(dt, this.time, this.camera.position, this.camera);
     this._snowGuns(dt);
@@ -2871,7 +2910,7 @@ export class World {
     } else if (focus && focus.preview) {
       // mağaza önizlemesi: kayakçının etrafında yavaşça dönen yakın kamera
       const p = this.previewAt;
-      if (p && focus.menu) this._menuKayakci(p, dt, focus.free);
+      if (p && focus.menu) { if (yeni('afis') && this._menuRampa().r) this._menuAtlayis(dt, focus.free, focus.dik); else this._menuKayakci(p, dt, focus.free); }
       else if (p) {
         const y = this._h(p.x, p.z);
         // kamera sabit; kayakçı parmakla döndürülür (bırakınca hafif ataletle durur)
@@ -3062,8 +3101,8 @@ export class World {
     iz('ciz:ayikla');
     _fr.setFromProjectionMatrix(_pv.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     if (this.batches) { let bayt = 0; for (const b of this.batches) bayt += b.update(_fr, this.sun, this.camera.position); if (K.on && bayt >= 16384) K.b |= 32; }
-    if (this.coinMesh) { this.coins.update(_fr, this.camera.position, this.coinsUzak ? 60 : 330); if (this.coinsUzak) this.coinsUzak.update(_fr, this.camera.position); }
-    if (this.kutular) this.kutular.update(_fr, this.camera.position);
+    if (this.coinMesh) { const gor = this._afis ? -1e9 : 330; this.coins.update(_fr, this.camera.position, this.coinsUzak ? Math.min(gor, 60) : gor); if (this.coinsUzak) this.coinsUzak.update(_fr, this.camera.position, gor); } // ana menüde altın çizilmez: afişte kayakçının önünü kapatır
+    if (this.kutular) this.kutular.update(_fr, this.camera.position, this._afis);
     // iskelet verisi çizim başlamadan yüklenir (takim.js erkenYukle); kayıt açıkken 40 m içinde görünen rakip sayılır
     iskeletSaat.an++;
     for (const [id, sk] of this.skiers) {

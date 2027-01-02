@@ -270,6 +270,7 @@ export const EN = {
   'Dönerken ekrana basılı tut: drift': 'Hold the screen while turning: drift', 'Zıplamak için bu tuşa bas': 'Tap this button to jump', 'Halka doldu: BOOST tuşuna bas': 'The ring is full: tap BOOST',
   'Güç aldın: kullanmak için bas': 'You got a power-up: tap to use it',
   // günlük yarış ve sıralama
+  '{0}/{1} yıldız': '{0}/{1} stars', '{0} bölüm': '{0} levels', '1 ödül hazır': '1 reward ready', '{0} ödül hazır': '{0} rewards ready', 'Kaza yapmadan bitir': 'Finish without crashing',
   'Günlük yarış': 'Daily race', 'Yeni': 'New', 'Yeni yarışa': 'Next race in', '{0} sa {1} dk': '{0} h {1} min', '{0} dk': '{0} min', 'Dün': 'Yesterday', 'Ödüller': 'Rewards',
   'Klasik gün': 'Classic day', 'Rampa, engel ve güçler dengeli': 'A balance of ramps, obstacles and power-ups', 'Hız günü': 'Speed day', 'Çok hızlı, az engel, bol hız gücü': 'Very fast, few obstacles, lots of speed boosts',
   'Rampa günü': 'Ramp day', 'Bol rampa, büyük atlayışlar': 'Lots of ramps and big jumps', 'Slalom günü': 'Slalom day', 'Sık engel, bol manevra': 'Tight obstacles, constant turns', 'Güç günü': 'Power-up day', 'Yol boyu hız ve hayalet güçleri': 'Speed and ghost power-ups all the way down',
@@ -308,7 +309,7 @@ export const EN_HTML = {
         <p>Players in your room see the player name you typed, your color and your outfit. For phones to find each other, your connection address passes through matching servers (PeerJS, Google, Twilio).</p>
         <h3>What stays on your phone</h3>
         <p>Your progress, gold, outfits and settings stay only on this phone. If you delete the game or its site data, they are deleted too.</p>`,
-  ios: "For <b>full screen</b> on iPhone: in Safari tap <b>Share</b> at the bottom › <b>Add to Home Screen</b>. Then open the game from the <b>Ski Cross</b> icon on your home screen; the browser bar will be gone.",
+  ios: "For <b>full screen</b> on iPhone: in Safari tap <b>Share</b> at the bottom › <b>Add to Home Screen</b>. Then open <b>Ski Cross</b> from your home screen.",
   egim: '<b>Hold the phone sideways</b> and turn it like a steering wheel to go left and right. If tilting feels hard, choose <b>Settings › Steering › Buttons</b> and steer with the left and right buttons on the screen.',
   fren: 'You ski downhill from the summit and speed up on your own. <b>Hold the screen</b> = brake.',
   drift: `<b>Tilt the phone into a turn and tap the screen</b> = start a drift; you steer it by tilting (a little tilt for a wide arc, a lot for a tight one). <b>Level the phone</b> and the drift ends smoothly. Drifting keeps you on the line of the turn, away from the fence and the trees; it is the easiest way through sharp turns. Holding the screen while going straight brakes. A controlled drift (good angle, high speed) fills more boost. As you drift, sparks fly from your skis, first <b style="color:#42b8ff">blue</b>, then <b style="color:#ffa53a">orange</b>, then <b style="color:#c35bff">purple</b>; when the drift ends you get a turbo to match the color. Drifting also fills the boost ring. If you hit something, you lose what that drift earned.`,

@@ -12,6 +12,7 @@ export function cev(tr, ...p) {
   const s = simdiki === 'en' && Object.hasOwn(EN, tr) ? EN[tr] : tr;
   return p.length ? s.replace(/\{(\d)\}/g, (_, i) => p[i]) : s;
 }
+export const sayi = (n) => Number(n || 0).toLocaleString(simdiki === 'en' ? 'en-US' : 'tr-TR'); // 1.240 / 1,240
 // pistteki tabelalar büyük harflidir; i/İ ve ı/I dile göre değişir
 export const tabela = (tr) => cev(tr).toLocaleUpperCase(simdiki);
 
